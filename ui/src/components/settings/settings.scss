@@ -1,0 +1,95 @@
+.settings,
+.editor {
+  padding: 24px 32px;
+  color: #3f3f3f;
+  font: 13px/20px 'OpenSans', 'Open Sans', sans-serif;
+}
+
+.settings {
+  max-width: 960px;
+}
+
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  > span {
+    margin: 0;
+  }
+}
+
+.rule {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 8px;
+  padding: 12px 16px;
+  border: 1px solid #e3e7ec;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.about {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #00829b;
+  font: inherit;
+  cursor: pointer;
+}
+
+.add {
+  margin-top: 16px;
+}
+
+.editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 32px;
+}
+
+.column {
+  flex: 1 1 380px;
+  min-width: 0;
+  max-width: 640px;
+}
+
+.preview {
+  position: sticky;
+  top: 24px;
+}
+
+.title {
+  margin: 0 0 16px;
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 26px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.operator {
+  margin-top: 8px;
+}
+
+.template {
+  min-height: 220px;
+  font-family: Menlo, Consolas, monospace;
+  resize: vertical;
+}
+
+.chips {
+  margin: 8px 0 0;
+}

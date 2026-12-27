@@ -1,0 +1,95 @@
+.field {
+  display: block;
+  margin-bottom: 16px;
+}
+
+.label {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid #a3aab5;
+  border-radius: 3px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+
+  &:focus {
+    border-color: #00829b;
+    outline: 1px solid #00829b;
+  }
+}
+
+.names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.name {
+  padding: 2px 8px;
+  border: 1px solid #c1c7d0;
+  border-radius: 3px;
+  background: #f5f7fa;
+  color: inherit;
+  font: 12px/18px Menlo, Consolas, monospace;
+  cursor: pointer;
+}
+
+.bubble {
+  max-width: 440px;
+  padding: 10px 14px;
+  border: 1px solid #e3e7ec;
+  border-radius: 12px;
+  background: #fff;
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  margin: 8px 0 0;
+}
+
+.problem {
+  color: #c4291a;
+}
+
+.sample {
+  padding: 2px 10px;
+  border: 1px solid #00829b;
+  border-radius: 3px;
+  background: #fff;
+  color: #00829b;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button {
+  margin-right: 12px;
+  padding: 8px 20px;
+  border: 1px solid #00829b;
+  border-radius: 3px;
+  background: #fff;
+  color: #00829b;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+.primary {
+  background: #00829b;
+  color: #fff;
+}

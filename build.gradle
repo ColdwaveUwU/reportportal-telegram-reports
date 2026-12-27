@@ -1,0 +1,152 @@
+/* Modified: part of reportportal-telegram-reports, based on plugin-telegram 1.1.0 by EPAM Systems. */
+plugins {
+    id "io.spring.dependency-management" version "1.1.7"
+    id 'java'
+    id 'jacoco'
+    id "com.github.node-gradle.node" version "2.2.1"
+}
+
+node {
+    version = '20.11.0'
+    npmVersion = '10.2.4'
+    download = true
+    workDir = file("${project.buildDir}/ui")
+    nodeModulesDir = file("${project.rootDir}/ui")
+}
+
+npm_run_build {
+    inputs.files fileTree("ui/src")
+    inputs.file 'ui/package.json'
+    inputs.file 'ui/package-lock.json'
+    outputs.dir 'ui/build'
+}
+
+apply from: 'project-properties.gradle'
+apply from: scriptsUrl + '/release-fat.gradle'
+apply from: scriptsUrl + '/signing.gradle'
+
+repositories {
+    mavenLocal()
+    mavenCentral { url "https://repo1.maven.org/maven2" }
+    if (!releaseMode) {
+        maven { url 'https://jitpack.io' }
+    }
+}
+
+dependencyManagement {
+    imports {
+        mavenBom(releaseMode ? 'com.epam.reportportal:commons-bom:' + getProperty('bom.version') : 'com.epam.reportportal:commons-bom:5.13.2')
+    }
+}
+
+ext['spring-boot.version'] = "${springBootVersion}"
+
+dependencies {
+    if (releaseMode) {
+        implementation 'com.epam.reportportal:commons-dao'
+        implementation 'com.epam.reportportal:plugin-api'
+        annotationProcessor 'com.epam.reportportal:plugin-api'
+    } else {
+        implementation 'com.github.reportportal:commons-dao:196d4ac'
+        implementation 'com.github.reportportal:plugin-api:8874441'
+        annotationProcessor 'com.github.reportportal:plugin-api:8874441'
+    }
+
+    compileOnly "org.projectlombok:lombok:${lombokVersion}"
+    annotationProcessor "org.projectlombok:lombok:${lombokVersion}"
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+    testImplementation 'io.zonky.test:embedded-postgres:2.0.7'
+    testRuntimeOnly platform('io.zonky.test.postgres:embedded-postgres-binaries-bom:16.2.0')
+    testRuntimeOnly 'io.zonky.test.postgres:embedded-postgres-binaries-darwin-arm64v8'
+    testRuntimeOnly 'io.zonky.test.postgres:embedded-postgres-binaries-linux-amd64'
+}
+
+test {
+    useJUnitPlatform()
+}
+
+task previewMessage(type: JavaExec) {
+    description = 'Shows the messages of the templates in preview/, with -Psend also sends them to Telegram'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.epam.reportportal.extension.telegram.preview.MessagePreview'
+    args project.hasProperty('send') ? ['send'] : []
+}
+
+artifacts {
+    archives shadowJar
+}
+
+generatePomFileForShadowPublication { pom.packaging = "jar" }
+
+sourceSets {
+    main {
+        resources
+                {
+                    exclude '**'
+                }
+    }
+}
+
+jar {
+    from("src/main/resources") {
+        into("/resources")
+    }
+    from("ui/build") {
+        into("/resources")
+    }
+    from(["LICENSE", "THIRD-PARTY-LICENSES.txt"]) {
+        into("/META-INF")
+    }
+    manifest {
+        attributes(
+                "Class-Path": configurations.compileClasspath.collect { it.getName() }.join(' '),
+                "Plugin-Id": "${pluginId}",
+                "Plugin-Version": "${project.version}",
+                "Plugin-Provider": "ColdwaveUwU",
+                "Plugin-Class": "com.epam.reportportal.extension.telegram.TelegramPlugin",
+                "Plugin-Service": "api"
+        )
+    }
+}
+
+shadowJar {
+    from("src/main/resources") {
+        into("/resources")
+    }
+    from("ui/build") {
+        into("/resources")
+    }
+    from(["LICENSE", "THIRD-PARTY-LICENSES.txt"]) {
+        into("/META-INF")
+    }
+    configurations = [project.configurations.compileClasspath]
+    zip64 true
+    dependencies {
+        include(dependency('commons-io:commons-io:2.15.1'))
+    }
+}
+
+task plugin(type: Jar) {
+    getArchiveBaseName().set("plugin-${pluginId}")
+    into('classes') {
+        with jar
+    }
+    into('lib') {
+        from configurations.compileClasspath
+    }
+    archiveExtension.set('zip')
+}
+
+task assemblePlugin(type: Copy) {
+    from plugin
+    into pluginsDir
+}
+
+task assemblePlugins(type: Copy) {
+    dependsOn subprojects.assemblePlugin
+}
+
+compileJava.dependsOn npm_run_build
+

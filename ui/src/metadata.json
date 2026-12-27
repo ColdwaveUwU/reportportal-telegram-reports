@@ -1,0 +1,17 @@
+{
+  "scope": "telegram_plugin",
+  "extensions": [
+    {
+      "name": "telegram",
+      "type": "uiExtension:settingsTab",
+      "title": "Telegram",
+      "moduleName": "./settings"
+    },
+    {
+      "name": "telegramLaunchReport",
+      "type": "uiExtension:launchItemComponent",
+      "title": "Send to Telegram",
+      "moduleName": "./launchReport"
+    }
+  ]
+}
