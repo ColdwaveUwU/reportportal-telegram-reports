@@ -35,7 +35,6 @@ import com.epam.reportportal.extension.telegram.event.launch.resolver.Attachment
 import com.epam.reportportal.extension.telegram.event.launch.resolver.SenderCaseMatcher;
 import com.epam.reportportal.extension.telegram.event.plugin.PluginEventHandlerFactory;
 import com.epam.reportportal.extension.telegram.event.plugin.PluginEventListener;
-import com.epam.reportportal.extension.telegram.factory.PropertyCollectorFactory;
 import com.epam.reportportal.extension.telegram.info.impl.PluginInfoProviderImpl;
 import com.epam.reportportal.extension.telegram.sender.TelegramSender;
 import com.epam.reportportal.extension.telegram.utils.MemoizingSupplier;
@@ -65,6 +64,7 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 import jakarta.annotation.PostConstruct;
 import javax.sql.DataSource;
+import org.apache.commons.lang3.StringUtils;
 import org.pf4j.Extension;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -80,6 +80,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestTemplate;
 
@@ -103,8 +104,12 @@ public class TelegramPluginExtension implements ReportPortalExtensionPoint, Disp
   private static final String PLUGIN_NAME = "Telegram";
 
   private static final Duration ANALYSIS_POLL = Duration.ofSeconds(15);
-  private static final Duration ANALYSIS_QUIET = Duration.ofMinutes(3);
-  private static final Duration ANALYSIS_LIMIT = Duration.ofMinutes(30);
+
+  /**
+   * A property of service-api, which its environment variable TELEGRAM_API_URL sets as well.
+   */
+  private static final String API_URL_PROPERTY = "telegram.api.url";
+  private static final String API_URL = "https://api.telegram.org";
 
   private final Supplier<Map<String, PluginCommand>> pluginCommandMapping = new MemoizingSupplier<>(
       this::getCommands);
@@ -173,17 +178,28 @@ public class TelegramPluginExtension implements ReportPortalExtensionPoint, Disp
     senderCaseMatcher = new MemoizingSupplier<>(() -> new SenderCaseMatcher(testItemRepository));
 
     attachmentResolverSupplier = new MemoizingSupplier<>(() -> new AttachmentResolver(
-        messageTemplateStoreSupplier.get(), new PropertyCollectorFactory(),
-        new LaunchComparator(dataSource)::compare));
+        messageTemplateStoreSupplier.get(),
+        new LaunchComparator(dataSource, id -> launchRepository.findById(id))::compare));
 
     senderSupplier = new MemoizingSupplier<>(
-        () -> new TelegramSender(attachmentResolverSupplier.get(), createRestTemplate()));
+        () -> new TelegramSender(attachmentResolverSupplier.get(), createRestTemplate(),
+            StringUtils.defaultIfBlank(applicationContext.getEnvironment().getProperty(API_URL_PROPERTY), API_URL)));
 
     launchFinishEventListenerSupplier = new MemoizingSupplier<>(
         () -> new TelegramLaunchFinishEventListener(projectRepository,
             launchRepository, senderCaseMatcher.get(), senderSupplier.get(),
-            new AnalysisWaiter(dataSource, analysisExecutor, ANALYSIS_POLL, ANALYSIS_QUIET, ANALYSIS_LIMIT),
-            new TransactionTemplate(transactionManager)));
+            new AnalysisWaiter(dataSource, analysisExecutor, ANALYSIS_POLL),
+            createReadingTransaction()));
+  }
+
+  /**
+   * A transaction that writes nothing at its end: Hibernate takes every rule that was read for a changed one.
+   */
+  private TransactionTemplate createReadingTransaction() {
+    TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+    transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    transaction.setReadOnly(true);
+    return transaction;
   }
 
   private static RestTemplate createRestTemplate() {
@@ -269,7 +285,8 @@ public class TelegramPluginExtension implements ReportPortalExtensionPoint, Disp
         new PreviewMessageCommand(id -> launchRepository.findById(id), attachmentResolverSupplier));
     pluginCommands.put(SendReportCommand.NAME,
         new SendReportCommand(() -> projectRepository, () -> launchRepository, senderCaseMatcher,
-            attachmentResolverSupplier, senderSupplier, TelegramPluginExtension::getCurrentUser));
+            attachmentResolverSupplier, senderSupplier, TelegramPluginExtension::getCurrentUser,
+            createReadingTransaction()));
     return pluginCommands;
   }
 

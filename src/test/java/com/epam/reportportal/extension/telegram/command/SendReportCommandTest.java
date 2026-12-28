@@ -5,9 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.epam.reportportal.extension.telegram.binary.MessageTemplateStore;
+import com.epam.reportportal.extension.telegram.comparison.LaunchComparison;
+import com.epam.reportportal.extension.telegram.comparison.LaunchComparison.FailedTest;
 import com.epam.reportportal.extension.telegram.event.launch.resolver.AttachmentResolver;
 import com.epam.reportportal.extension.telegram.event.launch.resolver.SenderCaseMatcher;
-import com.epam.reportportal.extension.telegram.factory.PropertyCollectorFactory;
+import com.epam.reportportal.extension.telegram.rule.RuleSettings;
 import com.epam.reportportal.extension.telegram.sender.TelegramSender;
 import com.epam.reportportal.rules.exception.ReportPortalException;
 import com.epam.ta.reportportal.commons.ReportPortalUser;
@@ -29,11 +31,19 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 
 class SendReportCommandTest {
 
   private final List<String> sent = new ArrayList<>();
+  private final Map<List<String>, LaunchComparison> comparisons = new HashMap<>();
+  /** Of the first rule, over the usual ones. */
+  private final Map<String, Object> settings = new HashMap<>();
+  private String refusal = "";
   private ReportPortalUser user = user(UserRole.USER, ProjectRole.MEMBER, 1L);
 
   @Test
@@ -41,14 +51,14 @@ class SendReportCommandTest {
     Map<String, Object> result = send(Map.of("launchId", 5));
 
     assertEquals(List.of("desktop"), result.get("sent"));
-    assertEquals(Map.of("wrong chat", "the chat id is not a number"), result.get("failed"));
+    assertEquals(Map.of("nothing to say", "the message is empty"), result.get("failed"));
     assertEquals(List.of("key 1: rule of Desktop"), sent);
   }
 
   @Test
   void sendsGivenTextToChosenRule() {
     assertEquals(List.of("mobile"),
-        send(Map.of("launchId", "5", "ruleId", 2, "text", "<b>Reviewed</b> ${LAUNCH_NAME}")).get("sent"));
+        send(Map.of("launchId", "5", "ruleId", 2, "text", "<b>Reviewed</b> {name}")).get("sent"));
     assertEquals(List.of("key 2: <b>Reviewed</b> Desktop"), sent);
   }
 
@@ -56,18 +66,52 @@ class SendReportCommandTest {
   void previewNamesChatsAndSendsNothing() {
     assertEquals(Map.of("messages", List.of(
             Map.of("rule", "desktop", "chat", "1", "message", "rule of Desktop", "problems", List.of()),
-            Map.of("rule", "wrong chat", "chat", "@channel", "message", "rule of Desktop", "problems", List.of()))),
+            Map.of("rule", "nothing to say", "chat", "@channel", "message", "", "problems",
+                List.of("the message is empty")))),
         send(Map.of("launchId", 5, "preview", true)));
     assertEquals(List.of(), sent);
   }
 
   @Test
-  void refusesTextTelegramWouldRefuse() {
-    ReportPortalException error = assertThrows(ReportPortalException.class,
-        () -> send(Map.of("launchId", 5, "text", "<b>x ${TYPO}")));
-
-    assertTrue(error.getMessage().contains("<b> is not closed; unknown name TYPO"), error.getMessage());
+  void doesNotSendMessageWithProblems() {
+    assertEquals(Map.of("desktop", "<b> is not closed; there is no value \"failed\", did you mean "
+            + "\"statistics$executions$failed\"?", "nothing to say", "<b> is not closed; there is no value \"failed\", "
+            + "did you mean \"statistics$executions$failed\"?"),
+        send(Map.of("launchId", 5, "text", "<b>x {failed}")).get("failed"));
     assertEquals(List.of(), sent);
+  }
+
+  @Test
+  void buildsMessageWithSettingsOfRule() {
+    comparisons.put(List.of("branch"), new LaunchComparison(launch(4L, 1L), List.of(), 0));
+    settings.put("comparedBy", List.of("branch"));
+    settings.put("messageTemplate", "after {previous.name?}, new failures: {newFailures}");
+
+    assertEquals(Map.of("sent", List.of("desktop"), "failed", Map.of()), send(Map.of("launchId", 5, "ruleId", 1)));
+    assertEquals(List.of("key 1: after Desktop, new failures: 0"), sent);
+  }
+
+  @Test
+  void messageThatIsNotBuiltDoesNotStopTheOthers() {
+    settings.put("messageTemplate", "{description}{newFailures}");
+    comparisons.put(RuleSettings.of(Map.of()).comparedBy(),
+        new LaunchComparison(launch(4L, 1L), List.of(new FailedTest("no path", null)), 0));
+
+    Map<String, Object> result = send(Map.of("launchId", 5, "launchLink", "https://rp.example/5"));
+
+    assertEquals(Set.of("desktop", "nothing to say"), ((Map<?, ?>) result.get("failed")).keySet());
+    assertEquals(List.of("mobile"), send(Map.of("launchId", 5, "ruleId", 2)).get("sent"));
+  }
+
+  @Test
+  void namesRuleTelegramRefuses() {
+    refusal = "chat not found";
+
+    Map<String, Object> result = send(Map.of("launchId", 5, "ruleId", 1));
+
+    assertEquals(List.of(), result.get("sent"));
+    assertTrue(String.valueOf(((Map<?, ?>) result.get("failed")).get("desktop")).contains("chat not found"),
+        result.toString());
   }
 
   @Test
@@ -92,26 +136,32 @@ class SendReportCommandTest {
   }
 
   private Map<String, Object> send(Map<String, Object> request) {
-    Project project = new Project(1L, "docsserver");
+    Project project = new Project(1L, "demo");
     SenderCase email = rule(4, "email", "4", Set.of(), true);
     email.setType("email");
-    project.setSenderCases(new LinkedHashSet<>(List.of(rule(1, "desktop", "1", Set.of("Desktop"), true),
+    SenderCase desktop = rule(1, "desktop", "1", Set.of("Desktop"), true);
+    desktop.getRuleDetails().getOptions().putAll(settings);
+    project.setSenderCases(new LinkedHashSet<>(List.of(desktop,
         rule(2, "mobile", "2", Set.of("Mobile"), true), rule(3, "off", "3", Set.of(), false), email,
-        rule(5, "wrong chat", "@channel", Set.of(), true))));
+        rule(5, "nothing to say", "@channel", Set.of(), true))));
     AttachmentResolver resolver = new AttachmentResolver(new MessageTemplateStore("src/main/resources"),
-        new PropertyCollectorFactory(), id -> Optional.empty());
-    TelegramSender sender = new TelegramSender(resolver, new RestTemplate()) {
+        (id, attributes) -> Optional.ofNullable(comparisons.get(attributes)));
+    TelegramSender sender = new TelegramSender(resolver, new RestTemplate(), "https://telegram.example") {
       @Override
-      public void sendMessage(String apiKey, Long chatId, String message) {
+      public void sendMessage(String apiKey, String chatId, String message, Map<String, Object> options) {
+        if (!refusal.isEmpty()) {
+          throw HttpClientErrorException.create(HttpStatus.BAD_REQUEST, "", new HttpHeaders(), refusal.getBytes(), null);
+        }
         sent.add(apiKey + " " + chatId + ": " + message);
       }
     };
     Map<String, Object> params = new HashMap<>(request);
     params.put("projectId", 1L);
-    params.put("projectName", "docsserver");
+    params.put("projectName", "demo");
     return new SendReportCommand(() -> repository(ProjectRepository.class, Map.of(1L, project)),
         () -> repository(LaunchRepository.class, Map.of(5L, launch(5L, 1L), 6L, launch(6L, 2L))),
-        () -> new SenderCaseMatcher(null), () -> resolver, () -> sender, () -> user).executeCommand(params);
+        () -> new SenderCaseMatcher(null), () -> resolver, () -> sender, () -> user,
+        TransactionOperations.withoutTransaction()).executeCommand(params);
   }
 
   @SuppressWarnings("unchecked")
@@ -135,7 +185,8 @@ class SendReportCommandTest {
     rule.setSendCase(SendCase.MORE_50);
     rule.setLaunchNames(launchNames);
     rule.setRuleDetails(new SenderCaseOptions(new HashMap<>(
-        Map.of("chatId", chatId, "apiKey", "key", "messageTemplate", "rule of ${LAUNCH_NAME}"))));
+        Map.of("chatId", chatId, "apiKey", "key", "condition", "{passingRate} < 1", "messageTemplate",
+            "nothing to say".equals(name) ? "{description}" : "rule of {name}"))));
     return rule;
   }
 

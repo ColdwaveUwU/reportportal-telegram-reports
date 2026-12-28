@@ -13,6 +13,9 @@ interface ChipsInputProps {
   onChange: (values: string[]) => void;
 }
 
+/** Whether a value came from the list of the browser at once. What is typed may go on: "branch" to "branch?". */
+const isChosen = ({ inputType }: InputEvent) => !inputType || inputType === 'insertReplacementText';
+
 /** A list of values: one is added by Enter, by leaving the field or by choosing an offered one. */
 export const ChipsInput = ({
   lib,
@@ -33,8 +36,6 @@ export const ChipsInput = ({
     setText('');
   };
 
-  const change = (value: string) => (options.includes(value) ? add(value) : setText(value));
-
   return (
     <>
       <label htmlFor={id}>
@@ -46,7 +47,10 @@ export const ChipsInput = ({
           placeholder={placeholder}
           list={`${id}-options`}
           autoComplete="off"
-          onChange={({ target }) => change(target.value)}
+          onChange={({ target, nativeEvent }) => {
+            const isOffered = options.includes(target.value);
+            (isOffered && isChosen(nativeEvent as InputEvent) ? add : setText)(target.value);
+          }}
           onBlur={() => add(text)}
           onKeyDown={(event) => {
             if (event.key === 'Enter') {

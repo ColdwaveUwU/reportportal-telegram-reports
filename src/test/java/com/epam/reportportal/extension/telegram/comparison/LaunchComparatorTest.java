@@ -1,24 +1,32 @@
 package com.epam.reportportal.extension.telegram.comparison;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison.FailedTest;
+import com.epam.ta.reportportal.entity.launch.Launch;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class LaunchComparatorTest {
 
   private static final Map<String, String> LINUX = Map.of("platform", "linux", "version", "10.0.5");
+  private static final List<String> ATTRIBUTES = List.of("platform", "provider", "version?");
 
   private static EmbeddedPostgres postgres;
   private static JdbcTemplate database;
@@ -61,8 +69,7 @@ class LaunchComparatorTest {
 
     LaunchComparison comparison = compare(2);
 
-    assertEquals(1, comparison.previousId());
-    assertEquals(101, comparison.previousNumber());
+    assertEquals(1, comparison.previous().getId());
     assertEquals(List.of(new FailedTest("added", "7." + added), new FailedTest("broken", "7." + broken)),
         comparison.newFailed());
     assertEquals(2, comparison.fixed());
@@ -113,29 +120,78 @@ class LaunchComparatorTest {
     launch(10, "Desktop", "FAILED", LINUX);
     launch(11, "Desktop", "FAILED", LINUX);
 
-    assertEquals(2, compare(10).previousId());
+    assertEquals(2, compare(10).previous().getId());
   }
 
   @Test
-  void prefersSameVersionAndFallsBackToAnother() {
+  void prefersSameValueOfOptionalAttributeAndFallsBackToAnother() {
     launch(1, "Desktop", "FAILED", LINUX);
     launch(2, "Desktop", "FAILED", Map.of("platform", "linux", "version", "10.0.2"));
     launch(3, "Desktop", "FAILED", LINUX);
     launch(4, "Desktop", "FAILED", Map.of("platform", "linux", "version", "10.1.0"));
 
-    assertEquals(1, compare(3).previousId());
-    assertEquals(3, compare(4).previousId());
+    assertEquals(1, compare(3).previous().getId());
+    assertEquals(3, compare(4).previous().getId());
+  }
+
+  @Test
+  void comparesByAttributesOfRule() {
+    launch(1, "Desktop", "FAILED", Map.of("suite", "smoke", "it's", "a 'quoted' key"));
+    launch(2, "Desktop", "FAILED", Map.of("suite", "full"));
+    launch(3, "Desktop", "FAILED", Map.of("suite", "smoke", "it's", "a 'quoted' key"));
+
+    assertEquals(1, compare(3, "suite").previous().getId());
+    assertEquals(1, compare(3, "it's").previous().getId());
+    assertEquals(1, compare(3, "suite?").previous().getId());
+    assertEquals(2, compare(3).previous().getId());
+    assertEquals(2, compare(3, new String[0]).previous().getId());
+  }
+
+  @Test
+  void prefersEveryOptionalAttributeByItselfAndFirstOneMost() {
+    launch(1, "Desktop", "FAILED", Map.of("platform", "linux", "version", "1.0.1"));
+    launch(2, "Desktop", "FAILED", Map.of("platform", "windows", "version", "1.0.2"));
+    launch(3, "Desktop", "FAILED", Map.of("platform", "windows", "version", "1.0.1"));
+    launch(4, "Desktop", "FAILED", Map.of("platform", "linux", "version", "1.0.2"));
+
+    assertEquals(1, compare(4, "platform?", "version?").previous().getId());
+    assertEquals(2, compare(4, "version?", "platform?").previous().getId());
+  }
+
+  @Test
+  void failureLeavesTransactionUsable() {
+    launch(1, "Desktop", "FAILED", LINUX);
+    launch(2, "Desktop", "FAILED", LINUX);
+    DataSource shared = postgres.getPostgresDatabase();
+    JdbcTemplate sameTransaction = new JdbcTemplate(shared);
+    LaunchComparator broken = new LaunchComparator(shared, id -> {
+      sameTransaction.execute("SELECT * FROM nowhere");
+      return Optional.empty();
+    });
+
+    new TransactionTemplate(new DataSourceTransactionManager(shared)).executeWithoutResult(status -> {
+      assertThrows(DataAccessException.class, () -> broken.compare(2L, ATTRIBUTES));
+      assertEquals(2, sameTransaction.queryForObject("SELECT count(*) FROM launch", Integer.class));
+    });
   }
 
   @Test
   void hasNothingToCompareFirstLaunchWith() {
     launch(1, "Desktop", "FAILED", LINUX);
 
-    assertTrue(new LaunchComparator(postgres.getPostgresDatabase()).compare(1L).isEmpty());
+    assertTrue(comparator().compare(1L, ATTRIBUTES).isEmpty());
+  }
+
+  private static LaunchComparator comparator() {
+    return new LaunchComparator(postgres.getPostgresDatabase(), id -> Optional.of(new Launch(id)));
   }
 
   private static LaunchComparison compare(long launchId) {
-    return new LaunchComparator(postgres.getPostgresDatabase()).compare(launchId).orElseThrow();
+    return comparator().compare(launchId, ATTRIBUTES).orElseThrow();
+  }
+
+  private static LaunchComparison compare(long launchId, String... attributes) {
+    return comparator().compare(launchId, List.of(attributes)).orElseThrow();
   }
 
   private static void launch(long id, String name, String status, Map<String, String> attributes) {

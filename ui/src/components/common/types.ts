@@ -3,6 +3,21 @@ export interface Attribute {
   value: string;
 }
 
+/** What ReportPortal keeps for the plugin in a rule; the server has a default for what is absent. */
+export interface RuleDetails {
+  chatId?: string;
+  apiKey?: string;
+  messageTemplate?: string;
+  /** Absent in a rule sent by a choice of ReportPortal, the sendCase. */
+  condition?: string;
+  /** Keys of attributes; one with a question mark at the end is preferred, not required. */
+  comparedBy?: string[];
+  analysisQuietMinutes?: number;
+  analysisLimitMinutes?: number;
+  /** Any other fields of the method sendMessage of the Bot API. */
+  telegramOptions?: { [name: string]: unknown };
+}
+
 export interface Rule {
   /** Absent in a rule that is not saved yet. */
   id?: number;
@@ -13,7 +28,7 @@ export interface Rule {
   launchNames: string[];
   attributes: Attribute[];
   attributesOperator: string;
-  ruleDetails: { chatId?: string; apiKey?: string; messageTemplate?: string };
+  ruleDetails: RuleDetails;
 }
 
 export interface Launch {
@@ -23,12 +38,26 @@ export interface Launch {
   attributes?: Attribute[];
 }
 
+/** The values a template can show for a launch, by their keys. */
+export interface LaunchValues {
+  [key: string]: string;
+}
+
 export interface Preview {
   message: string;
   length: number;
   problems: string[];
   /** Why the message lacks a part of its template. */
   notes: string[];
+  /** Whether the launch meets the condition of the rule. */
+  isDue: boolean;
+  /** Why the condition is not understood. */
+  conditionProblem: string;
+  values: LaunchValues;
+}
+
+export interface DefectTypes {
+  [group: string]: { locator: string; longName: string }[];
 }
 
 export interface SendResult {
@@ -52,7 +81,8 @@ export interface ExtensionProps {
     projectIdSelector: (state: unknown) => string;
     projectAttributesSelector: (state: unknown) => { [name: string]: string };
     activeProjectRoleSelector: (state: unknown) => string;
-    userAccountRoleSelector: (state: unknown) => string;
+    isAdminSelector: (state: unknown) => boolean;
+    defectTypesSelector: (state: unknown) => DefectTypes;
   };
   actions: { updateConfigurationAttributesAction: (project: unknown) => unknown };
   utils: {

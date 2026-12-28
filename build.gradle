@@ -67,7 +67,7 @@ test {
 }
 
 task previewMessage(type: JavaExec) {
-    description = 'Shows the messages of the templates in preview/, with -Psend also sends them to Telegram'
+    description = 'Shows the messages of the templates in preview/ or of the example, with -Psend also sends them to Telegram'
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'com.epam.reportportal.extension.telegram.preview.MessagePreview'
     args project.hasProperty('send') ? ['send'] : []

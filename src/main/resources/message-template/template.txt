@@ -1,33 +1,33 @@
 <b>LAUNCH FINISHED:</b>
-<a href="${LAUNCH_LINK}">${LAUNCH_NAME}#${LAUNCH_NUMBER}</a>
+<a href="{link}">{name}#{number}</a>
 
 <b>Start time:</b>
-${LAUNCH_START_TIME}
+{startTime}
 
 <b>Finish time:</b>
-${LAUNCH_FINISH_TIME}
+{endTime}
 
 <b>ID:</b>
-${LAUNCH_ID}
+{id}
 
 <b>UUID:</b>
-${LAUNCH_UUID}
+{uuid}
 
 <b>Description:</b>
-${LAUNCH_DESCRIPTION}
+{description}
 
 <b>Attributes:</b>
-[${LAUNCH_ATTRIBUTES}]
+[{attributes|=-}]
 
 <b>Execution Statistics:</b>
-🔵 TOTAL: ${statistics$executions$total}
-🟢 PASSED: ${statistics$executions$passed}
-🔴 FAILED: ${statistics$executions$failed}
-⚪ SKIPPED: ${statistics$executions$skipped}
+🔵 TOTAL: {statistics$executions$total}
+🟢 PASSED: {statistics$executions$passed}
+🔴 FAILED: {statistics$executions$failed}
+⚪ SKIPPED: {statistics$executions$skipped}
 
 <b>Defect Statistics:</b>
-🟥 PRODUCT BUG GROUP: ${statistics$defects$product_bug$total}
-🟨 AUTOMATION BUG GROUP: ${statistics$defects$automation_bug$total}
-🟦 SYSTEM ISSUE GROUP: ${statistics$defects$system_issue$total}
-⬜ NO DEFECT GROUP: ${statistics$defects$no_defect$total}
-⬛ TO INVESTIGATE GROUP: ${statistics$defects$to_investigate$total}
+🟥 PRODUCT BUG GROUP: {statistics$defects$product_bug$total}
+🟨 AUTOMATION BUG GROUP: {statistics$defects$automation_bug$total}
+🟦 SYSTEM ISSUE GROUP: {statistics$defects$system_issue$total}
+⬜ NO DEFECT GROUP: {statistics$defects$no_defect$total}
+⬛ TO INVESTIGATE GROUP: {statistics$defects$to_investigate$total}

@@ -1,0 +1,12 @@
+{status.icon} <b><a href="{link}">{name} #{number}</a></b>
+[{attributes.branch?}][ · {attributes.platform?}][ · {attributes.provider?}]
+
+Passed {statistics$executions$passed} of {statistics$executions$total} ({passingRate}) in {duration}
+<b>Failed: {statistics$executions$failed?}</b>[, was {previous.statistics$executions$failed?}]
+🟥 Product bugs: {statistics$defects$product_bug$total?}[, known {statistics$defects$product_bug$pb_known?}]
+🟨 Automation bugs: {statistics$defects$automation_bug$total?}
+🟦 System issues: {statistics$defects$system_issue$total?}
+⬛ To investigate: {statistics$defects$to_investigate$total?}
+
+Since <a href="{previous.link}">#{previous.number?}</a>: new failures {newFailures}, fixed {fixed}
+{newFailures.list?}

@@ -6,8 +6,9 @@ import static com.epam.reportportal.rules.exception.ErrorType.BAD_REQUEST_ERROR;
 import com.epam.reportportal.extension.CommonPluginCommand;
 import com.epam.reportportal.extension.telegram.event.launch.resolver.AttachmentResolver;
 import com.epam.reportportal.extension.telegram.event.launch.resolver.SenderCaseMatcher;
+import com.epam.reportportal.extension.telegram.rule.RuleSettings;
 import com.epam.reportportal.extension.telegram.sender.TelegramSender;
-import com.epam.reportportal.extension.telegram.utils.TelegramHtml;
+import com.epam.reportportal.extension.telegram.template.LaunchMessage;
 import com.epam.reportportal.rules.exception.ErrorType;
 import com.epam.reportportal.rules.exception.ReportPortalException;
 import com.epam.ta.reportportal.commons.ReportPortalUser;
@@ -24,14 +25,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
+import org.springframework.transaction.support.TransactionOperations;
 
 /**
  * Sends the report of a launch at once: by the button of ReportPortal, or by a tool after the launch is reviewed. It goes
- * to the chosen rule, or to every enabled rule the launch fits by its name and attributes; the condition of a rule
- * ("more than 10%") is for the automatic message and is not checked. A placeholder is named without its braces in an
- * error, since ReportPortal cuts them out.
+ * to the chosen rule, or to every enabled rule the launch fits by its name and attributes; when to send, by the choice of
+ * ReportPortal or by a condition of the rule, is for the automatic message and is not checked.
  */
 public class SendReportCommand implements CommonPluginCommand<Map<String, Object>> {
 
@@ -43,16 +43,22 @@ public class SendReportCommand implements CommonPluginCommand<Map<String, Object
   private final Supplier<AttachmentResolver> attachmentResolver;
   private final Supplier<TelegramSender> sender;
   private final Supplier<ReportPortalUser> currentUser;
+  private final TransactionOperations transaction;
 
+  /**
+   * @param transaction one of its own and only for reading: ReportPortal runs a command in a transaction that at its end
+   *                    writes the rules back as they were read, over what has been changed in them while Telegram answers
+   */
   public SendReportCommand(Supplier<ProjectRepository> projects, Supplier<LaunchRepository> launches,
       Supplier<SenderCaseMatcher> matcher, Supplier<AttachmentResolver> attachmentResolver,
-      Supplier<TelegramSender> sender, Supplier<ReportPortalUser> currentUser) {
+      Supplier<TelegramSender> sender, Supplier<ReportPortalUser> currentUser, TransactionOperations transaction) {
     this.projects = projects;
     this.launches = launches;
     this.matcher = matcher;
     this.attachmentResolver = attachmentResolver;
     this.sender = sender;
     this.currentUser = currentUser;
+    this.transaction = transaction;
   }
 
   @Override
@@ -68,8 +74,12 @@ public class SendReportCommand implements CommonPluginCommand<Map<String, Object
    */
   @Override
   public Map<String, Object> executeCommand(Map<String, Object> params) {
+    checkUserMaySend((Long) params.get("projectId"));
+    return transaction.execute(status -> send(params));
+  }
+
+  private Map<String, Object> send(Map<String, Object> params) {
     Long projectId = (Long) params.get("projectId");
-    checkUserMaySend(projectId);
     long launchId = NumberUtils.toLong(String.valueOf(params.get("launchId")));
     Launch launch = launches.get().findById(launchId).filter(found -> Objects.equals(found.getProjectId(), projectId))
         .orElseThrow(() -> new ReportPortalException(ErrorType.LAUNCH_NOT_FOUND, launchId));
@@ -77,31 +87,21 @@ public class SendReportCommand implements CommonPluginCommand<Map<String, Object
         .orElseThrow(() -> new ReportPortalException(ErrorType.PROJECT_NOT_FOUND, projectId));
     String launchLink = Objects.toString(params.get("launchLink"), "");
     String text = Objects.toString(params.get("text"), "");
-    if (StringUtils.isNotBlank(text)) {
-      List<String> problems = TelegramHtml.findProblems(
-          attachmentResolver.get().resolve(project.getName(), launch, launchLink, text));
-      if (!problems.isEmpty()) {
-        throw new ReportPortalException(BAD_REQUEST_ERROR, "Telegram will not accept the text: "
-            + String.join("; ", problems).replaceAll("\\$\\{([^}]*)}", "$1"));
-      }
-    }
-
     List<SenderCase> rules = findRules(project, launch, params.get("ruleId"));
     if (Boolean.TRUE.equals(params.get("preview"))) {
       return Map.of("messages", rules.stream().map(rule -> {
-        String message = attachmentResolver.get().resolve(project.getName(), launch, launchLink,
-            StringUtils.isBlank(text) ? TelegramSender.getTemplate(rule) : text).strip();
-        return Map.of("rule", rule.getRuleName(), "chat", TelegramSender.getChat(rule), "message", message, "problems",
-            TelegramHtml.findProblems(message));
+        RuleSettings settings = RuleSettings.of(rule).withTemplate(text);
+        LaunchMessage message = attachmentResolver.get().resolve(project.getName(), launch, launchLink, settings);
+        return Map.of("rule", rule.getRuleName(), "chat", settings.chatId(), "message", message.text(), "problems",
+            message.problems());
       }).toList());
     }
 
     List<String> sent = new ArrayList<>();
     Map<String, String> failed = new LinkedHashMap<>();
     for (SenderCase rule : rules) {
-      (StringUtils.isBlank(text) ? sender.get().send(project, rule, launch, launchLink)
-          : sender.get().send(project, rule, launch, launchLink, text))
-          .ifPresentOrElse(reason -> failed.put(rule.getRuleName(), reason), () -> sent.add(rule.getRuleName()));
+      sender.get().send(project, rule, launch, launchLink, text).ifPresentOrElse(
+          reason -> failed.put(rule.getRuleName(), reason), () -> sent.add(rule.getRuleName()));
     }
     return Map.of("sent", sent, "failed", failed);
   }

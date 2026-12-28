@@ -21,21 +21,23 @@ package com.epam.reportportal.extension.telegram.event.launch.resolver;
 import com.epam.reportportal.extension.telegram.binary.MessageTemplateStore;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparator;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison;
-import com.epam.reportportal.extension.telegram.comparison.LaunchComparison.FailedTest;
-import com.epam.reportportal.extension.telegram.factory.PropertyCollectorFactory;
 import com.epam.reportportal.extension.telegram.model.enums.SlackEventType;
-import com.epam.reportportal.extension.telegram.utils.MessageRenderer;
+import com.epam.reportportal.extension.telegram.rule.RuleSettings;
+import com.epam.reportportal.extension.telegram.template.LaunchMessage;
+import com.epam.reportportal.extension.telegram.template.LaunchValues;
+import com.epam.reportportal.extension.telegram.template.MessageRenderer;
+import com.epam.reportportal.extension.telegram.utils.TelegramHtml;
 import com.epam.ta.reportportal.entity.ItemAttribute;
 import com.epam.ta.reportportal.entity.launch.Launch;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.StringUtils;
@@ -49,105 +51,66 @@ public class AttachmentResolver {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(AttachmentResolver.class);
 
-  private static final String LAUNCH_LINK = "LAUNCH_LINK";
-  private static final String PROJECT_NAME = "PROJECT_NAME";
-  private static final String NEW_FAILED = "NEW_FAILED";
-  private static final String NEW_FAILED_LIST = "NEW_FAILED_LIST";
-  private static final String FIXED = "FIXED";
-  private static final String PREVIOUS_LAUNCH_NUMBER = "PREVIOUS_LAUNCH_NUMBER";
-  private static final String PREVIOUS_LAUNCH_LINK = "PREVIOUS_LAUNCH_LINK";
-  private static final List<String> COMPARISON_NAMES = List.of(NEW_FAILED, FIXED, PREVIOUS_LAUNCH_NUMBER,
-      PREVIOUS_LAUNCH_LINK);
-
-  private static final int LISTED_TESTS = 10;
+  /**
+   * Several times what a message may have; a much longer template would be read for minutes.
+   */
+  private static final int TEMPLATE_LENGTH = 20_000;
 
   private final MessageTemplateStore messageTemplateStore;
 
-  private final PropertyCollectorFactory propertyCollectorFactory;
-
-  private final Function<Long, Optional<LaunchComparison>> comparator;
+  private final BiFunction<Long, List<String>, Optional<LaunchComparison>> comparator;
 
   /**
-   * @param comparator compares the launch of an id with the previous one; asked only by a template that shows it
+   * @param comparator compares the launch of an id with the previous one of the same attributes; asked only when a value
+   *                   of the comparison is
    */
   public AttachmentResolver(MessageTemplateStore messageTemplateStore,
-      PropertyCollectorFactory propertyCollectorFactory,
-      Function<Long, Optional<LaunchComparison>> comparator) {
+      BiFunction<Long, List<String>, Optional<LaunchComparison>> comparator) {
     this.messageTemplateStore = messageTemplateStore;
-    this.propertyCollectorFactory = propertyCollectorFactory;
     this.comparator = comparator;
   }
 
   /**
    * Builds the message of a launch by the template of the rule, or by the default one when the rule has none.
    */
-  public String resolve(String projectName, Launch launch, String launchLink, String ruleTemplate) {
-    String template = StringUtils.isBlank(ruleTemplate) ? readDefaultTemplate() : ruleTemplate;
-    if (StringUtils.isEmpty(launchLink)) {
-      template = template.replace("href=\"${LAUNCH_LINK}\"", "");
+  public LaunchMessage resolve(String projectName, Launch launch, String launchLink, RuleSettings settings) {
+    List<String> notes = new ArrayList<>();
+    LaunchValues values = new LaunchValues(projectName, launch, launchLink,
+        () -> compare(launch, settings.comparedBy(), notes::add));
+    String template = StringUtils.isBlank(settings.template()) ? readDefaultTemplate() : settings.template();
+    if (template.length() > TEMPLATE_LENGTH) {
+      return new LaunchMessage("", List.of("the template is longer than " + TEMPLATE_LENGTH + " characters"), notes,
+          values);
     }
-    Map<String, String> values = collectValues(projectName, launch, launchLink);
-    Map<String, String> markup = new HashMap<>();
-    if (isCompared(template)) {
-      collectComparison(launch, launchLink, values, markup);
-    }
-    return MessageRenderer.render(template, values, markup);
+    String text = MessageRenderer.render(template, values::write).replace(" href=\"\"", "").strip();
+
+    List<String> problems = new ArrayList<>(TelegramHtml.findProblems(text));
+    MessageRenderer.findUnresolved(template, values::write).forEach(braces -> problems.add(explain(braces, values)));
+    problems.addAll(values.getProblems());
+    return new LaunchMessage(text, problems.stream().distinct().toList(), notes, values);
   }
 
   /**
-   * Adds what changed since the previous launch. Without one the values are empty, so their sections are hidden.
+   * Compares the launch with the previous one. Without a comparison its lines are hidden and the message looks cut, and a
+   * condition with it is not met, so the reason is noted.
    */
-  private void collectComparison(Launch launch, String launchLink, Map<String, String> values,
-      Map<String, String> markup) {
-    COMPARISON_NAMES.forEach(name -> values.put(name, ""));
-    markup.put(NEW_FAILED_LIST, "");
-    compare(launch).ifPresent(comparison -> {
-      values.put(NEW_FAILED, String.valueOf(comparison.newFailed().size()));
-      values.put(FIXED, String.valueOf(comparison.fixed()));
-      values.put(PREVIOUS_LAUNCH_NUMBER, String.valueOf(comparison.previousNumber()));
-      if (StringUtils.isNotEmpty(launchLink)) {
-        values.put(PREVIOUS_LAUNCH_LINK,
-            StringUtils.substringBeforeLast(launchLink, "/") + "/" + comparison.previousId());
+  private Optional<LaunchComparison> compare(Launch launch, List<String> attributes, Consumer<String> notes) {
+    if (launch.getId() == null) {
+      return Optional.empty();
+    }
+    try {
+      Optional<LaunchComparison> comparison = comparator.apply(launch.getId(), attributes);
+      if (comparison.isEmpty()) {
+        String required = attributes.stream().filter(LaunchComparator::isRequired)
+            .map(key -> key + " " + getAttribute(launch, key)).collect(Collectors.joining(" and "));
+        notes.accept(String.format("There is nothing to compare with: the project has no earlier finished launch \"%s\"%s",
+            launch.getName(), required.isEmpty() ? "" : " with " + required));
       }
-      markup.put(NEW_FAILED_LIST, listTests(comparison.newFailed(), launchLink));
-    });
-  }
-
-  private Optional<LaunchComparison> compare(Launch launch) {
-    try {
-      return comparator.apply(launch.getId());
+      return comparison;
     } catch (RuntimeException e) {
       LOGGER.warn("Launch {} is not compared with the previous one", launch.getId(), e);
+      notes.accept("There is no comparison: it failed, the reason is in the log of service-api");
       return Optional.empty();
-    }
-  }
-
-  private String listTests(List<FailedTest> tests, String launchLink) {
-    String list = tests.stream().limit(LISTED_TESTS).map(test -> {
-      String name = MessageRenderer.escape(StringUtils.defaultString(test.name()));
-      return StringUtils.isEmpty(launchLink) ? "• " + name : String.format("• <a href=\"%s/%s/log\">%s</a>",
-          MessageRenderer.escape(launchLink), test.path().replace('.', '/'), name);
-    }).collect(Collectors.joining("\n"));
-    int hidden = tests.size() - LISTED_TESTS;
-    return hidden > 0 ? list + "\n… +" + hidden : list;
-  }
-
-  /**
-   * Tells why a message has no comparison with the previous launch though its template shows one: the blocks of the
-   * comparison are hidden then, and the message looks cut.
-   */
-  public Optional<String> explainMissingComparison(Launch launch, String ruleTemplate) {
-    if (!isCompared(StringUtils.defaultString(ruleTemplate))) {
-      return Optional.empty();
-    }
-    try {
-      return comparator.apply(launch.getId()).isPresent() ? Optional.empty() : Optional.of(String.format(
-          "The comparison is hidden: the project has no earlier finished launch \"%s\" with %s", launch.getName(),
-          LaunchComparator.MATCHED_ATTRIBUTES.stream().map(key -> key + " " + getAttribute(launch, key))
-              .collect(Collectors.joining(" and "))));
-    } catch (RuntimeException e) {
-      LOGGER.warn("Launch {} is not compared with the previous one", launch.getId(), e);
-      return Optional.of("The comparison is hidden: it failed, the reason is in the log of service-api");
     }
   }
 
@@ -158,8 +121,18 @@ public class AttachmentResolver {
     return values.isEmpty() ? "not set" : values;
   }
 
-  private static boolean isCompared(String template) {
-    return COMPARISON_NAMES.stream().anyMatch(template::contains);
+  /**
+   * Says what is wrong with braces that stay in the message. They are named without the braces themselves, since
+   * ReportPortal cuts those out of an error.
+   */
+  private static String explain(String braces, LaunchValues values) {
+    String key = StringUtils.strip(StringUtils.substringBefore(braces, "|"), "${}#/? ");
+    try {
+      values.getKnown(key);
+      return braces.contains("{#") ? "#" + key + " is not closed" : "/" + key + " closes nothing";
+    } catch (IllegalArgumentException e) {
+      return e.getMessage();
+    }
   }
 
   private String readDefaultTemplate() {
@@ -169,14 +142,5 @@ public class AttachmentResolver {
     } catch (IOException e) {
       throw new RuntimeException(e);
     }
-  }
-
-  private Map<String, String> collectValues(String projectName, Launch launch, String launchLink) {
-    Map<String, String> values = new HashMap<>();
-    propertyCollectorFactory.getDefaultCollectors().forEach(collector -> collector.collect(launch)
-        .forEach((property, value) -> values.put(property.getName(), value)));
-    values.put(PROJECT_NAME, projectName);
-    values.put(LAUNCH_LINK, StringUtils.defaultString(launchLink));
-    return values;
   }
 }

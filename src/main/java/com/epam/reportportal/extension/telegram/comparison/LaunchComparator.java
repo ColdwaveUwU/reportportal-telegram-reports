@@ -1,36 +1,39 @@
 package com.epam.reportportal.extension.telegram.comparison;
 
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison.FailedTest;
+import com.epam.ta.reportportal.entity.launch.Launch;
+import java.sql.Savepoint;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Collectors;
+import java.util.function.Function;
 import javax.sql.DataSource;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 /**
- * Compares a launch with the previous finished one of the same project, name, platform and provider; one of the same
- * version is preferred. Tests are matched by their unique id. An interrupted test counts as failed, as it does in the
- * statistics of ReportPortal.
+ * Compares a launch with the previous finished one of the same project, name and chosen attributes. Tests are matched by
+ * their unique id. An interrupted test counts as failed, as it does in the statistics of ReportPortal.
  */
 public class LaunchComparator {
 
-  /**
-   * The attributes the previous launch has the same values of.
-   */
-  public static final List<String> MATCHED_ATTRIBUTES = List.of("platform", "provider");
-
   private static final int QUERY_TIMEOUT_SECONDS = 30;
 
-  private static final String ATTRIBUTE = "COALESCE((SELECT string_agg(a.value, ',' ORDER BY a.value) "
-      + "FROM item_attribute a WHERE a.launch_id = %s.id AND a.key = '%s'), '')";
+  private static final String KEYS = "unnest(ARRAY[:%s]::text[]) WITH ORDINALITY k(key, place)";
 
-  private static final String PREVIOUS_LAUNCH = "SELECT l.id, l.number FROM launch l JOIN launch c ON c.id = :launch "
+  private static final String VALUES = "ARRAY(SELECT a.value FROM item_attribute a "
+      + "WHERE a.launch_id = %s.id AND a.key = k.key ORDER BY a.value)";
+
+  private static final String HAS_SAME = String.format(VALUES, "l") + " = " + String.format(VALUES, "c");
+
+  private static final String PREVIOUS_LAUNCH = "SELECT l.id FROM launch l JOIN launch c ON c.id = :launch "
       + "WHERE l.project_id = c.project_id AND l.name = c.name AND l.mode = 'DEFAULT' "
       + "AND l.status IN ('PASSED', 'FAILED') AND l.start_time < c.start_time "
-      + "AND " + MATCHED_ATTRIBUTES.stream().map(LaunchComparator::sameAttribute).collect(Collectors.joining(" AND "))
-      + " ORDER BY (" + sameAttribute("version") + ") DESC, l.start_time DESC LIMIT 1";
+      + "AND NOT EXISTS (SELECT 1 FROM " + String.format(KEYS, "required") + " WHERE NOT (" + HAS_SAME + ")) "
+      + "ORDER BY ARRAY(SELECT " + HAS_SAME + " FROM " + String.format(KEYS, "preferred") + " ORDER BY k.place) DESC, "
+      + "l.start_time DESC LIMIT 1";
 
   private static final String TEST = "test_item %1$s JOIN test_item_results %1$sr ON %1$sr.result_id = %1$s.item_id "
       + "AND COALESCE(%1$s.has_stats, TRUE) AND NOT COALESCE(%1$s.has_children, FALSE) ";
@@ -47,31 +50,57 @@ public class LaunchComparator {
       + "AND " + String.format(FAILED_IN, ":previous") + " AND NOT " + String.format(FAILED_IN, ":launch");
 
   private final NamedParameterJdbcTemplate database;
+  private final Function<Long, Optional<Launch>> launches;
 
-  public LaunchComparator(DataSource dataSource) {
+  public LaunchComparator(DataSource dataSource, Function<Long, Optional<Launch>> launches) {
     JdbcTemplate template = new JdbcTemplate(dataSource);
     template.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
     this.database = new NamedParameterJdbcTemplate(template);
+    this.launches = launches;
   }
 
   /**
+   * A query that fails does not fail the transaction around: PostgreSQL would refuse everything after it.
+   *
+   * @param attributes the keys of the attributes the previous launch has the same values of; one with {@code ?} at the
+   *                   end is preferred, not required, and of several ones the first is preferred most
    * @return the comparison, empty when the launch has nothing to be compared with
    */
-  public Optional<LaunchComparison> compare(Long launchId) {
-    return database.query(PREVIOUS_LAUNCH, Map.of("launch", launchId),
-            (row, index) -> new long[]{row.getLong("id"), row.getLong("number")})
-        .stream().findFirst().map(previous -> compare(launchId, previous[0], previous[1]));
+  public Optional<LaunchComparison> compare(Long launchId, List<String> attributes) {
+    return database.getJdbcOperations().execute((ConnectionCallback<Optional<LaunchComparison>>) connection -> {
+      Savepoint beginning = connection.getAutoCommit() ? null : connection.setSavepoint();
+      try {
+        return find(launchId, attributes);
+      } catch (RuntimeException e) {
+        if (beginning != null) {
+          connection.rollback(beginning);
+        }
+        throw e;
+      }
+    });
   }
 
-  private LaunchComparison compare(Long launchId, long previousId, long previousNumber) {
-    Map<String, Object> launches = Map.of("launch", launchId, "previous", previousId);
-    List<FailedTest> newFailed = database.query(NEW_FAILED, launches,
+  private Optional<LaunchComparison> find(Long launchId, List<String> attributes) {
+    Map<String, Object> parameters = Map.of("launch", launchId, "required", getKeys(attributes, true), "preferred",
+        getKeys(attributes, false));
+    return database.queryForList(PREVIOUS_LAUNCH, parameters, Long.class).stream().findFirst().flatMap(launches)
+        .map(previous -> compare(launchId, previous));
+  }
+
+  public static boolean isRequired(String attribute) {
+    return !attribute.endsWith("?");
+  }
+
+  private LaunchComparison compare(Long launchId, Launch previous) {
+    Map<String, Object> ids = Map.of("launch", launchId, "previous", previous.getId());
+    List<FailedTest> newFailed = database.query(NEW_FAILED, ids,
         (row, index) -> new FailedTest(row.getString("name"), row.getString("path")));
-    Integer fixed = database.queryForObject(FIXED, launches, Integer.class);
-    return new LaunchComparison(previousId, previousNumber, newFailed, fixed == null ? 0 : fixed);
+    Integer fixed = database.queryForObject(FIXED, ids, Integer.class);
+    return new LaunchComparison(previous, newFailed, fixed == null ? 0 : fixed);
   }
 
-  private static String sameAttribute(String key) {
-    return String.format(ATTRIBUTE, "l", key) + " = " + String.format(ATTRIBUTE, "c", key);
+  private static List<String> getKeys(List<String> attributes, boolean areRequired) {
+    return attributes.stream().filter(key -> isRequired(key) == areRequired).map(key -> StringUtils.removeEnd(key, "?"))
+        .toList();
   }
 }

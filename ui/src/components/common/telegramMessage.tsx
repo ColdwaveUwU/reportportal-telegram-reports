@@ -14,7 +14,10 @@ const TAGS: { [tag: string]: string } = {
   code: 'code',
   pre: 'pre',
   blockquote: 'blockquote',
+  span: 'span',
   'tg-spoiler': 'span',
+  'tg-emoji': 'span',
+  'tg-time': 'span',
 };
 
 const toNodes = (parent: Node): ReactNode[] =>

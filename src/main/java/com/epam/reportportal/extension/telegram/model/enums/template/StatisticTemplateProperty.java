@@ -1,8 +1,7 @@
+/* Modified: part of reportportal-telegram-reports, based on plugin-telegram 1.1.0 by EPAM Systems. */
 package com.epam.reportportal.extension.telegram.model.enums.template;
 
-import com.epam.reportportal.extension.telegram.model.template.TemplateProperty;
-
-public enum StatisticTemplateProperty implements TemplateProperty {
+public enum StatisticTemplateProperty {
 
   STATISTIC_EXECUTION_TOTAL("statistics$executions$total"),
   STATISTIC_EXECUTION_PASSED("statistics$executions$passed"),
@@ -12,9 +11,7 @@ public enum StatisticTemplateProperty implements TemplateProperty {
   STATISTIC_DEFECTS_SYSTEM_ISSUE ("statistics$defects$system_issue$total"),
   STATISTIC_DEFECTS_AUTOMATION_BUG("statistics$defects$automation_bug$total"),
   STATISTIC_DEFECTS_NO_DEFECT("statistics$defects$no_defect$total"),
-  STATISTIC_DEFECTS_TO_INVESTIGATE("statistics$defects$to_investigate$total"),
-
-  UNKNOWN("unknown");
+  STATISTIC_DEFECTS_TO_INVESTIGATE("statistics$defects$to_investigate$total");
 
   private final String statisticField;
 
@@ -22,17 +19,7 @@ public enum StatisticTemplateProperty implements TemplateProperty {
     this.statisticField = statisticField;
   }
 
-  @Override
   public String getName() {
     return statisticField;
-  }
-
-  public static StatisticTemplateProperty valueOfByName(String name) {
-    for (StatisticTemplateProperty prop : StatisticTemplateProperty.values()) {
-      if (prop.getName().equals(name)) {
-        return prop;
-      }
-    }
-    return UNKNOWN;
   }
 }

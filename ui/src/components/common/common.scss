@@ -25,11 +25,32 @@
   }
 }
 
+.code {
+  display: block;
+  font-family: Menlo, Consolas, monospace;
+  resize: vertical;
+}
+
+.keys {
+  max-height: 360px;
+  margin-bottom: 16px;
+  padding: 12px 12px 0;
+  overflow-y: auto;
+  border: 1px solid #e3e7ec;
+  border-radius: 3px;
+  background: #fff;
+}
+
 .names {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 16px;
+}
+
+.group {
+  flex-basis: 100%;
+  font-weight: 600;
 }
 
 .name {
@@ -39,7 +60,24 @@
   background: #f5f7fa;
   color: inherit;
   font: 12px/18px Menlo, Consolas, monospace;
+  text-align: left;
   cursor: pointer;
+}
+
+.first {
+  border-color: #00829b;
+  background: #e5f3f5;
+}
+
+.value {
+  display: inline-block;
+  max-width: 200px;
+  margin-left: 8px;
+  overflow: hidden;
+  color: #6b7280;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
 }
 
 .bubble {
@@ -55,6 +93,10 @@
 
 .note {
   margin: 8px 0 0;
+}
+
+.hint {
+  margin: 0 0 16px;
 }
 
 .problem {

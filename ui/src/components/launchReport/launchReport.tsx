@@ -82,9 +82,10 @@ export const LaunchReport = ({
                   lib={lib}
                   utils={utils}
                   project={project}
-                  template={rule.ruleDetails.messageTemplate || ''}
+                  details={rule.ruleDetails}
                   launchId={String(item.id)}
                   ruleId={ruleId}
+                  onPreview={null}
                 />
               )}
               <div className={styles.close}>

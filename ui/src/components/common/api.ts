@@ -1,7 +1,13 @@
-import { ExtensionProps, Rule, SendResult } from './types';
+import { ExtensionProps, Rule, RuleDetails, SendResult } from './types';
 import { getLaunchLink } from './utils';
 
 type Utils = ExtensionProps['utils'];
+
+/** A rule may be saved by something else than the form: with nulls, or with a number for the chat. */
+const tidyDetails = (details: RuleDetails | null): RuleDetails => ({
+  ...Object.fromEntries(Object.entries(details || {}).filter(([, value]) => value !== null)),
+  chatId: String(details?.chatId ?? ''),
+});
 
 export const fetchRules = ({ fetch, URLS }: Utils, project: string) =>
   fetch<Rule[]>(URLS.notification(project)).then((rules) =>
@@ -11,7 +17,7 @@ export const fetchRules = ({ fetch, URLS }: Utils, project: string) =>
         ...rule,
         launchNames: rule.launchNames || [],
         attributes: rule.attributes || [],
-        ruleDetails: rule.ruleDetails || {},
+        ruleDetails: tidyDetails(rule.ruleDetails),
       }))
   );
 

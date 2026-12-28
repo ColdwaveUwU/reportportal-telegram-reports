@@ -29,37 +29,38 @@ public class AnalysisWaiter {
   private final NamedParameterJdbcTemplate database;
   private final ScheduledExecutorService executor;
   private final Duration poll;
-  private final Duration quiet;
-  private final Duration limit;
 
   /**
-   * @param quiet how long the marks stay the same when the analysis is over
+   * How long the analysis is waited for.
+   *
+   * @param quiet how long the marks stay the same when the analysis is over; zero is not to wait
    * @param limit how long to wait at most
    */
-  public AnalysisWaiter(DataSource dataSource, ScheduledExecutorService executor, Duration poll, Duration quiet,
-      Duration limit) {
+  public record Waiting(Duration quiet, Duration limit) {
+
+  }
+
+  public AnalysisWaiter(DataSource dataSource, ScheduledExecutorService executor, Duration poll) {
     this.database = new NamedParameterJdbcTemplate(dataSource);
     this.executor = executor;
     this.poll = poll;
-    this.quiet = quiet;
-    this.limit = limit;
   }
 
-  public void runAfterAnalysis(Long launchId, Runnable action) {
+  public void runAfterAnalysis(Long launchId, Waiting waiting, Runnable action) {
     long now = System.nanoTime();
-    executor.execute(() -> check(launchId, action, now, now, null));
+    executor.execute(() -> check(launchId, waiting, action, now, now, null));
   }
 
-  private void check(Long launchId, Runnable action, long started, long changed, String knownMarks) {
+  private void check(Long launchId, Waiting waiting, Runnable action, long started, long changed, String knownMarks) {
     long now = System.nanoTime();
     try {
       Marks marks = database.queryForObject(MARKS, Map.of("launch", launchId),
           (row, index) -> new Marks(row.getInt("waiting"), row.getString("marks")));
       long lastChange = marks.value().equals(knownMarks) ? changed : now;
-      boolean analyzed = marks.waiting() == 0 || now - lastChange >= quiet.toNanos();
-      if (!analyzed && now - started < limit.toNanos()) {
-        executor.schedule(() -> check(launchId, action, started, lastChange, marks.value()), poll.toMillis(),
-            TimeUnit.MILLISECONDS);
+      boolean analyzed = marks.waiting() == 0 || now - lastChange >= waiting.quiet().toNanos();
+      if (!analyzed && now - started < waiting.limit().toNanos()) {
+        executor.schedule(() -> check(launchId, waiting, action, started, lastChange, marks.value()),
+            poll.toMillis(), TimeUnit.MILLISECONDS);
         return;
       }
     } catch (RuntimeException e) {

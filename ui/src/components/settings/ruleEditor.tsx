@@ -1,12 +1,40 @@
 import common from '../common/common.scss';
+import { KeyedText } from '../common/keyedText';
 import { LivePreview } from '../common/livePreview';
-import { PlaceholderNames } from '../common/placeholderNames';
 import { SampleButtons } from '../common/sampleButtons';
-import { ExtensionProps, Rule } from '../common/types';
+import {
+  DefectTypes,
+  ExtensionProps,
+  LaunchValues,
+  Preview,
+  Rule,
+  RuleDetails,
+} from '../common/types';
 import { describeError } from '../common/utils';
 import { ChipsInput } from './chipsInput';
-import { findMistakes, formatAttribute, isLaunchOfRule, parseAttribute, SEND_CASES } from './rules';
+import { MoreSettings } from './moreSettings';
+import {
+  CONDITIONS,
+  findMistakes,
+  formatAttribute,
+  isLaunchOfRule,
+  parseAttribute,
+  SEND_CASES,
+} from './rules';
 import styles from './settings.scss';
+
+const OWN_CONDITION = 'condition';
+
+/** What the server said about a condition; nothing when it did not answer. The launch is empty when there is none. */
+interface ConditionCheck {
+  condition: string;
+  launchId: string;
+  preview: Preview | null;
+}
+
+/** What a message is sent with besides its text and the time to send it. */
+const getDelivery = ({ messageTemplate, condition, ...delivery }: RuleDetails) =>
+  JSON.stringify(delivery);
 
 interface RuleEditorProps {
   lib: ExtensionProps['lib'];
@@ -14,6 +42,7 @@ interface RuleEditorProps {
   project: string;
   saved: Rule;
   launchNames: string[];
+  defectTypes: DefectTypes;
   onSave: (rule: Rule) => Promise<void>;
   onClose: () => void;
 }
@@ -25,33 +54,64 @@ export const RuleEditor = ({
   project,
   saved,
   launchNames,
+  defectTypes,
   onSave,
   onClose,
 }: RuleEditorProps) => {
-  const { useRef, useState } = lib.React;
+  const { useState } = lib.React;
   const [rule, setRule] = useState(saved);
-  const [isChecked, setChecked] = useState(false);
+  const [isTried, setTried] = useState(false);
   const [isTokenShown, setTokenShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const textArea = useRef<HTMLTextAreaElement>(null);
+  const [values, setValues] = useState<LaunchValues>({});
+  const [check, setCheck] = useState<ConditionCheck | null>(null);
 
-  const mistakes = isChecked ? findMistakes(rule) : {};
-  const template = rule.ruleDetails.messageTemplate || '';
+  const { messageTemplate: template = '', condition } = rule.ruleDetails;
+  const checked = condition?.trim() && check?.condition === condition ? check : null;
+  const isBeingChecked = Boolean(condition?.trim() && !checked);
+  const conditionProblem = checked?.preview?.conditionProblem || '';
+  const mistakes = isTried ? findMistakes(rule, conditionProblem) : {};
   const isDirty = JSON.stringify(rule) !== JSON.stringify(saved);
-  /** The server sends to the saved chat, and by the saved template when the shown one is empty. */
+  /** The server sends as the saved rule says, and by its template when the shown one is empty. */
   const isSendable =
-    rule.ruleDetails.chatId === saved.ruleDetails.chatId &&
-    rule.ruleDetails.apiKey === saved.ruleDetails.apiKey &&
+    getDelivery(rule.ruleDetails) === getDelivery(saved.ruleDetails) &&
     Boolean(template.trim() || !saved.ruleDetails.messageTemplate);
 
   const change = (changes: Partial<Rule>) => setRule((current) => ({ ...current, ...changes }));
-  const changeDetails = (changes: Rule['ruleDetails']) =>
+  const changeDetails = (changes: RuleDetails) =>
     setRule((current) => ({ ...current, ruleDetails: { ...current.ruleDetails, ...changes } }));
+  const changeTemplate = (messageTemplate: string) => changeDetails({ messageTemplate });
+
+  /** ReportPortal wants one of its own choices in every rule; a condition stands beside the one that sends always. */
+  const changeCase = (sendCase: string) => {
+    const isOwn = sendCase === OWN_CONDITION;
+    changeDetails({ condition: isOwn ? CONDITIONS[rule.sendCase] || '' : undefined });
+    change({ sendCase: isOwn ? 'always' : sendCase });
+  };
+
+  const describeCondition = () => {
+    if (conditionProblem) {
+      return `Not understood: ${conditionProblem}`;
+    }
+    if (!condition?.trim()) {
+      return 'An empty condition is always met.';
+    }
+    if (!checked) {
+      return 'It is being checked...';
+    }
+    if (!checked.preview) {
+      return 'It could not be checked.';
+    }
+    if (!checked.launchId) {
+      return 'It is understood.';
+    }
+    return `The launch of the preview ${checked.preview.isDue ? 'meets it' : 'does not meet it'}.`;
+  };
 
   const save = () => {
-    setChecked(true);
-    if (Object.keys(findMistakes(rule)).length) {
+    setTried(true);
+    if (Object.keys(findMistakes(rule, conditionProblem)).length) {
       return;
     }
     setBusy(true);
@@ -87,7 +147,7 @@ export const RuleEditor = ({
         </label>
         <div className={styles.pair}>
           <label className={common.field} htmlFor="telegram-chat">
-            <span className={common.label}>Chat id</span>
+            <span className={common.label}>Chat</span>
             <input
               id="telegram-chat"
               className={common.input}
@@ -123,16 +183,41 @@ export const RuleEditor = ({
           <select
             id="telegram-case"
             className={common.input}
-            value={rule.sendCase}
-            onChange={({ target }) => change({ sendCase: target.value })}
+            value={condition === undefined ? rule.sendCase : OWN_CONDITION}
+            onChange={({ target }) => changeCase(target.value)}
           >
             {Object.entries(SEND_CASES).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>
             ))}
+            <option value={OWN_CONDITION}>By a condition of my own</option>
           </select>
         </label>
+        {condition !== undefined && (
+          <KeyedText
+            lib={lib}
+            id="telegram-condition"
+            label="Condition"
+            text={condition}
+            placeholder="{passingRate} < 95 or {newFailures} > 0"
+            className={styles.condition}
+            values={values}
+            defectTypes={defectTypes}
+            isListed={false}
+            onChange={(text) => changeDetails({ condition: text })}
+          >
+            <p className={`${common.hint} ${conditionProblem ? common.problem : ''}`}>
+              {describeCondition()}
+            </p>
+            <p className={common.hint}>
+              Type <code>{'{'}</code> to find a value. <code>10%</code> beside a number of tests is
+              a part of all of them. In <code>{'{attributes.branch} = release/*'}</code> the star is
+              any text. <code>and</code>, <code>or</code>, <code>not</code>, <code>+ - * /</code>{' '}
+              and brackets work too.
+            </p>
+          </KeyedText>
+        )}
         <div className={common.field}>
           <ChipsInput
             lib={lib}
@@ -169,33 +254,40 @@ export const RuleEditor = ({
             </select>
           )}
         </div>
-        <label className={common.field} htmlFor="telegram-template">
-          <span className={common.label}>Message template</span>
-          <textarea
-            id="telegram-template"
-            ref={textArea}
-            className={`${common.input} ${styles.template}`}
-            value={template}
-            placeholder="Leave empty for the default message"
-            spellCheck={false}
-            onChange={({ target }) => changeDetails({ messageTemplate: target.value })}
-          />
-        </label>
-        <SampleButtons
+        <KeyedText
           lib={lib}
-          template={template}
-          onChange={(messageTemplate) => changeDetails({ messageTemplate })}
+          id="telegram-template"
+          label="Message template"
+          text={template}
+          placeholder="Leave empty for the default message"
+          className={styles.template}
+          values={values}
+          defectTypes={defectTypes}
+          isListed
+          onChange={changeTemplate}
+        >
+          <SampleButtons lib={lib} template={template} values={values} onChange={changeTemplate} />
+          <p className={common.hint}>
+            Type <code>{'{'}</code> and a part of a name to find a value, Enter takes the first one.{' '}
+            <code>{'{fixed?}'}</code> hides its line when the value is empty or 0,{' '}
+            <code>{'[, fixed {fixed?}]'}</code> only the text in the brackets.{' '}
+            <code>{'{startTime|dd.MM HH:mm Europe/Berlin}'}</code>, <code>{'{duration|H:mm}'}</code>
+            , <code>{'{newFailures.list|20}'}</code>, <code>{'{status|PASSED=🟢|*=🔴}'}</code> say
+            how to write it.
+          </p>
+        </KeyedText>
+        <MoreSettings
+          lib={lib}
+          details={rule.ruleDetails}
+          values={values}
+          onChange={changeDetails}
         />
-        <PlaceholderNames
-          template={template}
-          getTextArea={() => textArea.current}
-          onChange={(messageTemplate) => changeDetails({ messageTemplate })}
-        />
+        {mistakes.condition && <p className={common.problem}>The condition is not understood</p>}
         {error && <p className={common.problem}>{error}</p>}
         <button
           type="button"
           className={`${common.button} ${common.primary}`}
-          disabled={busy || (Boolean(saved.id) && !isDirty)}
+          disabled={busy || isBeingChecked || (Boolean(saved.id) && !isDirty)}
           onClick={save}
         >
           {saved.id ? 'Save' : 'Create'}
@@ -209,10 +301,14 @@ export const RuleEditor = ({
           lib={lib}
           utils={utils}
           project={project}
-          template={template}
+          details={rule.ruleDetails}
           launchName={rule.launchNames[0] || ''}
           isFitting={(launch) => isLaunchOfRule(rule, launch)}
           ruleId={isSendable ? String(saved.id || '') : ''}
+          onPreview={(preview, launchId, askedCondition) => {
+            setCheck({ condition: askedCondition, launchId, preview });
+            setValues((known) => preview?.values || known);
+          }}
         />
         {!(saved.id && isSendable) && (
           <p className={common.note}>Save the rule to send this message to its chat.</p>

@@ -1,7 +1,7 @@
 import { sendReport } from './api';
 import styles from './common.scss';
 import { TelegramMessage } from './telegramMessage';
-import { ExtensionProps, Preview } from './types';
+import { ExtensionProps, Preview, RuleDetails } from './types';
 import { describeError, getLaunchLink } from './utils';
 
 const DELAY = 400;
@@ -10,20 +10,26 @@ interface MessagePreviewProps {
   lib: ExtensionProps['lib'];
   utils: ExtensionProps['utils'];
   project: string;
-  template: string;
+  details: RuleDetails;
   launchId: string;
   /** The rule whose chat the shown message can be sent to; there is no button without it. */
   ruleId: string;
+  /** Gets every answer, or null when there is none, with the launch and the condition it was asked for. */
+  onPreview: ((preview: Preview | null, launchId: string, condition: string) => void) | null;
 }
 
-/** Shows the message of a template for a launch, follows the template as it is typed and sends what is shown. */
+/**
+ * Shows the message of a rule for a launch, follows the settings as they are typed and sends what is shown. Without a
+ * launch it shows nothing, but the settings are checked and the names of the values are known.
+ */
 export const MessagePreview = ({
   lib,
   utils,
   project,
-  template,
+  details,
   launchId,
   ruleId,
+  onPreview,
 }: MessagePreviewProps) => {
   const { useEffect, useState } = lib.React;
   const { fetch, URLS } = utils;
@@ -31,36 +37,46 @@ export const MessagePreview = ({
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState({ text: '', failed: false });
+  const { messageTemplate = '', condition = '', comparedBy } = details;
+  const previewed = JSON.stringify({ messageTemplate, condition, comparedBy });
 
   useEffect(() => {
     setResult({ text: '', failed: false });
-    if (!launchId) {
-      setPreview(null);
-      return undefined;
-    }
     let outdated = false;
     const timer = setTimeout(() => {
       fetch<Preview>(URLS.pluginCommandCommon(project, 'telegram', 'previewMessage'), {
         method: 'put',
-        data: { launchId, template, launchLink: getLaunchLink(project, launchId) },
+        data: {
+          launchId,
+          launchLink: getLaunchLink(project, launchId),
+          messageTemplate,
+          condition,
+          comparedBy,
+        },
       })
         .then((shown) => {
           if (!outdated) {
             setPreview(shown);
             setError('');
+            onPreview?.(shown, launchId, condition);
           }
         })
-        .catch((reason) => !outdated && setError(describeError(reason)));
+        .catch((reason) => {
+          if (!outdated) {
+            setError(describeError(reason));
+            onPreview?.(null, launchId, condition);
+          }
+        });
     }, DELAY);
     return () => {
       outdated = true;
       clearTimeout(timer);
     };
-  }, [project, launchId, template, ruleId]);
+  }, [project, launchId, previewed, ruleId]);
 
   const send = () => {
     setSending(true);
-    sendReport(utils, project, launchId, ruleId, template)
+    sendReport(utils, project, launchId, ruleId, messageTemplate)
       .then((text) => setResult({ text, failed: false }))
       .catch((reason) => setResult({ text: describeError(reason), failed: true }))
       .finally(() => setSending(false));
@@ -69,7 +85,7 @@ export const MessagePreview = ({
   if (error) {
     return <p className={styles.problem}>{error}</p>;
   }
-  if (!preview) {
+  if (!preview || !launchId) {
     return null;
   }
   return (
@@ -85,7 +101,7 @@ export const MessagePreview = ({
       ))}
       {preview.problems.map((problem) => (
         <p key={problem} className={`${styles.note} ${styles.problem}`}>
-          Telegram will not accept it: {problem}
+          Cannot be sent: {problem}
         </p>
       ))}
       {ruleId && (

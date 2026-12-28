@@ -84,10 +84,22 @@
   margin-top: 8px;
 }
 
+.condition {
+  min-height: 72px;
+}
+
 .template {
-  min-height: 220px;
-  font-family: Menlo, Consolas, monospace;
-  resize: vertical;
+  min-height: 260px;
+}
+
+.more {
+  margin-bottom: 16px;
+
+  > summary {
+    margin-bottom: 12px;
+    color: #00829b;
+    cursor: pointer;
+  }
 }
 
 .chips {

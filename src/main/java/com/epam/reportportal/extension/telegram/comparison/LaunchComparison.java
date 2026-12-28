@@ -1,5 +1,6 @@
 package com.epam.reportportal.extension.telegram.comparison;
 
+import com.epam.ta.reportportal.entity.launch.Launch;
 import java.util.List;
 
 /**
@@ -8,7 +9,7 @@ import java.util.List;
  * @param newFailed the tests that failed now and did not fail then
  * @param fixed     how many tests that failed then passed now
  */
-public record LaunchComparison(long previousId, long previousNumber, List<FailedTest> newFailed, int fixed) {
+public record LaunchComparison(Launch previous, List<FailedTest> newFailed, int fixed) {
 
   /**
    * @param path the ids of the suites of the test and its own, joined by dots

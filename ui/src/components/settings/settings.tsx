@@ -17,7 +17,8 @@ export const Settings = ({ lib, selectors, actions, utils }: ExtensionProps) => 
   const project = lib.useSelector(selectors.projectIdSelector);
   const switches = lib.useSelector(selectors.projectAttributesSelector);
   const projectRole = lib.useSelector(selectors.activeProjectRoleSelector);
-  const userRole = lib.useSelector(selectors.userAccountRoleSelector);
+  const isAdmin = lib.useSelector(selectors.isAdminSelector);
+  const defectTypes = lib.useSelector(selectors.defectTypesSelector);
 
   const [rules, setRules] = useState<Rule[] | null>(null);
   const [launchNames, setLaunchNames] = useState<string[]>([]);
@@ -26,7 +27,7 @@ export const Settings = ({ lib, selectors, actions, utils }: ExtensionProps) => 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const isReadOnly = userRole !== 'ADMINISTRATOR' && projectRole !== 'PROJECT_MANAGER';
+  const isReadOnly = !isAdmin && projectRole !== 'PROJECT_MANAGER';
   const isSwitchedOn = (name: string) => String(switches[name]) === 'true';
   const isTelegramOn = isSwitchedOn(ALL_NOTIFICATIONS) && isSwitchedOn(TELEGRAM_NOTIFICATIONS);
 
@@ -80,6 +81,7 @@ export const Settings = ({ lib, selectors, actions, utils }: ExtensionProps) => 
         project={project}
         saved={edited}
         launchNames={launchNames}
+        defectTypes={defectTypes}
         onSave={(rule) => saveRule(rule).then(() => setEdited(null))}
         onClose={() => setEdited(null)}
       />

@@ -15,16 +15,16 @@ public final class TelegramHtml {
 
   private static final int LENGTH_LIMIT = 4096;
   private static final Set<String> TAGS = Set.of("b", "strong", "i", "em", "u", "ins", "s", "strike", "del", "a", "code",
-      "pre", "blockquote", "tg-spoiler");
+      "pre", "blockquote", "tg-spoiler", "tg-emoji", "tg-time");
+  private static final Pattern SPOILER = Pattern.compile("</span>|<span\\s+class=[\"']?tg-spoiler[\"']?\\s*>",
+      Pattern.CASE_INSENSITIVE);
   private static final Pattern TAG = Pattern.compile("<(/?)([a-zA-Z][\\w-]*)[^>]*>");
-  private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{[^}]*}");
 
   private TelegramHtml() {
   }
 
   /**
-   * Names what Telegram would refuse - an unknown tag, a tag not closed in order, a text over the limit - and the
-   * placeholders left unfilled.
+   * Names what Telegram would refuse: an unknown tag, a tag not closed in order, no text or a text over the limit.
    */
   public static List<String> findProblems(String message) {
     List<String> problems = new ArrayList<>();
@@ -32,7 +32,7 @@ public final class TelegramHtml {
     Matcher tag = TAG.matcher(message);
     while (tag.find()) {
       String name = tag.group(2).toLowerCase();
-      if (!TAGS.contains(name)) {
+      if (!TAGS.contains(name) && !SPOILER.matcher(tag.group()).matches()) {
         problems.add("unsupported tag " + tag.group());
       } else if (tag.group(1).isEmpty()) {
         open.push(name);
@@ -44,11 +44,20 @@ public final class TelegramHtml {
     if (TAG.matcher(message).replaceAll("").contains("<")) {
       problems.add("a bare < (write &lt;)");
     }
-    if (toPlainText(message).length() > LENGTH_LIMIT) {
+    String text = toPlainText(message);
+    if (text.isBlank()) {
+      problems.add("the message is empty");
+    } else if (text.length() > LENGTH_LIMIT) {
       problems.add("longer than " + LENGTH_LIMIT + " characters");
     }
-    PLACEHOLDER.matcher(message).results().forEach(match -> problems.add("unknown name " + match.group()));
     return problems;
+  }
+
+  /**
+   * Escapes the characters Telegram's HTML reserves; it knows no other named entities.
+   */
+  public static String escape(String value) {
+    return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
   }
 
   public static String toPlainText(String message) {

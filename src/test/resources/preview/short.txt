@@ -1,0 +1,2 @@
+{status.icon} <a href="{link}">{name} #{number}</a>
+Failed {statistics$executions$failed} of {statistics$executions$total}[, <b>new {newFailures?}</b>][, fixed {fixed?}]
