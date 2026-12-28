@@ -5,7 +5,17 @@ import { getLaunchLink, isHidden } from './utils';
 type Utils = ExtensionProps['utils'];
 type Secrets = Pick<RuleDetails, 'apiKey' | 'chatId'>;
 
-const TEXTS = ['apiKey', 'messageTemplate', 'condition', 'timeZone', 'language', 'failureLine'];
+const TEXTS = [
+  'apiKey',
+  'messageTemplate',
+  'condition',
+  'timeZone',
+  'language',
+  'failureLine',
+  'triageText',
+  'triageReply',
+];
+const SWITCHES = ['automatic', 'triage'];
 const MINUTES = ['analysisQuietMinutes', 'analysisLimitMinutes'];
 
 /** Brings a setting to the type the form works with; nothing when the server takes its default for such a value. */
@@ -19,7 +29,7 @@ const tidyDetail = (name: string, value: unknown): unknown => {
   if (MINUTES.includes(name)) {
     return String(value).trim() && Number.isFinite(Number(value)) ? Number(value) : undefined;
   }
-  if (name === 'automatic') {
+  if (SWITCHES.includes(name)) {
     return String(value).trim() === 'true' || undefined;
   }
   if (name === 'comparedBy') {
@@ -142,19 +152,22 @@ export const checkCondition = ({ fetch, URLS }: Utils, project: string, conditio
     data: { condition },
   }).then(({ conditionProblem }) => conditionProblem);
 
-/** Sends the report of a launch to the chat of a rule. The text is a template; the rule's own is used without it. */
+/** What is sent about a launch: the message by a template, or the reply by a text. That of the rule is used without them. */
+type Report = { template: string } | { text: string };
+
+/** Sends the report of a launch to the chat of a rule, or the reply that its triage is done. */
 export const sendReport = async (
   { fetch, URLS }: Utils,
   project: string,
   launchId: string,
   ruleId: string,
-  text: string
+  report: Report
 ) => {
   const { sent, failed } = await fetch<SendResult>(
-    URLS.pluginCommandCommon(project, 'telegram', 'sendReport'),
+    URLS.pluginCommandCommon(project, 'telegram', 'text' in report ? 'sendReply' : 'sendReport'),
     {
       method: 'put',
-      data: { launchId, ruleId, text, launchLink: getLaunchLink(project, launchId) },
+      data: { launchId, ruleId, ...report, launchLink: getLaunchLink(project, launchId) },
     }
   );
   const reasons = Object.entries(failed).map(([rule, reason]) => `${rule}: ${reason}`);

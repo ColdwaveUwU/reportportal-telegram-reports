@@ -1,29 +1,16 @@
 import styles from './common.scss';
-import { getSamples } from './samples';
-import { ExtensionProps, LaunchValues } from './types';
+import { Sample } from './samples';
+import { ExtensionProps } from './types';
 
 interface SampleButtonsProps {
   lib: ExtensionProps['lib'];
   template: string;
-  /** The values of the launch chosen for the preview: a short message shows its attributes. */
-  values: LaunchValues;
-  /** The attributes the rule compares launches by. */
-  comparedBy: string[];
-  /** The default message of the server; empty until it is known. */
-  defaultTemplate: string;
+  samples: Sample[];
   onChange: (template: string) => void;
 }
 
 /** Fills the template with a ready message; the text it replaced can be brought back until the sample is edited. */
-export const SampleButtons = ({
-  lib,
-  template,
-  values,
-  comparedBy,
-  defaultTemplate,
-  onChange,
-}: SampleButtonsProps) => {
-  const samples = getSamples(values, comparedBy, defaultTemplate);
+export const SampleButtons = ({ lib, template, samples, onChange }: SampleButtonsProps) => {
   const [replaced, setReplaced] = lib.React.useState('');
   /** The ready message put last: they change with the launch of the preview, so it is not found among them later. */
   const [filled, setFilled] = lib.React.useState('');

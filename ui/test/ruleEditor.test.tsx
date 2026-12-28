@@ -106,7 +106,7 @@ describe('the message', () => {
     portal.release();
     await screen.findByText('Changed / launch 35');
     await userEvent.click(getButton(SEND));
-    expect(portal.getSent('put', 'sendReport')).toMatchObject([{ text: 'Changed' }]);
+    expect(portal.getSent('put', 'sendReport')).toMatchObject([{ template: 'Changed' }]);
   });
 
   it('is not sent with settings that are not saved yet', async () => {

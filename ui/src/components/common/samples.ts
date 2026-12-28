@@ -1,6 +1,6 @@
 import { LaunchValues } from './types';
 
-interface Sample {
+export interface Sample {
   title: string;
   template: string;
 }
@@ -69,6 +69,16 @@ const FULL_RUSSIAN = `<b>ЗАПУСК ЗАВЕРШЁН:</b>
 ⬛ РАЗОБРАТЬ: {statistics$defects$to_investigate$total}
 `;
 
+/** The default reply of the server in Russian: the same lines in the same order. */
+const REPLY_RUSSIAN = `✅ <b>Разбор закончен:</b> <a href="{link}">{name} #{number}</a>
+
+🟥 Баги продукта: {statistics$defects$product_bug$total?}
+🟨 Ошибки тестов: {statistics$defects$automation_bug$total?}
+🟦 Окружение: {statistics$defects$system_issue$total?}
+⬜ Не дефект: {statistics$defects$no_defect$total?}
+⬛ Осталось разобрать: {statistics$defects$to_investigate$total?}
+`;
+
 const ATTRIBUTE = 'attributes.';
 const ATTRIBUTES_SHOWN = 3;
 
@@ -104,3 +114,9 @@ export const getSamples = (
     { title: 'Короткое', template: makeShort(SHORT_RUSSIAN) },
   ];
 };
+
+/** Ready replies; the English one is the default of the server, empty until the server has told it. */
+export const getReplySamples = (defaultReply: string): Sample[] => [
+  { title: 'English', template: defaultReply },
+  { title: 'Русский', template: REPLY_RUSSIAN },
+];

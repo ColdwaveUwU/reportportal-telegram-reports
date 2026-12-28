@@ -69,6 +69,13 @@ const toText = ({
 /** Whether a rule is as it was when the server gave it before. */
 export const isSameRule = (rule: Rule, before: Rule) => toText(rule) === toText(before);
 
+/** Whether the message of a rule is followed by a triage: only when the user has switched that on. */
+export const hasTriage = ({ triage }: RuleDetails) => triage === true;
+
+/** The settings that change something: the texts of a triage stay in a rule while it is off, to come back with it. */
+export const dropUnused = ({ triageText, triageReply, ...details }: RuleDetails): RuleDetails =>
+  hasTriage(details) ? { ...details, triageText, triageReply } : details;
+
 /**
  * What a rule sends, where, about which launches and when. Not how it is named, whether it is on and which bot it has: the
  * token is encrypted, each time in another way.
@@ -80,7 +87,7 @@ const describeSending = ({
   sendCase,
   ruleDetails,
 }: Rule) => {
-  const { automatic, apiKey, comparedBy, ...details } = ruleDetails;
+  const { automatic, apiKey, comparedBy, ...details } = dropUnused(ruleDetails);
   const known = Object.entries(details).filter(([, value]) => value !== undefined && value !== '');
   const launches = toText({ launchNames, attributes });
   return JSON.stringify([launches, attributesOperator, sendCase, known.sort()]);
@@ -108,6 +115,9 @@ export const switchAutomatic = (rule: Rule, isOn: boolean): Rule => ({
   ...rule,
   ruleDetails: { ...rule.ruleDetails, automatic: isOn || undefined },
 });
+
+/** The text to copy of a rule that gets the triage; the links open the launch in ReportPortal. */
+export const TRIAGE_TEXT = 'Analyze the launch {link}';
 
 /** The rule a new one takes the bot from: mostly there is one bot in a project. */
 export const findTokenSource = (rules: Rule[]) =>
@@ -207,6 +217,7 @@ export const describeRule = (
     launchNames.length ? launchNames.join(', ') : 'All launches',
     attributes.map(formatAttribute).join(attributesOperator === 'OR' ? ' or ' : ', '),
     isAutomatic(ruleDetails) ? ruleDetails.condition || describeCase(sendCase) : 'Only by hand',
+    hasTriage(ruleDetails) && 'Triage',
   ]
     .filter(Boolean)
     .join(' · ');

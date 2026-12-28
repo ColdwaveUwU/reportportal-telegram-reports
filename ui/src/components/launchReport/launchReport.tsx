@@ -6,7 +6,7 @@ import { MessagePreview } from '../common/messagePreview';
 import { useRights } from '../common/rights';
 import { ExtensionProps, Launch, Rule } from '../common/types';
 import { describeError } from '../common/utils';
-import { isLaunchOfRule } from '../settings/rules';
+import { hasTriage, isLaunchOfRule } from '../settings/rules';
 import styles from './launchReport.scss';
 
 /**
@@ -119,8 +119,24 @@ export const LaunchReport = ({
                   details={rule.ruleDetails}
                   launchId={String(item.id)}
                   ruleId={ruleId}
+                  isReply={false}
                   onPreview={null}
                 />
+              )}
+              {rule && hasTriage(rule.ruleDetails) && (
+                <div className={common.answer}>
+                  <span className={common.label}>The reply after the triage</span>
+                  <MessagePreview
+                    lib={lib}
+                    utils={utils}
+                    project={project}
+                    details={rule.ruleDetails}
+                    launchId={String(item.id)}
+                    ruleId={ruleId}
+                    isReply
+                    onPreview={null}
+                  />
+                </div>
               )}
               <div className={styles.close}>
                 <button

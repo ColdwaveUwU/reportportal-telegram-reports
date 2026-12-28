@@ -14,6 +14,8 @@ const API = '/api/v1';
 /** What the server sends by an empty template. */
 export const SERVER_TEMPLATE = '<b>LAUNCH FINISHED:</b>\n{name}\n';
 
+export const SERVER_REPLY = 'Triage is done: {name}';
+
 /** What the server takes for a rule that says nothing. */
 export const SERVER_DEFAULTS = {
   comparedBy: ['platform', 'version?'],
@@ -135,8 +137,16 @@ export const createReportPortal = (given: Partial<State> = {}) => {
     };
   };
 
+  const fill = (data: any) => {
+    const text = data.reply
+      ? (data.triage && data.triageReply) || 'Default reply'
+      : data.messageTemplate || 'Default message';
+    const copied = !data.reply && data.triage && data.triageText;
+    return `${text} / launch ${data.launchId}${copied ? `\n\n<code>${copied}</code>` : ''}`;
+  };
+
   const preview = (data: any) => ({
-    message: `${data.messageTemplate || 'Default message'} / launch ${data.launchId}`,
+    message: fill(data),
     length: 20,
     limit: 5000,
     problems: [],
@@ -145,6 +155,7 @@ export const createReportPortal = (given: Partial<State> = {}) => {
     conditionProblem: String(data.condition || '').includes('broken') ? 'broken is unknown' : '',
     values: state.values,
     defaultTemplate: SERVER_TEMPLATE,
+    defaultReply: SERVER_REPLY,
     settings: Object.fromEntries(
       Object.entries(SERVER_DEFAULTS).map(([name, value]) => [name, data[name] ?? value])
     ),
@@ -194,6 +205,7 @@ export const createReportPortal = (given: Partial<State> = {}) => {
           ),
         };
       case 'sendReport':
+      case 'sendReply':
         return {
           sent: state.rules
             .filter(({ id }) => String(id) === data.ruleId)

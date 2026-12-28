@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import { getAttributesFilter, isLaunchOfRule } from '../settings/rules';
 import styles from './common.scss';
 import { MessagePreview } from './messagePreview';
@@ -35,10 +37,20 @@ interface LivePreviewProps {
   /** The saved rule the message can be sent by; empty for a rule that is still being created. */
   ruleId: string;
   onPreview: (preview: Preview | null, launchId: string, details: RuleDetails) => void;
+  /** What stands under the message, for the launch that is chosen now: its message may be still on the way. */
+  children: (launchId: string) => ReactNode;
 }
 
 /** Shows the message of a rule for a launch chosen from the finished ones. */
-export const LivePreview = ({ lib, utils, project, rule, ruleId, onPreview }: LivePreviewProps) => {
+export const LivePreview = ({
+  lib,
+  utils,
+  project,
+  rule,
+  ruleId,
+  onPreview,
+  children,
+}: LivePreviewProps) => {
   const { useEffect, useState } = lib.React;
   const { fetch, URLS } = utils;
   const [launches, setLaunches] = useState<Launch[] | null>(null);
@@ -173,8 +185,10 @@ export const LivePreview = ({ lib, utils, project, rule, ruleId, onPreview }: Li
         details={rule.ruleDetails}
         launchId={launchId}
         ruleId={ruleId}
+        isReply={false}
         onPreview={onPreview}
       />
+      {children(launchId)}
     </>
   );
 };

@@ -2,9 +2,11 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { getSamples } from '../src/components/common/samples';
+import { getReplySamples, getSamples } from '../src/components/common/samples';
 
-const DEFAULT = readFileSync('../src/main/resources/message-template/template.txt', 'utf8');
+const FOLDER = '../src/main/resources/message-template';
+const DEFAULT = readFileSync(`${FOLDER}/template.txt`, 'utf8');
+const DEFAULT_REPLY = readFileSync(`${FOLDER}/reply.txt`, 'utf8');
 
 /** What a text has besides its words: the lines, the values, the tags and the icons. */
 const getShape = (text: string) =>
@@ -22,5 +24,13 @@ describe('getSamples', () => {
     expect(getShape(fullRussian.template)).toEqual(getShape(DEFAULT));
     expect(shortRussian.title).toBe('Короткое');
     expect(getShape(shortRussian.template)).toEqual(getShape(short.template));
+  });
+});
+
+describe('getReplySamples', () => {
+  it('has the reply of the server and the same in Russian, line by line', () => {
+    const [english, russian] = getReplySamples(DEFAULT_REPLY);
+    expect(english.template).toBe(DEFAULT_REPLY);
+    expect(getShape(russian.template)).toEqual(getShape(DEFAULT_REPLY));
   });
 });

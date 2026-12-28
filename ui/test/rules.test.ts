@@ -112,6 +112,15 @@ describe('findTwin', () => {
       launchNames: [...launchNames].reverse(),
     } as unknown as Rule);
 
+  it('looks at the texts of a triage only when that is on', () => {
+    const saved = makeRule();
+    const withTexts = (triage?: boolean) =>
+      makeRule({ id: 2, details: { triage, triageText: '/check', triageReply: 'Done' } });
+    expect(findTwin([saved], withTexts())).toBe(saved);
+    expect(findTwin([saved], withTexts(true))).toBeUndefined();
+    expect(findTwin([withTexts(true)], { ...withTexts(true), id: 3 })).toBeTruthy();
+  });
+
   it('finds a rule of the server for one that is made in the form', () => {
     const saved = fromServer({
       ...createRule(),
@@ -234,5 +243,7 @@ describe('the choices of ReportPortal', () => {
     ).toBe('Web · {x} > 0');
     const byHand = makeRule({ details: { automatic: undefined, condition: '{x} > 0' } });
     expect(describeRule(byHand, describeCase)).toBe('All launches · Only by hand');
+    const triaged = makeRule({ details: { triage: true, triageText: '/check {link}' } });
+    expect(describeRule(triaged, describeCase)).toBe('All launches · <always> · Triage');
   });
 });

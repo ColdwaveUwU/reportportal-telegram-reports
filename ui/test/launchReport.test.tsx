@@ -44,6 +44,26 @@ describe('the window of a launch', () => {
     expect(portal.getSent('put', 'sendReport')).toMatchObject([{ ruleId: '1' }]);
   });
 
+  it('has both texts of a rule with the triage, and sends the reply on its own', async () => {
+    const details = { triage: true, triageText: '/check {link}', triageReply: 'Done' };
+    const portal = createReportPortal({ rules: [makeRule({ details })] });
+    await open(portal);
+    expect((await screen.findByText('/check {link}')).tagName).toBe('CODE');
+    await screen.findByText('Done / launch 35');
+    await userEvent.click(screen.getByRole('button', { name: 'Send the reply' }));
+    expect((await screen.findByRole('status')).textContent).toContain('Sent to the chat');
+    expect(portal.getSent('put', 'sendReply')).toMatchObject([
+      { ruleId: '1', launchId: '35', text: 'Done' },
+    ]);
+    expect(portal.getSent('put', 'sendReport')).toEqual([]);
+  });
+
+  it('has no reply for a rule without the triage', async () => {
+    await open(createReportPortal());
+    await screen.findByText(/^Hello/);
+    expect(screen.queryByText('The reply after the triage')).toBeNull();
+  });
+
   it('chooses nothing when no rule fits, so nothing can be sent by a slip (1)', async () => {
     const portal = createReportPortal({ rules: [makeRule({ attributes: PROD })] });
     const choice = await open(portal);
@@ -77,7 +97,7 @@ describe('the window of a launch', () => {
     portal.release();
     await screen.findByText(/^Two/);
     await userEvent.click(screen.getByRole('button', { name: SEND }));
-    expect(portal.getSent('put', 'sendReport')).toMatchObject([{ ruleId: '2', text: 'Two' }]);
+    expect(portal.getSent('put', 'sendReport')).toMatchObject([{ ruleId: '2', template: 'Two' }]);
     expect((await screen.findByRole('status')).textContent).toContain('"Second"');
   });
 

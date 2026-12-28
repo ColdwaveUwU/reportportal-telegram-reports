@@ -14,6 +14,8 @@ interface MessagePreviewProps {
   launchId: string;
   /** The rule whose chat the shown message can be sent to; there is no button without it. */
   ruleId: string;
+  /** Whether the reply of the rule is shown and not its message. */
+  isReply: boolean;
   /** Gets every answer, or null when there is none, with the launch and the settings it was asked for. */
   onPreview: ((preview: Preview | null, launchId: string, details: RuleDetails) => void) | null;
 }
@@ -29,6 +31,7 @@ export const MessagePreview = ({
   details,
   launchId,
   ruleId,
+  isReply,
   onPreview,
 }: MessagePreviewProps) => {
   const { useEffect, useState } = lib.React;
@@ -38,7 +41,10 @@ export const MessagePreview = ({
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState({ text: '', failed: false });
-  const { chatId, apiKey, automatic, telegramOptions, ...previewed } = details;
+  /** Only what the shown text depends on: a change of the rest is no reason to ask again. */
+  const { chatId, apiKey, automatic, telegramOptions, triageReply, ...ofMessage } = details;
+  const { messageTemplate, condition, triageText, ...ofBoth } = ofMessage;
+  const previewed = isReply ? { ...ofBoth, triageReply, reply: true } : ofMessage;
   const asked = JSON.stringify([project, launchId, ruleId, previewed]);
 
   useEffect(() => {
@@ -71,7 +77,13 @@ export const MessagePreview = ({
 
   const send = () => {
     setSending(true);
-    sendReport(utils, project, launchId, ruleId, details.messageTemplate || '')
+    sendReport(
+      utils,
+      project,
+      launchId,
+      ruleId,
+      isReply ? { text: triageReply || '' } : { template: messageTemplate || '' }
+    )
       .then((text) => setResult({ text, failed: false }))
       .catch((reason) => setResult({ text: describeError(reason), failed: true }))
       .finally(() => setSending(false));
@@ -109,7 +121,7 @@ export const MessagePreview = ({
           disabled={sending || shown.asked !== asked || Boolean(preview.problems.length)}
           onClick={send}
         >
-          Send to the chat of the rule
+          {isReply ? 'Send the reply' : 'Send to the chat of the rule'}
         </button>
       )}
       {result.text && (

@@ -38,6 +38,10 @@ describe('fetchRules', () => {
       analysisQuietMinutes: '5',
       analysisLimitMinutes: 'soon',
       telegramOptions: 'loud',
+      automatic: 'yes',
+      triage: ' true ',
+      triageText: 5,
+      triageReply: null,
     };
     const rule = { ...makeRule(), launchNames: null, attributes: null, ruleDetails } as any;
     const { props } = createReportPortal({ rules: [rule] });
@@ -51,6 +55,8 @@ describe('fetchRules', () => {
       condition: '0',
       timeZone: '3',
       analysisQuietMinutes: 5,
+      triage: true,
+      triageText: '5',
     });
   });
 
@@ -132,15 +138,19 @@ describe('the commands of the plugin', () => {
 
   it('send a report and tell the reason when it is refused', async () => {
     const { props, getSent } = createReportPortal();
-    expect(await sendReport(props.utils, 'demo', '35', '1', 'Text')).toContain('"Nightly"');
+    expect(await sendReport(props.utils, 'demo', '35', '1', { template: 'Text' })).toContain(
+      '"Nightly"'
+    );
     expect(getSent('put', 'sendReport')[0]).toMatchObject({
       launchId: '35',
       ruleId: '1',
-      text: 'Text',
+      template: 'Text',
       launchLink: expect.stringContaining('#demo/launches/all/35'),
     });
     const refusing = { ...props.utils, fetch: async () => ({ sent: [], failed: { A: '403' } }) };
-    await expect(sendReport(refusing as any, 'demo', '35', '1', '')).rejects.toThrow('A: 403');
+    await expect(sendReport(refusing as any, 'demo', '35', '1', { text: '' })).rejects.toThrow(
+      'A: 403'
+    );
   });
 });
 

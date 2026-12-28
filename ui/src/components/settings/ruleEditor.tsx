@@ -3,7 +3,9 @@ import type { MouseEvent } from 'react';
 import common from '../common/common.scss';
 import { KeyedText } from '../common/keyedText';
 import { LivePreview } from '../common/livePreview';
+import { MessagePreview } from '../common/messagePreview';
 import { SampleButtons } from '../common/sampleButtons';
+import { getSamples } from '../common/samples';
 import {
   DefectTypes,
   ExtensionProps,
@@ -19,13 +21,16 @@ import { ChipsInput } from './chipsInput';
 import { MoreSettings } from './moreSettings';
 import {
   CONDITIONS,
+  dropUnused,
   findMistakes,
+  hasTriage,
   isAutomatic,
   NAME_LIMIT,
   SEND_CASES,
   useSendCases,
 } from './rules';
 import styles from './settings.scss';
+import { TriageSettings } from './triageSettings';
 
 const OWN_CONDITION = 'condition';
 const ATTRIBUTE = 'attributes.';
@@ -37,9 +42,11 @@ interface ConditionCheck {
   preview: Preview | null;
 }
 
-/** What a message is sent with besides its text and the time to send it. */
-const getDelivery = ({ messageTemplate, automatic, condition, ...delivery }: RuleDetails) =>
-  JSON.stringify(delivery);
+/** What a message is sent with besides its template and the time to send it. */
+const getDelivery = (details: RuleDetails) => {
+  const { messageTemplate, automatic, condition, triageReply, ...delivery } = dropUnused(details);
+  return JSON.stringify(delivery);
+};
 
 /**
  * A field that loses the focus may add a line to the form, and the button would move away between the press and the
@@ -88,6 +95,7 @@ export const RuleEditor = ({
   /** What the server takes for the fields that are left empty. */
   const [defaults, setDefaults] = useState<RuleDefaults>({});
   const [defaultTemplate, setDefaultTemplate] = useState('');
+  const [defaultReply, setDefaultReply] = useState('');
   const [draft, setDraft] = useState(EMPTY_DRAFT);
   const [isSaveAsked, setSaveAsked] = useState(false);
 
@@ -115,10 +123,12 @@ export const RuleEditor = ({
   });
   const mistakes: { [field: string]: string } = isTried ? findAllMistakes() : {};
   const isDirty = JSON.stringify(rule) !== JSON.stringify(saved);
-  /** The server sends as the saved rule says, and by its template when the shown one is empty. */
-  const isSendable =
+  /** The server sends as the saved rule says, and by its text when the shown one is empty. */
+  const isSendable = (text: 'messageTemplate' | 'triageReply') =>
     getDelivery(rule.ruleDetails) === getDelivery(saved.ruleDetails) &&
-    Boolean(template.trim() || !saved.ruleDetails.messageTemplate);
+    Boolean(rule.ruleDetails[text]?.trim() || !saved.ruleDetails[text]);
+  const getSendableId = (text: 'messageTemplate' | 'triageReply') =>
+    isSendable(text) ? String(saved.id || '') : '';
 
   const change = (changes: Partial<Rule>) => setRule((current) => ({ ...current, ...changes }));
   const changeDetails = (changes: RuleDetails) =>
@@ -380,9 +390,7 @@ export const RuleEditor = ({
           <SampleButtons
             lib={lib}
             template={template}
-            values={values}
-            comparedBy={comparedBy || []}
-            defaultTemplate={defaultTemplate}
+            samples={getSamples(values, comparedBy || [], defaultTemplate)}
             onChange={changeTemplate}
           />
           <p className={common.hint}>
@@ -394,6 +402,14 @@ export const RuleEditor = ({
             how to write it.
           </p>
         </KeyedText>
+        <TriageSettings
+          lib={lib}
+          details={rule.ruleDetails}
+          values={values}
+          defectTypes={defectTypes}
+          defaultReply={defaultReply}
+          onChange={changeDetails}
+        />
         <MoreSettings
           lib={lib}
           utils={utils}
@@ -437,11 +453,12 @@ export const RuleEditor = ({
           utils={utils}
           project={project}
           rule={rule}
-          ruleId={isSendable ? String(saved.id || '') : ''}
+          ruleId={getSendableId('messageTemplate')}
           onPreview={(preview, launchId, asked) => {
             setCheck({ condition: asked.condition || '', launchId, preview });
             setValues((known) => preview?.values || known);
             setDefaultTemplate((known) => preview?.defaultTemplate || known);
+            setDefaultReply((known) => preview?.defaultReply || known);
             /** Only what the rule left to the server is its default; the rest are the own settings of the rule. */
             setDefaults((known) => ({
               ...known,
@@ -452,10 +469,30 @@ export const RuleEditor = ({
               ),
             }));
           }}
-        />
-        {!(saved.id && isSendable) && (
-          <p className={common.note}>Save the rule to send this message to its chat.</p>
-        )}
+        >
+          {(launchId) => (
+            <>
+              {!getSendableId('messageTemplate') && (
+                <p className={common.note}>Save the rule to send this message to its chat.</p>
+              )}
+              {hasTriage(rule.ruleDetails) && launchId && (
+                <div className={common.answer}>
+                  <span className={common.label}>The reply after the triage</span>
+                  <MessagePreview
+                    lib={lib}
+                    utils={utils}
+                    project={project}
+                    details={rule.ruleDetails}
+                    launchId={launchId}
+                    ruleId={getSendableId('triageReply')}
+                    isReply
+                    onPreview={null}
+                  />
+                </div>
+              )}
+            </>
+          )}
+        </LivePreview>
       </div>
     </div>
   );

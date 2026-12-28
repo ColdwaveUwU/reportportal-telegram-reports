@@ -10,6 +10,12 @@ export interface RuleDetails {
   messageTemplate?: string;
   /** True in a rule that reports finished launches by itself; without it a rule is sent only by hand. */
   automatic?: boolean;
+  /** True in a rule whose message is followed by a triage; without it the two texts are of no use. */
+  triage?: boolean;
+  /** What the message ends with to be copied. */
+  triageText?: string;
+  /** The template of the reply that tells that the triage is done; the server has one for a rule without it. */
+  triageReply?: string;
   /** Absent in a rule sent by a choice of ReportPortal, the sendCase. */
   condition?: string;
   /** Keys of attributes; one with a question mark at the end is preferred, not required. */
@@ -77,6 +83,8 @@ export interface Preview {
   values: LaunchValues;
   /** What a rule with an empty template sends. */
   defaultTemplate: string;
+  /** The reply of a rule that has none of its own. */
+  defaultReply: string;
   /** The settings the message is built with, the defaults of the server included. */
   settings: RuleDefaults;
 }
