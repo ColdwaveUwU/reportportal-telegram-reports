@@ -1,3 +1,4 @@
+<!-- Modified: part of reportportal-telegram-reports, based on plugin-telegram 1.1.0 by EPAM Systems. -->
 # Plugin Telegram for Epam Report Portal
 
 ## UI
@@ -23,6 +24,8 @@ window.RP.overrideExtension('plugin name', 'http://localhost:9090');
 ```
 
 Build the UI source code: `npm run build`
+
+Run the tests: `npm test`. They work on the real components over a stand-in of ReportPortal, `test/reportPortal.ts`, and are a part of `gradlew build`.
 
 **How UI plugin works** (need to be updated): [UI plugin docs](https://github.com/reportportal/service-ui/blob/master/docs/14-plugins.md).
 

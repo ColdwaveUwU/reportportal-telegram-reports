@@ -31,6 +31,15 @@ npm_run_build {
     outputs.dir 'ui/build'
 }
 
+/* The interface is tested by the check of the project only: the plugin is assembled and published without it. */
+npm_run_test {
+    inputs.files fileTree("ui/src"), fileTree("ui/test")
+    inputs.files 'ui/package.json', 'ui/package-lock.json', 'ui/vitest.config.mjs'
+    inputs.files 'ui/tsconfig.json', 'ui/tsconfig.eslint.json'
+    inputs.file 'src/main/resources/message-template/template.txt'
+    outputs.upToDateWhen { true }
+}
+
 repositories {
     mavenCentral()
 }
@@ -165,3 +174,4 @@ publishing {
 
 compileJava.dependsOn npm_run_build
 assemble.dependsOn shadowJar
+check.dependsOn npm_run_test

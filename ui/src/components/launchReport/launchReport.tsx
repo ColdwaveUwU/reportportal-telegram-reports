@@ -3,8 +3,10 @@ import { createPortal } from 'react-dom';
 import { fetchRules } from '../common/api';
 import common from '../common/common.scss';
 import { MessagePreview } from '../common/messagePreview';
+import { useRights } from '../common/rights';
 import { ExtensionProps, Launch, Rule } from '../common/types';
 import { describeError } from '../common/utils';
+import { isLaunchOfRule } from '../settings/rules';
 import styles from './launchReport.scss';
 
 /**
@@ -17,32 +19,59 @@ export const LaunchReport = ({
   utils,
   item,
 }: ExtensionProps & { item: Launch }) => {
-  const { useEffect, useState } = lib.React;
+  const { useEffect, useLayoutEffect, useRef, useState } = lib.React;
   const project = lib.useSelector(selectors.projectIdSelector);
+  const { canSend } = useRights({ lib, selectors });
+  const dialog = useRef<HTMLDialogElement>(null);
   const [isOpen, setOpen] = useState(false);
   const [rules, setRules] = useState<Rule[] | null>(null);
   const [ruleId, setRuleId] = useState('');
   const [error, setError] = useState('');
 
+  /** The browser keeps the focus in such a window, closes it by Escape and gives the focus back to the button. */
+  useLayoutEffect(() => {
+    if (isOpen) {
+      dialog.current?.showModal();
+    }
+  }, [isOpen]);
+
   useEffect(() => {
     if (!isOpen) {
-      return;
+      return undefined;
     }
+    let outdated = false;
     setRules(null);
+    setRuleId('');
     setError('');
     fetchRules(utils, project)
       .then((found) => {
-        const fitting = found.find(
-          ({ launchNames = [] }) => !launchNames.length || launchNames.includes(item.name)
-        );
-        setRules(found);
-        setRuleId(String((fitting || found[0])?.id || ''));
+        if (!outdated) {
+          const fitting = found.find((rule) => rule.enabled && isLaunchOfRule(rule, item));
+          setRules(found);
+          setRuleId(String(fitting?.id || ''));
+        }
       })
-      .catch((reason) => setError(describeError(reason)));
+      .catch((reason) => !outdated && setError(describeError(reason)));
+    return () => {
+      outdated = true;
+    };
   }, [isOpen, project]);
 
   const rule = rules?.find(({ id }) => String(id) === ruleId);
 
+  const describeChoice = () => {
+    if (error) {
+      return 'The rules are not loaded';
+    }
+    if (!rules) {
+      return 'Loading...';
+    }
+    return rules.length ? 'Choose a rule' : 'No Telegram rules in this project';
+  };
+
+  if (!canSend) {
+    return null;
+  }
   return (
     <>
       <button type="button" className={styles.open} onClick={() => setOpen(true)}>
@@ -50,9 +79,15 @@ export const LaunchReport = ({
       </button>
       {isOpen &&
         createPortal(
-          // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
-          <div className={styles.overlay} onClick={(event) => event.stopPropagation()}>
-            <div role="dialog" aria-label="Send to Telegram" className={styles.window}>
+          // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
+          <dialog
+            ref={dialog}
+            aria-label="Send to Telegram"
+            className={styles.overlay}
+            onClick={(event) => event.stopPropagation()}
+            onClose={() => setOpen(false)}
+          >
+            <div className={styles.window}>
               <h2 className={styles.title}>
                 {item.name} #{item.number}
               </h2>
@@ -64,11 +99,7 @@ export const LaunchReport = ({
                   value={ruleId}
                   onChange={({ target }) => setRuleId(target.value)}
                 >
-                  {!rules?.length && (
-                    <option value="">
-                      {rules ? 'No Telegram rules in this project' : 'Loading...'}
-                    </option>
-                  )}
+                  {!ruleId && <option value="">{describeChoice()}</option>}
                   {rules?.map(({ id, ruleName }) => (
                     <option key={id} value={id}>
                       {ruleName}
@@ -76,6 +107,9 @@ export const LaunchReport = ({
                   ))}
                 </select>
               </label>
+              {rules && rules.length > 0 && !ruleId && (
+                <p className={common.note}>No enabled rule fits this launch.</p>
+              )}
               {error && <p className={common.problem}>{error}</p>}
               {rule && (
                 <MessagePreview
@@ -89,12 +123,16 @@ export const LaunchReport = ({
                 />
               )}
               <div className={styles.close}>
-                <button type="button" className={common.button} onClick={() => setOpen(false)}>
+                <button
+                  type="button"
+                  className={common.button}
+                  onClick={() => dialog.current?.close()}
+                >
                   Close
                 </button>
               </div>
             </div>
-          </div>,
+          </dialog>,
           document.body
         )}
     </>

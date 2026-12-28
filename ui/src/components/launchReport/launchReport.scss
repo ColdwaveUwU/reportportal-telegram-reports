@@ -11,12 +11,18 @@
 
 .overlay {
   position: fixed;
-  z-index: 100;
   inset: 0;
+  box-sizing: border-box;
   display: flex;
   align-items: flex-start;
   justify-content: center;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
   padding: 48px 16px;
+  border: 0;
   overflow-y: auto;
   background: rgba(35, 39, 45, 0.6);
 }
@@ -38,6 +44,7 @@
   font-size: 18px;
   font-weight: 400;
   line-height: 26px;
+  overflow-wrap: anywhere;
 }
 
 .close {

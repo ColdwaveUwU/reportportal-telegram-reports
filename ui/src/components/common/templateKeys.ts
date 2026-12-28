@@ -18,9 +18,9 @@ const CHANGES = /^(newFailures|fixed$)/;
 const PREVIOUS = /^previous\./;
 const PREVIOUS_SHOWN = 3;
 
-/** Every defect type of the project, those the launch does not have included. */
-const listDefects = (values: LaunchValues, defectTypes: DefectTypes): TemplateKey[] =>
-  Object.entries(defectTypes).flatMap(([group, types]) => {
+/** Every defect type of the project, those the launch does not have included, and what the launch has besides them. */
+const listDefects = (values: LaunchValues, defectTypes: DefectTypes): TemplateKey[] => {
+  const known = Object.entries(defectTypes).flatMap(([group, types]) => {
     const prefix = `statistics$defects$${group.toLowerCase()}$`;
     return [{ locator: 'total', longName: undefined }, ...types].map(({ locator, longName }) => ({
       key: prefix + locator,
@@ -28,6 +28,11 @@ const listDefects = (values: LaunchValues, defectTypes: DefectTypes): TemplateKe
       name: longName,
     }));
   });
+  const others = Object.entries(values)
+    .filter(([name]) => DEFECTS.test(name) && !known.some(({ key }) => key === name))
+    .map(([key, value]) => ({ key, value }));
+  return [...known, ...others];
+};
 
 /** The values a template can show, in groups; only those with the given text in the key or in the name. */
 export const groupKeys = (values: LaunchValues, defectTypes: DefectTypes, text: string) => {
