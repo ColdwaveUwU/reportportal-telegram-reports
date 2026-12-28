@@ -118,6 +118,7 @@ export const RuleEditor = ({
     setError('');
     onSave({
       ...rule,
+      sendCase: condition === undefined ? rule.sendCase : 'always',
       ruleName: rule.ruleName.trim(),
       ruleDetails: {
         ...rule.ruleDetails,

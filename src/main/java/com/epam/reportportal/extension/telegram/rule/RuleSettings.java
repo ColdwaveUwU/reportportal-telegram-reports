@@ -16,7 +16,7 @@ import org.apache.commons.lang3.math.NumberUtils;
  * What a rule has for the plugin alone. ReportPortal keeps it in the details of the rule as it is, so the rules saved
  * before a setting appeared get its default.
  *
- * @param condition  see {@link Condition}; without one a message is held back only by what ReportPortal checks itself
+ * @param condition  see {@link Condition}; it takes the place of the choice of ReportPortal, which works without one
  * @param comparedBy the attributes the previous launch has the same values of; one with {@code ?} is preferred only
  * @param waiting    how long the auto-analysis is waited for
  * @param options    any other fields of the method sendMessage of Telegram

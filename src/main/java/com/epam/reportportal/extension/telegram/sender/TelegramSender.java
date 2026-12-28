@@ -33,6 +33,7 @@ public class TelegramSender {
 
   private static final Pattern ACCEPTED = Pattern.compile("\"ok\"\\s*:\\s*true");
   private static final int REASON_LENGTH = 500;
+  private static final String NO_KEY = "The rule has no bot token: set it in Project Settings - Telegram";
 
   private final AttachmentResolver attachmentResolver;
   private final RestTemplate restTemplate;
@@ -96,13 +97,18 @@ public class TelegramSender {
 
   /**
    * The text of a connection error is neither returned nor logged, since it holds the address with the bot key. The key is
-   * cut out of an answer too: a server that is not the Bot API may repeat the address in it.
+   * cut out of an answer too: a server that is not the Bot API may repeat the address in it. A rule added on the
+   * Notifications page of ReportPortal has no key yet, unlike a duplicate made there.
    */
   private Optional<String> send(SenderCase rule, Launch launch, RuleSettings settings, String message) {
     String reason;
     try {
-      sendMessage(settings.apiKey(), settings.chatId(), message, settings.options());
-      return Optional.empty();
+      if (settings.apiKey().isEmpty()) {
+        reason = NO_KEY;
+      } else {
+        sendMessage(settings.apiKey(), settings.chatId(), message, settings.options());
+        return Optional.empty();
+      }
     } catch (RestClientResponseException e) {
       String secret = StringUtils.defaultIfEmpty(StringUtils.substringAfter(settings.apiKey(), ":"), settings.apiKey());
       reason = StringUtils.abbreviate("Telegram answered " + e.getStatusCode().value() + " "

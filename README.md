@@ -7,7 +7,10 @@ A ReportPortal plugin that sends the results of launches to Telegram.
 - It is sent when the launch is finished and its auto-analysis is over, or by hand: from a rule or from the list of
   launches.
 - It shows what changed since the previous launch of the same name and attributes: new failures and fixed tests.
-- All the settings are on one page: Project Settings - Telegram.
+- All the settings are on one page: Project Settings - Telegram. The plugin itself is in Administrate - Plugins -
+  Notifications.
+
+A [step-by-step guide](https://coldwaveuwu.github.io/reportportal-telegram-reports/) with pictures, in English and Russian.
 
 Built for ReportPortal 26.0.x (service-api 5.15). The id of the plugin is `telegram`: it takes the place of the official
 Telegram plugin and keeps its rules.
@@ -81,6 +84,17 @@ the whole template sends it only when something new has failed.
 A chat is a number or `@channel`. The environment variable `TELEGRAM_API_URL` of service-api sets another address of the Bot
 API, that of a proxy or of a server of your own.
 
+### The Notifications page
+
+ReportPortal also shows the rules of every notification plugin on its own page, Project Settings - Notifications, and a
+plugin cannot turn that off. The switch of Telegram there is the same one, and so are the rules, but only the chat and the
+condition can be seen and changed besides what ReportPortal has in every rule. The rest of a rule is kept.
+
+- A rule added there has no bot token and sends nothing until it gets one: the Telegram tab names what a rule lacks. A
+  duplicate keeps the token and the message of its original.
+- A condition takes the place of "In case", which is not checked then. One that is not understood sends always: the
+  Telegram tab names the mistake under the rule.
+
 ## Commands
 
 `PUT /api/v1/plugin/<project>/telegram/common/<command>`:
@@ -105,8 +119,8 @@ The plugin is `build/libs/*-all.jar`: Administrate - Plugins - Upload. ReportPor
 project.
 
 A push to `main` builds the plugin on GitHub, and a new `version` is published to GitHub Packages as
-`io.github.coldwaveuwu:reportportal-telegram-reports`. Its jar is the same plugin file, without `-all` in the name; GitHub
-gives it out by a personal access token.
+`io.github.coldwaveuwu:reportportal-telegram-reports`. Its jar is the same plugin file, without `-all` in the name:
+download it under "Assets" on the page of the package. Gradle, Maven and `curl` need a personal access token.
 
 `./gradlew -q previewMessage` shows the messages of the templates in `src/test/resources/preview` without ReportPortal. A
 folder `preview` of your own with a `launch.properties` and templates, which Git ignores, is taken in its place.

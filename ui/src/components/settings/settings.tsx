@@ -1,15 +1,18 @@
-import { fetchRules } from '../common/api';
+import { checkCondition, fetchRules } from '../common/api';
 import common from '../common/common.scss';
 import { ExtensionProps, Rule } from '../common/types';
 import { describeError } from '../common/utils';
 import { RuleEditor } from './ruleEditor';
-import { copyRule, createRule, describeRule } from './rules';
+import { copyRule, createRule, describeRule, findMistakes } from './rules';
 import styles from './settings.scss';
 
 const ALL_NOTIFICATIONS = 'notifications.enabled';
 const TELEGRAM_NOTIFICATIONS = 'notifications.telegram.enabled';
 
-/** The only place of the settings of Telegram in a project: the switch, the rules and the messages. */
+/**
+ * All the settings of Telegram in a project: the switch, the rules and the messages. The Notifications page of ReportPortal
+ * has the same switch and rules, but a rule added there lacks the bot token, and a condition is not checked there.
+ */
 export const Settings = ({ lib, selectors, actions, utils }: ExtensionProps) => {
   const { useEffect, useState } = lib.React;
   const { fetch, URLS } = utils;
@@ -21,6 +24,8 @@ export const Settings = ({ lib, selectors, actions, utils }: ExtensionProps) => 
   const defectTypes = lib.useSelector(selectors.defectTypesSelector);
 
   const [rules, setRules] = useState<Rule[] | null>(null);
+  /** Why conditions of the rules are not understood, by the condition. */
+  const [problems, setProblems] = useState<{ [condition: string]: string }>({});
   const [launchNames, setLaunchNames] = useState<string[]>([]);
   const [edited, setEdited] = useState<Rule | null>(null);
   const [deletedId, setDeletedId] = useState<number | undefined>();
@@ -43,12 +48,35 @@ export const Settings = ({ lib, selectors, actions, utils }: ExtensionProps) => 
 
   useEffect(() => {
     setRules(null);
+    setProblems({});
     setEdited(null);
     run(loadRules);
     fetch<string[]>(URLS.launchesExistingNames(project))
       .then(setLaunchNames)
       .catch(() => setLaunchNames([]));
   }, [project]);
+
+  useEffect(() => {
+    let outdated = false;
+    new Set(rules?.map(({ ruleDetails }) => ruleDetails.condition || '')).forEach((condition) => {
+      if (condition) {
+        checkCondition(utils, project, condition)
+          .then((problem) => {
+            if (!outdated) {
+              setProblems((known) => ({ ...known, [condition]: problem }));
+            }
+          })
+          .catch(() => {});
+      }
+    });
+    return () => {
+      outdated = true;
+    };
+  }, [rules]);
+
+  const describeProblem = ({ ruleDetails: { condition = '' } }: Rule) =>
+    problems[condition] &&
+    `The condition is not understood, so the rule sends always: ${problems[condition]}`;
 
   const switchTelegram = (isOn: boolean) =>
     run(async () => {
@@ -120,6 +148,11 @@ export const Settings = ({ lib, selectors, actions, utils }: ExtensionProps) => 
           <div className={styles.about}>
             <div className={common.label}>{rule.ruleName}</div>
             <div>{describeRule(rule)}</div>
+            {Object.values(findMistakes(rule, describeProblem(rule) || '')).map((mistake) => (
+              <div key={mistake} className={common.problem}>
+                {mistake}
+              </div>
+            ))}
           </div>
           {!isReadOnly && deletedId !== rule.id && (
             <>

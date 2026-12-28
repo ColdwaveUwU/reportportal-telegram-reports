@@ -86,9 +86,24 @@ class TelegramSenderTest {
     assertEquals(Optional.of("ResourceAccessException"), send());
   }
 
+  /**
+   * Such is a rule added on the Notifications page of ReportPortal.
+   */
+  @Test
+  void isNotSentWithoutKey() {
+    Optional<String> reason = Optional.of("The rule has no bot token: set it in Project Settings - Telegram");
+    assertEquals(reason, send(Map.of("chatId", "-1")));
+    assertEquals(reason, send(Map.of("chatId", "-1", "apiKey", " ")));
+    assertEquals(List.of(), requests);
+  }
+
   private Optional<String> send() {
+    return send(Map.of("chatId", "-1", "apiKey", KEY, "messageTemplate", "text"));
+  }
+
+  private Optional<String> send(Map<String, Object> details) {
     SenderCase rule = new SenderCase();
-    rule.setRuleDetails(new SenderCaseOptions(Map.of("chatId", "-1", "apiKey", KEY, "messageTemplate", "text")));
+    rule.setRuleDetails(new SenderCaseOptions(details));
     AttachmentResolver resolver = new AttachmentResolver(new MessageTemplateStore("src/main/resources"),
         (id, attributes) -> Optional.empty());
     String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/";

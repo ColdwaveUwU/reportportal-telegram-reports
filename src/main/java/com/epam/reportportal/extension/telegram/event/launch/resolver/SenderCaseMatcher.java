@@ -24,6 +24,7 @@ import static com.epam.reportportal.extension.telegram.model.enums.template.Stat
 import static com.epam.reportportal.extension.telegram.model.enums.template.StatisticTemplateProperty.STATISTIC_DEFECTS_TO_INVESTIGATE;
 import static com.epam.reportportal.extension.telegram.model.enums.template.StatisticTemplateProperty.STATISTIC_EXECUTION_TOTAL;
 
+import com.epam.reportportal.extension.telegram.rule.RuleSettings;
 import com.epam.reportportal.extension.telegram.utils.NotificationConfigConverter;
 import com.epam.ta.reportportal.dao.TestItemRepository;
 import com.epam.ta.reportportal.entity.enums.LogicalOperator;
@@ -49,8 +50,13 @@ public class SenderCaseMatcher {
     this.testItemRepository = testItemRepository;
   }
 
+  /**
+   * A condition of the rule takes the place of the choice of ReportPortal, which may be changed beside it on the
+   * Notifications page. The condition itself is checked with the message.
+   */
   public boolean isSenderCaseMatched(SenderCase senderCase, Launch launch) {
-    return isSuccessRateEnough(launch, senderCase.getSendCase())
+    boolean hasCondition = !RuleSettings.of(senderCase).condition().isEmpty();
+    return (hasCondition || isSuccessRateEnough(launch, senderCase.getSendCase()))
         && isLaunchMatched(senderCase, launch);
   }
 
