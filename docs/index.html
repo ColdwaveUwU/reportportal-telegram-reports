@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telegram reports for ReportPortal</title>
+<meta name="description" content="How to install and set up the plugin that sends the results of ReportPortal launches to Telegram.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <strong>Telegram Reports</strong>
+  <nav aria-label="Language">
+    <a href="index.html" aria-current="page" lang="en">English</a>
+    <a href="ru/index.html" hreflang="ru" lang="ru">Русский</a>
+  </nav>
+  <a href="https://github.com/ColdwaveUwU/reportportal-telegram-reports">GitHub</a>
+</header>
+<div class="layout">
+<nav class="contents" aria-label="Contents">
+<ul>
+  <li><a href="#about">What the plugin does</a>
+    <ul>
+      <li><a href="#requirements">What you need</a></li>
+    </ul>
+  </li>
+  <li><a href="#bot">Prepare the bot and the chat</a>
+    <ul>
+      <li><a href="#create-bot">Create a bot</a></li>
+      <li><a href="#add-bot">Add the bot to the chat</a></li>
+      <li><a href="#chat-id">Find the chat ID</a></li>
+    </ul>
+  </li>
+  <li><a href="#install">Install the plugin</a>
+    <ul>
+      <li><a href="#get-jar">Get the plugin file</a></li>
+      <li><a href="#upload">Upload it to ReportPortal</a></li>
+      <li><a href="#update">Update or remove it</a></li>
+    </ul>
+  </li>
+  <li><a href="#setup">Set up a rule</a>
+    <ul>
+      <li><a href="#fields">Fill in the fields</a></li>
+      <li><a href="#preview">Check the preview and save</a></li>
+      <li><a href="#more">More settings</a></li>
+    </ul>
+  </li>
+  <li><a href="#templates">Write the message</a>
+    <ul>
+      <li><a href="#ready">Start with a ready message</a></li>
+      <li><a href="#values">Find a value</a></li>
+      <li><a href="#html">Bold text and links</a></li>
+      <li><a href="#hide">Hide what is empty</a></li>
+      <li><a href="#formats">Choose how to write a value</a></li>
+      <li><a href="#only-new">Send only when there is something to say</a></li>
+      <li><a href="#default">The default message</a></li>
+    </ul>
+  </li>
+  <li><a href="#conditions">Choose when to send</a>
+    <ul>
+      <li><a href="#first-launch">The first launch</a></li>
+    </ul>
+  </li>
+  <li><a href="#by-hand">Send a report by hand</a></li>
+  <li><a href="#problems">If a message has not come</a>
+    <ul>
+      <li><a href="#not-sent">It is not sent by itself</a></li>
+      <li><a href="#answers">What the answer means</a></li>
+      <li><a href="#proxy">If the server cannot reach Telegram</a></li>
+    </ul>
+  </li>
+</ul>
+</nav>
+<main>
+<h1>Telegram reports for ReportPortal</h1>
+<p class="lead">A ReportPortal plugin that sends the results of launches to a Telegram chat. This page takes you from an empty chat to the first message.</p>
+<p class="note">This is not an official ReportPortal plugin and EPAM Systems does not support it. It is based on <a href="https://github.com/reportportal/plugin-telegram">plugin-telegram</a> 1.1.0 by EPAM Systems and has the same <a href="https://github.com/ColdwaveUwU/reportportal-telegram-reports/blob/main/LICENSE">Apache 2.0 license</a>.</p>
+<details class="contents-small">
+<summary>Contents</summary>
+<ul>
+  <li><a href="#about">What the plugin does</a>
+    <ul>
+      <li><a href="#requirements">What you need</a></li>
+    </ul>
+  </li>
+  <li><a href="#bot">Prepare the bot and the chat</a>
+    <ul>
+      <li><a href="#create-bot">Create a bot</a></li>
+      <li><a href="#add-bot">Add the bot to the chat</a></li>
+      <li><a href="#chat-id">Find the chat ID</a></li>
+    </ul>
+  </li>
+  <li><a href="#install">Install the plugin</a>
+    <ul>
+      <li><a href="#get-jar">Get the plugin file</a></li>
+      <li><a href="#upload">Upload it to ReportPortal</a></li>
+      <li><a href="#update">Update or remove it</a></li>
+    </ul>
+  </li>
+  <li><a href="#setup">Set up a rule</a>
+    <ul>
+      <li><a href="#fields">Fill in the fields</a></li>
+      <li><a href="#preview">Check the preview and save</a></li>
+      <li><a href="#more">More settings</a></li>
+    </ul>
+  </li>
+  <li><a href="#templates">Write the message</a>
+    <ul>
+      <li><a href="#ready">Start with a ready message</a></li>
+      <li><a href="#values">Find a value</a></li>
+      <li><a href="#html">Bold text and links</a></li>
+      <li><a href="#hide">Hide what is empty</a></li>
+      <li><a href="#formats">Choose how to write a value</a></li>
+      <li><a href="#only-new">Send only when there is something to say</a></li>
+      <li><a href="#default">The default message</a></li>
+    </ul>
+  </li>
+  <li><a href="#conditions">Choose when to send</a>
+    <ul>
+      <li><a href="#first-launch">The first launch</a></li>
+    </ul>
+  </li>
+  <li><a href="#by-hand">Send a report by hand</a></li>
+  <li><a href="#problems">If a message has not come</a>
+    <ul>
+      <li><a href="#not-sent">It is not sent by itself</a></li>
+      <li><a href="#answers">What the answer means</a></li>
+      <li><a href="#proxy">If the server cannot reach Telegram</a></li>
+    </ul>
+  </li>
+</ul>
+</details>
+
+<h2 id="about"><a href="#about">What the plugin does</a></h2>
+<p>When a launch is finished, the plugin sends its results to the chats you choose. Compared with the official Telegram plugin, it adds:</p>
+<ul>
+  <li><b>A message template in every rule</b>, with a live preview on a real launch.</li>
+  <li><b>Your own condition for sending</b>, such as <code>{passingRate} &lt; 95 or {newFailures} &gt; 0</code>.</li>
+  <li><b>A comparison with the previous launch</b>: which tests are new failures and how many are fixed.</li>
+  <li><b>A wait for auto-analysis</b>, so that the message has the defects it has found.</li>
+  <li><b>Sending by hand</b>, from a rule or from the list of launches.</li>
+</ul>
+
+<h3 id="requirements"><a href="#requirements">What you need</a></h3>
+<ul>
+  <li>ReportPortal 26.0.x (service-api 5.15). The plugin does not work with service-api 6: the code of ReportPortal it is built on has changed there.</li>
+  <li>An administrator of ReportPortal, to install the plugin.</li>
+  <li>A project manager or an administrator, to set up the rules. Sending a report by hand takes the role of Member or above.</li>
+  <li>Access from the ReportPortal server to <code>api.telegram.org</code>, or <a href="#proxy">a proxy</a>.</li>
+</ul>
+
+<h2 id="bot"><a href="#bot">Prepare the bot and the chat</a></h2>
+
+<h3 id="create-bot"><a href="#create-bot">Create a bot</a></h3>
+<ol>
+  <li>Open <a href="https://t.me/BotFather">@BotFather</a> in Telegram and send <code>/newbot</code>.</li>
+  <li>Give the bot a name, then a username that ends in <code>bot</code>.</li>
+  <li>Copy the token BotFather answers with. It looks like <code>1234567890:AAE…</code>.</li>
+</ol>
+<p class="note">Anyone who has the token can write as your bot. If it leaks, send <code>/revoke</code> to BotFather and put the new token in your rules.</p>
+
+<h3 id="add-bot"><a href="#add-bot">Add the bot to the chat</a></h3>
+<ul>
+  <li><b>Group:</b> add the bot as a member and make sure members may send messages.</li>
+  <li><b>Channel:</b> add the bot as an administrator with the right to post messages.</li>
+  <li><b>Private chat:</b> open the bot and press Start. Until you do, it cannot write to you.</li>
+</ul>
+
+<h3 id="chat-id"><a href="#chat-id">Find the chat ID</a></h3>
+<p>For a public channel or group the ID is its name with an at sign, such as <code>@demo_channel</code>. For any other chat you need a number:</p>
+<ol>
+  <li>Send <code>/start@your_bot</code> to the group, with the username of your bot. In a channel, publish any post.</li>
+  <li>Open <code>https://api.telegram.org/bot&lt;token&gt;/getUpdates</code> in a browser, with your token in place of <code>&lt;token&gt;</code>.</li>
+  <li>Find <code>"chat":{"id":-1001234567890</code> in the answer. The number with its minus sign is the ID.</li>
+</ol>
+<p>The ID of a channel or a supergroup begins with <code>-100</code>, and that of a small group is a shorter negative number. If the answer is empty, send the message once more and reload the page. The address holds the token, so do not share it.</p>
+
+<h2 id="install"><a href="#install">Install the plugin</a></h2>
+
+<h3 id="get-jar"><a href="#get-jar">Get the plugin file</a></h3>
+<p><b>From GitHub Packages.</b> Open the <a href="https://github.com/ColdwaveUwU/reportportal-telegram-reports/packages">packages page</a> and choose the package. Under <b>Assets</b> click <code>reportportal-telegram-reports-….jar</code>, not the one with <code>-sources</code>.</p>
+<p>A script can download the file with <code>curl</code>. This way needs a token, even though the repository is public. Create a <a href="https://github.com/settings/tokens">personal access token (classic)</a> with the <code>read:packages</code> scope and run:</p>
+<pre><code>curl -fLO -u YOUR_GITHUB_LOGIN https://maven.pkg.github.com/coldwaveuwu/reportportal-telegram-reports/io/github/coldwaveuwu/reportportal-telegram-reports/1.0.0/reportportal-telegram-reports-1.0.0.jar</code></pre>
+<p>When <code>curl</code> asks for a password, paste the token. The command is for version 1.0.0. For another one, change the number in both places.</p>
+<p><b>Or build it yourself.</b> You need JDK 21:</p>
+<pre><code>git clone https://github.com/ColdwaveUwU/reportportal-telegram-reports.git
+cd reportportal-telegram-reports
+./gradlew build</code></pre>
+<p>The plugin is the file in <code>build/libs</code> whose name ends in <code>-all.jar</code>.</p>
+
+<h3 id="upload"><a href="#upload">Upload it to ReportPortal</a></h3>
+<p>The names of pages and buttons are given here as in the English interface of ReportPortal. The tab of the plugin is in English in any language.</p>
+<ol>
+  <li>Log in as an administrator and open <b>Administrate → Plugins</b>.</li>
+  <li>Click <b>Upload</b>, choose the <code>.jar</code> file and confirm.</li>
+  <li>Check that <b>Telegram Reports</b> is in the list, among <b>Notifications</b>, and is switched on.</li>
+</ol>
+<p>The plugin has the same ID as the official one, <code>telegram</code>. It takes the place of the official plugin and keeps the rules you already have.</p>
+
+<h3 id="update"><a href="#update">Update or remove it</a></h3>
+<p>ReportPortal does not accept a file with the version that is already installed. To install the same version again, open the plugin in <b>Administrate → Plugins</b>, uninstall it and upload the new file. A file with another version can be uploaded at once.</p>
+<p>The rules belong to the project, not to the plugin, so they stay when it is removed.</p>
+
+<h2 id="setup"><a href="#setup">Set up a rule</a></h2>
+<p>A rule says which launches to report, to which chat, when and with what message. A project can have several rules.</p>
+<ol>
+  <li>Open your project and go to <b>Project Settings → Telegram</b>.</li>
+  <li>Make sure <b>Send messages about launches to Telegram</b> is ticked. If notifications are switched off in the project, ticking it switches them on too, so check your e-mail rules as well.</li>
+  <li>Click <b>Add a rule</b>.</li>
+</ol>
+<p><b>Project Settings → Notifications</b> has a Telegram block too, with the same switch and the same rules, but without the bot token, the message and the preview. A rule added there has no token and sends nothing until you enter one on the Telegram tab.</p>
+<figure>
+  <img src="images/rules.en.png" width="836" height="396" loading="lazy" alt="The Telegram tab: the main checkbox, three rules with Edit, Copy and Delete, and the Add a rule button">
+  <figcaption>The Telegram tab. The checkbox on the left of a rule switches only that rule.</figcaption>
+</figure>
+
+<h3 id="fields"><a href="#fields">Fill in the fields</a></h3>
+<table class="fields">
+<thead><tr><th scope="col">Field</th><th scope="col">What to enter</th></tr></thead>
+<tbody>
+  <tr><td><b>Name</b></td><td>Up to 55 characters, not the same as in another Telegram rule of the project. Two rules cannot differ by the name alone, so change something else in a copy too.</td></tr>
+  <tr><td><b>Chat</b></td><td><a href="#chat-id">The chat ID</a>: a number or <code>@channel</code>.</td></tr>
+  <tr><td><b>Bot token</b></td><td>The token from BotFather. A new rule takes it from the first rule of the project.</td></tr>
+  <tr><td><b>When to send</b></td><td><b>Always</b>, one of the choices of ReportPortal by the number of defects, or <b>By a condition of my own</b>. See <a href="#conditions">the conditions</a>.</td></tr>
+  <tr><td><b>Launches</b></td><td>Names of launches, each added with Enter. Names must match exactly. Empty means all launches.</td></tr>
+  <tr><td><b>Launch attributes</b></td><td><code>key:value</code> or only <code>value</code>, also an exact match. With several attributes, choose whether the launch must have all of them or any.</td></tr>
+  <tr><td><b>Message template</b></td><td><a href="#templates">The text of the message</a>. Empty means <a href="#default">the default message</a>.</td></tr>
+  <tr><td><b>More settings</b></td><td>The comparison, the wait for auto-analysis and the options of Telegram. <a href="#more">They can stay as they are.</a> A new rule takes the comparison and the waiting times from the first rule of the project.</td></tr>
+</tbody>
+</table>
+<figure>
+  <img src="images/rule.en.png" width="544" height="753" loading="lazy" alt="The upper half of the rule form, from the name to the launch attributes">
+  <figcaption>The upper half of a rule. The line under the condition says whether the launch of the preview meets it.</figcaption>
+</figure>
+
+<h3 id="preview"><a href="#preview">Check the preview and save</a></h3>
+<ol>
+  <li>Choose a launch in <b>Preview for the launch</b>. The message is built from its real results and changes as you type.</li>
+  <li>Click <b>Create</b>. Later changes to the rule are saved with <b>Save</b>.</li>
+  <li>Open the rule again with <b>Edit</b> and click <b>Send to the chat of the rule</b>. The message of the chosen launch should appear in the chat at once.</li>
+</ol>
+<p>If it does, the rule is ready: the next launch that fits it will be reported by itself. If not, see <a href="#problems">what to check</a>.</p>
+<figure>
+  <img src="images/preview.en.png" width="544" height="423" loading="lazy" alt="The preview of a message for the launch Desktop Tests #35 and the Send to the chat of the rule button">
+  <figcaption>The preview beside the form.</figcaption>
+</figure>
+
+<h3 id="more"><a href="#more">More settings</a></h3>
+<figure>
+  <img src="images/more.png" width="544" height="334" loading="lazy" alt="More settings: the attributes to compare by, two waiting times and the options of Telegram">
+  <figcaption>The defaults suit most projects.</figcaption>
+</figure>
+<ul>
+  <li><b>Compare with the previous launch of the same.</b> The previous launch has the same name and the same values of these attributes. An attribute with <code>?</code> is preferred, not required. If you remove them all, only the name is compared. Only launches that ended as passed or failed count: stopped and interrupted ones are skipped.</li>
+  <li><b>Send when auto-analysis is quiet for, minutes.</b> The message is sent when the defects of the launch have not changed for this long, or as soon as no test is left to investigate. <code>0</code> means not to wait.</li>
+  <li><b>Wait for it at most, minutes.</b> After this time the message is sent anyway.</li>
+  <li><b>Options of Telegram.</b> Any fields of <a href="https://core.telegram.org/bots/api#sendmessage">sendMessage</a>: <code>disable_notification:true</code> sends without a sound, <code>message_thread_id:12</code> sends to a topic of the group, <code>link_preview_options:{"is_disabled":true}</code> hides the link preview.</li>
+</ul>
+
+<h2 id="templates"><a href="#templates">Write the message</a></h2>
+<p>A template is ordinary text with values of the launch in braces. The values have the names ReportPortal itself uses.</p>
+<p class="note">All the examples below are for one demo launch: <b>Desktop Tests #35</b> of the project <b>demo</b>. Of its 1520 tests 34 failed: 30 product bugs and 4 to investigate. Since launch #34 there are 2 new failures and 6 fixed tests. Its attributes are <code>branch:release/2.4</code>, <code>platform:linux</code> and <code>version:2.4.0</code>.</p>
+<div class="example">
+<pre><code>&lt;b&gt;{name} #{number}&lt;/b&gt;
+Failed: {statistics$executions$failed} of {statistics$executions$total}
+Passed: {passingRate} in {duration}</code></pre>
+<div class="chat"><div class="bubble"><b>Desktop Tests #35</b>
+Failed: 34 of 1520
+Passed: 97.7% in 1h 27m</div></div>
+</div>
+
+<h3 id="ready"><a href="#ready">Start with a ready message</a></h3>
+<p>Under the template there are two buttons, <b>Full</b> and <b>Short</b>. Each fills the template with a ready message that you can edit. The attributes in it come from the launch of the preview. If Russian is among the languages of your browser, the buttons and the messages are in Russian: <b>Полное</b> and <b>Короткое</b>.</p>
+<p><b>Full:</b></p>
+<div class="example">
+<pre><code>{status.icon} &lt;b&gt;&lt;a href=&quot;{link}&quot;&gt;{name} #{number}&lt;/a&gt;&lt;/b&gt;
+[{attributes.branch?}][ · {attributes.platform?}][ · {attributes.version?}]
+
+Passed {statistics$executions$passed} of {statistics$executions$total} ({passingRate}) in {duration}
+&lt;b&gt;Failed: {statistics$executions$failed?}&lt;/b&gt;
+🟥 Product bugs: {statistics$defects$product_bug$total?}
+🟨 Automation bugs: {statistics$defects$automation_bug$total?}
+🟦 System issues: {statistics$defects$system_issue$total?}
+⬛ To investigate: {statistics$defects$to_investigate$total?}
+
+Since &lt;a href=&quot;{previous.link}&quot;&gt;#{previous.number?}&lt;/a&gt;: new failures {newFailures}, fixed {fixed}
+{newFailures.list?}</code></pre>
+<div class="chat"><div class="bubble">❌ <b><span class="link">Desktop Tests #35</span></b>
+release/2.4 · linux · 2.4.0
+
+Passed 1486 of 1520 (97.7%) in 1h 27m
+<b>Failed: 34</b>
+🟥 Product bugs: 30
+⬛ To investigate: 4
+
+Since <span class="link">#34</span>: new failures 2, fixed 6
+• <span class="link">Open a recent file</span>
+• <span class="link">Restore the window size</span></div></div>
+</div>
+<p><b>Short:</b></p>
+<div class="example">
+<pre><code>{status.icon} &lt;b&gt;&lt;a href=&quot;{link}&quot;&gt;{name} #{number}&lt;/a&gt;&lt;/b&gt;
+[{attributes.branch?}][ · {attributes.platform?}][ · {attributes.version?}]
+Failed {statistics$executions$failed} of {statistics$executions$total}[, &lt;b&gt;new {newFailures?}&lt;/b&gt;][, fixed {fixed?}]</code></pre>
+<div class="chat"><div class="bubble">❌ <b><span class="link">Desktop Tests #35</span></b>
+release/2.4 · linux · 2.4.0
+Failed 34 of 1520, <b>new 2</b>, fixed 6</div></div>
+</div>
+
+<h3 id="values"><a href="#values">Find a value</a></h3>
+<p>All the values are listed under the template with what the chosen launch has. Click one to insert it, or type <code>{</code> and a part of a name: the list narrows, and Enter takes the first one.</p>
+<figure>
+  <img src="images/keys.en.png" width="544" height="676" loading="lazy" alt="The template with an unfinished {prod at the end and a list of the matching values">
+  <figcaption>The values that have “prod” in the name. Enter takes the highlighted one.</figcaption>
+</figure>
+<p>The ones used most:</p>
+<table>
+<thead><tr><th scope="col">Value</th><th scope="col">For the demo launch</th></tr></thead>
+<tbody>
+  <tr><td><code>{name}</code></td><td>Desktop Tests</td></tr>
+  <tr><td><code>{number}</code></td><td>35</td></tr>
+  <tr><td><code>{status}</code></td><td>FAILED</td></tr>
+  <tr><td><code>{description}</code></td><td>Nightly run on the release branch</td></tr>
+  <tr><td><code>{link}</code></td><td>https://reportportal.example/ui/#demo/launches/all/128</td></tr>
+  <tr><td><code>{project}</code></td><td>demo</td></tr>
+  <tr><td><code>{statistics$executions$total}</code></td><td>1520</td></tr>
+  <tr><td><code>{statistics$executions$passed}</code></td><td>1486</td></tr>
+  <tr><td><code>{statistics$executions$failed}</code></td><td>34</td></tr>
+  <tr><td><code>{statistics$executions$skipped}</code></td><td>0</td></tr>
+  <tr><td><code>{passingRate}</code></td><td>97.7%</td></tr>
+  <tr><td><code>{duration}</code></td><td>1h 27m</td></tr>
+  <tr><td><code>{statistics$defects$product_bug$total}</code></td><td>30</td></tr>
+  <tr><td><code>{statistics$defects$product_bug$pb001}</code></td><td>30</td></tr>
+  <tr><td><code>{attributes}</code></td><td>branch:release/2.4; platform:linux; version:2.4.0</td></tr>
+  <tr><td><code>{attributes.branch}</code></td><td>release/2.4</td></tr>
+  <tr><td><code>{newFailures}</code></td><td>2</td></tr>
+  <tr><td><code>{newFailures.list}</code></td><td>• <span class="link">Open a recent file</span><br>• <span class="link">Restore the window size</span></td></tr>
+  <tr><td><code>{fixed}</code></td><td>6</td></tr>
+  <tr><td><code>{previous.number}</code></td><td>34</td></tr>
+  <tr><td><code>{previous.statistics$executions$failed}</code></td><td>38</td></tr>
+</tbody>
+</table>
+<ul>
+  <li>The other defect groups are <code>automation_bug</code>, <code>system_issue</code>, <code>no_defect</code> and <code>to_investigate</code>. In place of <code>total</code> goes the locator of a defect type, such as <code>pb001</code>, including the types of your project.</li>
+  <li>After <code>previous.</code> goes any value of a launch.</li>
+  <li>A first launch has nothing to compare with, so the changes and the values of the previous launch are empty.</li>
+</ul>
+<div class="example">
+<pre><code>Failed: {statistics$executions$failed}, was {previous.statistics$executions$failed} in &lt;a href=&quot;{previous.link}&quot;&gt;#{previous.number}&lt;/a&gt;</code></pre>
+<div class="chat"><div class="bubble">Failed: 34, was 38 in <span class="link">#34</span></div></div>
+</div>
+
+<h3 id="html"><a href="#html">Bold text and links</a></h3>
+<p>The text is formatted with <a href="https://core.telegram.org/bots/api#html-style">the HTML tags of Telegram</a>, such as <code>&lt;b&gt;</code>, <code>&lt;i&gt;</code>, <code>&lt;a href=&quot;…&quot;&gt;</code>, <code>&lt;code&gt;</code> and <code>&lt;blockquote&gt;</code>. Write a line break as an ordinary new line: Telegram has no <code>&lt;br&gt;</code>.</p>
+<p>Some characters of your own text have to be written differently: <code>&lt;</code> as <code>&amp;lt;</code>, <code>&amp;</code> as <code>&amp;amp;</code> and <code>{</code> as <code>&amp;#123;</code>. The values are escaped by the plugin.</p>
+
+<h3 id="hide"><a href="#hide">Hide what is empty</a></h3>
+<p>A value counts as empty when there is nothing in it, or it is zero or false. <b>A question mark after a name</b> hides the whole line with an empty value. The demo launch has no skipped tests, so their line is gone:</p>
+<div class="example">
+<pre><code>Passed: {statistics$executions$passed}
+Failed: {statistics$executions$failed?}
+Skipped: {statistics$executions$skipped?}</code></pre>
+<div class="chat"><div class="bubble">Passed: 1486
+Failed: 34</div></div>
+</div>
+<p><b>Square brackets</b> hide only a part of a line:</p>
+<div class="example">
+<pre><code>Failed: {statistics$executions$failed}[, skipped {statistics$executions$skipped?}][, fixed {fixed?}]</code></pre>
+<div class="chat"><div class="bubble">Failed: 34, fixed 6</div></div>
+</div>
+<p><b>A pair <code>{#name}</code> and <code>{/name}</code></b> hides everything between, several lines too. Here the second block is hidden, since there are no system issues:</p>
+<div class="example">
+<pre><code>{name} #{number}
+{#newFailures}
+&lt;b&gt;New failures: {newFailures}&lt;/b&gt;
+{newFailures.list}
+{/newFailures}
+{#statistics$defects$system_issue$total}
+&lt;b&gt;System issues&lt;/b&gt;
+Check the test stand
+{/statistics$defects$system_issue$total}</code></pre>
+<div class="chat"><div class="bubble">Desktop Tests #35
+<b>New failures: 2</b>
+• <span class="link">Open a recent file</span>
+• <span class="link">Restore the window size</span></div></div>
+</div>
+
+<h3 id="formats"><a href="#formats">Choose how to write a value</a></h3>
+<p>The format goes after a vertical bar:</p>
+<table>
+<thead><tr><th scope="col">Written</th><th scope="col">In the message</th><th scope="col">What it means</th></tr></thead>
+<tbody>
+  <tr><td><code>{startTime|dd.MM.yyyy HH:mm Europe/Berlin}</code></td><td>24.12.2026 20:50</td><td>a time by a pattern, in UTC if there is no zone</td></tr>
+  <tr><td><code>{duration|H:mm}</code></td><td>1:27</td><td>hours and minutes</td></tr>
+  <tr><td><code>{passingRate|0}</code></td><td>97%</td><td>digits after the point, always rounded down</td></tr>
+  <tr><td><code>{description|12}</code></td><td>Nightly run…</td><td>at most so many characters</td></tr>
+  <tr><td><code>{newFailures.list|1}</code></td><td>• <span class="link">Open a recent file</span><br>… +1</td><td>at most so many tests, 10 without a format</td></tr>
+  <tr><td><code>{status|PASSED=🟢|FAILED=🔴|*=⚪}</code></td><td>🔴</td><td>your own text for each value, <code>*</code> is any other</td></tr>
+  <tr><td><code>{attributes.branch|release/*=release|*=feature}</code></td><td>release</td><td>the same with a part of a value</td></tr>
+  <tr><td><code>{attributes.milestone|=no milestone}</code></td><td>no milestone</td><td>a text for an empty value</td></tr>
+</tbody>
+</table>
+<p>The patterns of time are those of <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/format/DateTimeFormatter.html#patterns">Java</a>.</p>
+
+<h3 id="only-new"><a href="#only-new">Send only when there is something to say</a></h3>
+<p>An empty message is not sent. Put the whole template between <code>{#newFailures}</code> and <code>{/newFailures}</code>, and the chat gets a message only about new failures:</p>
+<div class="example">
+<pre><code>{#newFailures}
+{status.icon} &lt;a href=&quot;{link}&quot;&gt;{name} #{number}&lt;/a&gt;
+&lt;b&gt;New failures: {newFailures}&lt;/b&gt;
+{newFailures.list}
+{/newFailures}</code></pre>
+<div class="chat"><div class="bubble">❌ <span class="link">Desktop Tests #35</span>
+<b>New failures: 2</b>
+• <span class="link">Open a recent file</span>
+• <span class="link">Restore the window size</span></div></div>
+</div>
+
+<h3 id="default"><a href="#default">The default message</a></h3>
+<p>This is what a rule with an empty template sends:</p>
+<div class="example"><div class="chat"><div class="bubble"><b>LAUNCH FINISHED:</b>
+<span class="link">Desktop Tests#35</span>
+
+<b>Start time:</b>
+2026-12-24T19:50:57Z
+
+<b>Finish time:</b>
+2026-12-24T21:18:03Z
+
+<b>ID:</b>
+128
+
+<b>UUID:</b>
+6f1c0a52-7f0e-4a35-9d57-2f6f4f0c9b11
+
+<b>Description:</b>
+Nightly run on the release branch
+
+<b>Attributes:</b>
+[branch:release/2.4; platform:linux; version:2.4.0]
+
+<b>Execution Statistics:</b>
+🔵 TOTAL: 1520
+🟢 PASSED: 1486
+🔴 FAILED: 34
+⚪ SKIPPED: 0
+
+<b>Defect Statistics:</b>
+🟥 PRODUCT BUG GROUP: 30
+🟨 AUTOMATION BUG GROUP: 0
+🟦 SYSTEM ISSUE GROUP: 0
+⬜ NO DEFECT GROUP: 0
+⬛ TO INVESTIGATE GROUP: 4</div></div></div>
+
+<h2 id="conditions"><a href="#conditions">Choose when to send</a></h2>
+<p>The field <b>When to send</b> has the choices of ReportPortal:</p>
+<ul>
+  <li><b>Always</b></li>
+  <li><b>Any test has a defect</b></li>
+  <li><b>Any test is left to investigate</b></li>
+  <li><b>More than 10%, 20% or 50% of tests have defects</b></li>
+</ul>
+<p>If none of them suits you, choose <b>By a condition of my own</b>. A condition uses the same values as a template. For each one you can see whether the rule sends a message about the demo launch.</p>
+<table>
+<thead><tr><th scope="col">Condition</th><th scope="col">When it is met</th><th scope="col">Demo launch</th></tr></thead>
+<tbody>
+  <tr><td><code>{passingRate} &lt; 95 or {newFailures} &gt; 0</code></td><td>fewer than 95% of the tests passed, or something new has failed</td><td><span class="yes">sent</span></td></tr>
+  <tr><td><code>{passingRate} &lt; 95 and {newFailures} &gt; 0</code></td><td>both at once</td><td><span class="no">not sent</span></td></tr>
+  <tr><td><code>{statistics$defects$to_investigate$total} &gt; 0</code></td><td>some tests are left to investigate</td><td><span class="yes">sent</span></td></tr>
+  <tr><td><code>{statistics$defects$product_bug$total} &gt; 10%</code></td><td>product bugs are more than 10% of all the tests of the launch</td><td><span class="no">not sent</span></td></tr>
+  <tr><td><code>{statistics$executions$failed} &gt; {previous.statistics$executions$failed}</code></td><td>more tests failed than in the previous launch: here 34 after 38</td><td><span class="no">not sent</span></td></tr>
+  <tr><td><code>{statistics$executions$failed} &gt; {previous.statistics$executions$failed} * 150%</code></td><td>failures grew by more than half</td><td><span class="no">not sent</span></td></tr>
+  <tr><td><code>{duration} &gt; 60</code></td><td>the launch took more than an hour; a duration is in minutes</td><td><span class="yes">sent</span></td></tr>
+  <tr><td><code>{duration} / {previous.duration} &gt; 120%</code></td><td>it took over 20% longer than before</td><td><span class="yes">sent</span></td></tr>
+  <tr><td><code>{attributes.branch} = release/*</code></td><td>the branch begins with <code>release/</code>, <code>*</code> is any text</td><td><span class="yes">sent</span></td></tr>
+  <tr><td><code>{attributes.version} &gt;= 2.10</code></td><td>the version is 2.10 or later; 2.4 is earlier than 2.10</td><td><span class="no">not sent</span></td></tr>
+  <tr><td><code>{name} = &quot;Desktop Tests&quot;</code></td><td>the name is this; a text with spaces goes in quotes</td><td><span class="yes">sent</span></td></tr>
+  <tr><td><code>({statistics$executions$failed} &gt; 100 or {newFailures} &gt; 0) and {attributes.branch} = release/*</code></td><td>brackets say what to count first</td><td><span class="yes">sent</span></td></tr>
+  <tr><td><code>{newFailures} &gt; 0 and not {attributes.branch} = feature/*</code></td><td>something new has failed, and not in a feature branch</td><td><span class="yes">sent</span></td></tr>
+</tbody>
+</table>
+
+<h3 id="first-launch"><a href="#first-launch">The first launch</a></h3>
+<p>A launch is the first one if there is no earlier launch with the same name and the same <a href="#more">attributes to compare by</a>. It has nothing to compare with, so any comparison of a number with <code>{newFailures}</code> is not met for it, not even <code>{newFailures} = 0</code>. To hear about first launches too, add <code>not {previous.number}</code>: <code>{newFailures} &gt; 0 or not {previous.number}</code>.</p>
+
+<h2 id="by-hand"><a href="#by-hand">Send a report by hand</a></h2>
+<p>This is useful for a check, and after you have sorted out the failures: the message has the results the launch has now. A report sent by hand does not look at the condition or at the checkboxes of the rule and of the project.</p>
+<ul>
+  <li><b>From a rule</b> (project managers and administrators): open it with <b>Edit</b>, choose a launch in the preview and click <b>Send to the chat of the rule</b>. The text is sent as you see it, even if the template is not saved yet. After a change of the chat, the token or the settings under <b>More settings</b>, save the rule first.</li>
+  <li><b>From the list of launches</b> (Member and above): click <b>Send to Telegram</b> at a finished launch, choose a rule, look at the message and click <b>Send to the chat of the rule</b>.</li>
+</ul>
+<figure>
+  <img src="images/report.en.png" width="560" height="619" loading="lazy" alt="The window of a launch: the choice of a rule, the message, the send button and the note that it is sent">
+  <figcaption>The window that opens from the list of launches, after sending.</figcaption>
+</figure>
+<p>Reports can also be sent from a script: see <a href="https://github.com/ColdwaveUwU/reportportal-telegram-reports#commands">the commands</a> in the README.</p>
+
+<h2 id="problems"><a href="#problems">If a message has not come</a></h2>
+<p>Begin with <a href="#by-hand">sending by hand</a>: it answers at once and names the reason.</p>
+<ul>
+  <li>It <b>comes by hand</b> but not by itself: the bot and the chat are fine, so check <a href="#not-sent">the rule</a>.</li>
+  <li>It <b>does not come by hand either</b>: look up <a href="#answers">the answer of Telegram</a>.</li>
+</ul>
+
+<h3 id="not-sent"><a href="#not-sent">It is not sent by itself</a></h3>
+<ol>
+  <li><b>The checkboxes.</b> Both <b>Send messages about launches to Telegram</b> and the checkbox of the rule have to be ticked, and the plugin has to be switched on in <b>Administrate → Plugins</b>. Switching off all the notifications of the project stops Telegram too.</li>
+  <li><b>The launch.</b> Its name and attributes have to match the rule exactly, letter case included. <code>*</code> does not work in these fields, only in conditions. Launches in Debug mode are not reported.</li>
+  <li><b>The condition.</b> Choose this launch in the preview of the rule, the latest 30 are there. The line under a condition of your own says whether it is met now. If the rule has a choice of ReportPortal, switch to <b>By a condition of my own</b>: the choice is written as a condition and checked. Then click <b>Discard changes</b>.</li>
+  <li><b>The message.</b> If everything in it is hidden, there is nothing to send.</li>
+  <li><b>The wait for auto-analysis.</b> If auto-analysis is on in the project, the message comes when it is quiet: after about 3 minutes and at most 30 by default. The times are in <a href="#more">More settings</a>. If service-api was restarted during the wait, the message is lost, so send it by hand.</li>
+</ol>
+
+<h3 id="answers"><a href="#answers">What the answer means</a></h3>
+<p>The answer looks like this: <code>Not sent. Nightly runs: Telegram answered 400 {…}</code>. Look for its number and the words of <code>description</code> in the table.</p>
+<table class="answers">
+<thead><tr><th scope="col">Answer</th><th scope="col">What to do</th></tr></thead>
+<tbody>
+  <tr><td><code>401 Unauthorized</code><br><code>404 Not Found</code></td><td>The bot token is wrong or revoked. Copy it from BotFather again.</td></tr>
+  <tr><td><code>400 chat not found</code></td><td>Check the <a href="#chat-id">chat ID</a>, its minus sign and <code>-100</code>, and that the bot is in the chat. In a private chat, press Start.</td></tr>
+  <tr><td><code>403 bot was kicked</code><br><code>403 bot is not a member</code></td><td>Add the bot to the chat again. In a channel it has to be an administrator.</td></tr>
+  <tr><td><code>400 group chat was upgraded to a supergroup chat</code></td><td>The group has a new ID. It is in the same answer, in <code>migrate_to_chat_id</code>: put it in the rule.</td></tr>
+  <tr><td><code>400 can't parse entities</code></td><td>There is a mistake in the HTML of the template. See <a href="#html">the tags and characters</a>.</td></tr>
+  <tr><td><code>ResourceAccessException</code></td><td>The ReportPortal server has no connection to Telegram. Open the access or set up <a href="#proxy">a proxy</a>.</td></tr>
+  <tr><td><code>The rule has no bot token</code></td><td>A rule added on the Notifications page has no token. Open it on the Telegram tab and enter one.</td></tr>
+  <tr><td><b>Cannot be sent: …</b> in the preview</td><td>The plugin names what is wrong: an unknown value, a tag that is not closed, a text over 4096 characters. The button does not work until you correct it. The automatic message is not held back: an unknown value comes to the chat as written, in braces, and a broken tag or a long text is refused by Telegram.<br><code>the message is empty</code> is no mistake if the template has nothing to say about this launch.</td></tr>
+</tbody>
+</table>
+<p>If the plugin tried to send a message by itself and failed, the reason is in the log of service-api, in a line <code>The message of rule … is not sent</code> or <code>… is not built</code>. If there is no such line, it did not try: go through <a href="#not-sent">the list above</a>.</p>
+
+<h3 id="proxy"><a href="#proxy">If the server cannot reach Telegram</a></h3>
+<p>Set the environment variable <code>TELEGRAM_API_URL</code> of service-api to the address of a server that passes requests on to <code>https://api.telegram.org</code>, or of your own <a href="https://github.com/tdlib/telegram-bot-api">Bot API server</a>. In Docker Compose:</p>
+<pre><code>services:
+  api:
+    environment:
+      TELEGRAM_API_URL: https://telegram-proxy.example</code></pre>
+<p>Then recreate the container with <code>docker compose up -d api</code>: <code>docker compose restart</code> does not pick up a new variable. This is not an HTTP or SOCKS proxy: the plugin sends its requests to this address in place of <code>api.telegram.org</code>. The bot token is in every request, so use only a server you trust.</p>
+<footer>
+<p>The source code and issues are <a href="https://github.com/ColdwaveUwU/reportportal-telegram-reports">on GitHub</a>. ReportPortal is a product of EPAM Systems; this plugin is neither made nor endorsed by EPAM Systems.</p>
+</footer>
+</main>
+</div>
+</body>
+</html>
