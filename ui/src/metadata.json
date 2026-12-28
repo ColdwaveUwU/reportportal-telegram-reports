@@ -12,6 +12,12 @@
       "type": "uiExtension:launchItemComponent",
       "title": "Send to Telegram",
       "moduleName": "./launchReport"
+    },
+    {
+      "name": "telegramAuthor",
+      "type": "uiExtension:adminSidebarComponent",
+      "title": "Telegram Reports",
+      "moduleName": "./pluginAuthor"
     }
   ]
 }

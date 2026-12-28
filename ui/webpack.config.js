@@ -112,6 +112,7 @@ const config = {
       exposes: {
         './settings': './src/components/settings',
         './launchReport': './src/components/launchReport',
+        './pluginAuthor': './src/components/pluginAuthor',
       },
     }),
     new CopyPlugin({
