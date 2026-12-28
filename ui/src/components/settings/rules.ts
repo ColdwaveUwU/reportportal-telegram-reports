@@ -1,13 +1,31 @@
-import { Attribute, Launch, Rule } from '../common/types';
+import { Attribute, ExtensionProps, Launch, Rule } from '../common/types';
 
-/** What ReportPortal itself can choose by. */
+/** The longest name ReportPortal keeps. */
+export const NAME_LIMIT = 55;
+const COPY = ' copy';
+
+/** What ReportPortal itself can choose by, in its own words. */
 export const SEND_CASES: { [sendCase: string]: string } = {
   always: 'Always',
-  failed: 'Any test has a defect',
-  toInvestigate: 'Any test is left to investigate',
-  more10: 'More than 10% of tests have defects',
-  more20: 'More than 20% of tests have defects',
-  more50: 'More than 50% of tests have defects',
+  more10: '> 10% of items have issues',
+  more20: '> 20% of items have issues',
+  more50: '> 50% of items have issues',
+  failed: 'Launch has issues',
+  toInvestigate: 'Launch has "To Investigate" items',
+};
+
+/** Names a choice as the Notifications page of ReportPortal does, in the language it is shown in; one not known here stays as is. */
+export const useSendCases = (lib: ExtensionProps['lib']) => {
+  const { formatMessage } = lib.useIntl();
+  return (sendCase: string) =>
+    SEND_CASES[sendCase]
+      ? formatMessage({
+          id: `AddEditNotificationCaseModal.dropdownValue${sendCase[0].toUpperCase()}${sendCase.slice(
+            1
+          )}`,
+          defaultMessage: SEND_CASES[sendCase],
+        })
+      : sendCase;
 };
 
 const TO_INVESTIGATE = '{statistics$defects$to_investigate$total}';
@@ -26,21 +44,33 @@ export const CONDITIONS: { [sendCase: string]: string } = {
   more50: `${DEFECTIVE_TESTS} > 50%`,
 };
 
-/** What the server takes for a rule without these settings. */
-export const DEFAULTS = {
-  comparedBy: ['platform', 'provider', 'version?'],
-  analysisQuietMinutes: 3,
-  analysisLimitMinutes: 30,
+/** The rule of an id among those the server has now. */
+export const findRule = (rules: Rule[], id: number | undefined) => {
+  const found = rules.find((rule) => rule.id === id);
+  if (!found) {
+    throw new Error('The rule is no longer in the project');
+  }
+  return found;
 };
 
-/** A new rule takes from an existing one what mostly is the same in a project: the bot and the ways of its launches. */
-export const createRule = (rules: Rule[]): Rule => {
-  const {
-    apiKey = '',
-    comparedBy,
-    analysisQuietMinutes,
-    analysisLimitMinutes,
-  } = rules[0]?.ruleDetails || {};
+/** A rule without the order of its names and attributes, which the server does not keep. */
+const toText = ({ launchNames, attributes, ...rule }: Rule) =>
+  JSON.stringify([
+    rule,
+    [...launchNames].sort(),
+    attributes.map(({ key, value }) => JSON.stringify([key || '', value])).sort(),
+  ]);
+
+/** Whether a rule is as it was when the server gave it before. */
+export const isSameRule = (rule: Rule, before: Rule) => toText(rule) === toText(before);
+
+/** The rule a new one takes the bot from: mostly there is one bot in a project. */
+export const findTokenSource = (rules: Rule[]) =>
+  rules.find(({ ruleDetails }) => ruleDetails.apiKey?.trim());
+
+/** A new rule takes the bot and the waiting times from an existing one, and compares launches by the name alone. */
+export const createRule = (source?: Rule): Rule => {
+  const { apiKey = '', analysisQuietMinutes, analysisLimitMinutes } = source?.ruleDetails || {};
   return {
     ruleName: '',
     type: 'telegram',
@@ -53,7 +83,7 @@ export const createRule = (rules: Rule[]): Rule => {
       chatId: '',
       apiKey,
       messageTemplate: '',
-      comparedBy,
+      comparedBy: [],
       analysisQuietMinutes,
       analysisLimitMinutes,
     },
@@ -62,17 +92,13 @@ export const createRule = (rules: Rule[]): Rule => {
 
 export const copyRule = ({ id, ...rule }: Rule): Rule => ({
   ...rule,
-  ruleName: `${rule.ruleName} copy`,
+  ruleName:
+    Array.from(rule.ruleName)
+      .slice(0, NAME_LIMIT - COPY.length)
+      .join('') + COPY,
 });
 
 export const formatAttribute = ({ key, value }: Attribute) => (key ? `${key}:${value}` : value);
-
-export const parseAttribute = (text: string): Attribute => {
-  const separator = text.indexOf(':');
-  return separator > 0
-    ? { key: text.slice(0, separator).trim(), value: text.slice(separator + 1).trim() }
-    : { value: text };
-};
 
 /** Reads a text as JSON where it is JSON. A number too long for JavaScript would lose digits, so it stays a text. */
 const parseValue = (text: string): unknown => {
@@ -93,32 +119,48 @@ export const formatOption = ([name, value]: [string, unknown]) => {
 
 /** Reads name:value, where the value may be of any type of JSON; a name alone switches the option on. */
 export const parseOption = (text: string): [string, unknown] => {
-  const { key, value } = parseAttribute(text);
-  return key ? [key, parseValue(value)] : [value, true];
+  const separator = text.indexOf(':');
+  return separator > 0
+    ? [text.slice(0, separator).trim(), parseValue(text.slice(separator + 1).trim())]
+    : [text, true];
 };
 
+/** Whether the rule reports the launch, by the name and the attributes; the server compares them in the same way. */
 export const isLaunchOfRule = (
-  { attributes, attributesOperator }: Rule,
-  { attributes: own = [] }: Launch
+  { launchNames, attributes, attributesOperator }: Rule,
+  { name, attributes: own = [] }: Launch
 ) => {
   const has = ({ key, value }: Attribute) =>
     own.some((item) => item.value === value && (!key || item.key === key));
-  return !attributes.length || attributesOperator === 'OR'
-    ? !attributes.length || attributes.some(has)
-    : attributes.every(has);
+  const isNamed = !launchNames.length || launchNames.includes(name);
+  const isMarked =
+    !attributes.length ||
+    (attributesOperator === 'OR' ? attributes.some(has) : attributes.every(has));
+  return isNamed && isMarked;
 };
 
-export const describeRule = ({
-  sendCase,
-  launchNames,
-  attributes,
-  attributesOperator,
-  ruleDetails,
-}: Rule) =>
+/**
+ * The attributes of a rule as a filter of the launches of ReportPortal. A comma parts the attributes there, so one with
+ * a comma cannot be searched by, and the filter finds more than the rule reports.
+ */
+export const getAttributesFilter = ({ attributes, attributesOperator }: Rule) => {
+  const isAny = attributesOperator === 'OR';
+  const searched = attributes.map(formatAttribute).filter((text) => text && !text.includes(','));
+  return searched.length && (!isAny || searched.length === attributes.length)
+    ? `&filter.${isAny ? 'any' : 'has'}.compositeAttribute=${encodeURIComponent(
+        searched.join(',')
+      )}`
+    : '';
+};
+
+export const describeRule = (
+  { sendCase, launchNames, attributes, attributesOperator, ruleDetails }: Rule,
+  describeCase: (sendCase: string) => string
+) =>
   [
     launchNames.length ? launchNames.join(', ') : 'All launches',
     attributes.map(formatAttribute).join(attributesOperator === 'OR' ? ' or ' : ', '),
-    ruleDetails.condition || SEND_CASES[sendCase] || sendCase,
+    ruleDetails.condition || describeCase(sendCase),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -131,6 +173,8 @@ export const findMistakes = (
   const mistakes: { [field: string]: string } = {};
   if (!ruleName.trim()) {
     mistakes.ruleName = 'Name the rule';
+  } else if (Array.from(ruleName.trim()).length > NAME_LIMIT) {
+    mistakes.ruleName = `The name is longer than ${NAME_LIMIT} characters`;
   }
   if (!/^(-?\d+|@\w+)$/.test((ruleDetails.chatId || '').trim())) {
     mistakes.chatId = 'The chat is a number, such as -1001234567890, or @channel';
@@ -139,7 +183,7 @@ export const findMistakes = (
     mistakes.apiKey = 'The bot token is needed to send';
   }
   if (attributes.some(({ value }) => !value)) {
-    mistakes.attributes = 'An attribute needs a value: key:value';
+    mistakes.attributes = 'An attribute needs a value';
   }
   if (ruleDetails.condition && conditionProblem) {
     mistakes.condition = conditionProblem;

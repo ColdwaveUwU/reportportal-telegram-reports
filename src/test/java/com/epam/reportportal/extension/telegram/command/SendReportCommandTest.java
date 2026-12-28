@@ -4,12 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.epam.reportportal.extension.telegram.binary.MessageTemplateStore;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison.FailedTest;
-import com.epam.reportportal.extension.telegram.event.launch.resolver.AttachmentResolver;
-import com.epam.reportportal.extension.telegram.event.launch.resolver.SenderCaseMatcher;
 import com.epam.reportportal.extension.telegram.rule.RuleSettings;
+import com.epam.reportportal.extension.telegram.rule.SenderCaseMatcher;
+import com.epam.reportportal.extension.telegram.sender.MessageBuilder;
 import com.epam.reportportal.extension.telegram.sender.TelegramSender;
 import com.epam.reportportal.rules.exception.ReportPortalException;
 import com.epam.ta.reportportal.commons.ReportPortalUser;
@@ -23,6 +22,8 @@ import com.epam.ta.reportportal.entity.project.email.SenderCase;
 import com.epam.ta.reportportal.entity.project.email.SenderCaseOptions;
 import com.epam.ta.reportportal.entity.user.UserRole;
 import java.lang.reflect.Proxy;
+import java.net.ConnectException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -33,8 +34,11 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
 class SendReportCommandTest {
@@ -44,6 +48,10 @@ class SendReportCommandTest {
   /** Of the first rule, over the usual ones. */
   private final Map<String, Object> settings = new HashMap<>();
   private String refusal = "";
+  private int refusalStatus = 400;
+  private boolean isUnreachable;
+  private int tries;
+  private int openTransactions;
   private ReportPortalUser user = user(UserRole.USER, ProjectRole.MEMBER, 1L);
 
   @Test
@@ -115,6 +123,27 @@ class SendReportCommandTest {
   }
 
   @Test
+  void saysWhenToTryAgainAndDoesNotWait() {
+    refusal = "{\"parameters\":{\"retry_after\":35}}";
+    refusalStatus = 429;
+
+    Map<?, ?> failed = (Map<?, ?>) send(Map.of("launchId", 5, "ruleId", 1)).get("failed");
+
+    assertEquals("Telegram answered 429 " + refusal + ": try again in 35 seconds", failed.get("desktop"));
+    assertEquals(1, tries);
+  }
+
+  @Test
+  void triesOnceWhenTelegramIsNotReached() {
+    isUnreachable = true;
+    Map<String, Object> result = send(Map.of("launchId", 5, "text", "{name}"));
+
+    String reason = "Telegram is not reached: ConnectException";
+    assertEquals(Map.of("sent", List.of(), "failed", Map.of("desktop", reason, "nothing to say", reason)), result);
+    assertEquals(1, tries);
+  }
+
+  @Test
   void refusesForeignLaunchAndRule() {
     assertThrows(ReportPortalException.class, () -> send(Map.of("launchId", 6)));
     assertThrows(ReportPortalException.class, () -> send(Map.of("launchId", 5, "ruleId", 4)));
@@ -144,13 +173,18 @@ class SendReportCommandTest {
     project.setSenderCases(new LinkedHashSet<>(List.of(desktop,
         rule(2, "mobile", "2", Set.of("Mobile"), true), rule(3, "off", "3", Set.of(), false), email,
         rule(5, "nothing to say", "@channel", Set.of(), true))));
-    AttachmentResolver resolver = new AttachmentResolver(new MessageTemplateStore("src/main/resources"),
-        (id, attributes) -> Optional.ofNullable(comparisons.get(attributes)));
-    TelegramSender sender = new TelegramSender(resolver, new RestTemplate(), "https://telegram.example") {
+    MessageBuilder builder = new MessageBuilder(Path.of("src/main/resources/message-template/template.txt"),
+        (id, attributes) -> Optional.ofNullable(comparisons.get(attributes)), id -> Optional.empty());
+    TelegramSender sender = new TelegramSender(builder, new RestTemplate(), "https://telegram.example") {
       @Override
       public void sendMessage(String apiKey, String chatId, String message, Map<String, Object> options) {
+        assertEquals(0, openTransactions, "the database is held while Telegram answers");
+        tries++;
+        if (isUnreachable) {
+          throw new ResourceAccessException("", new ConnectException());
+        }
         if (!refusal.isEmpty()) {
-          throw HttpClientErrorException.create(HttpStatus.BAD_REQUEST, "", new HttpHeaders(), refusal.getBytes(), null);
+          throw HttpClientErrorException.create(HttpStatus.valueOf(refusalStatus), "", new HttpHeaders(), refusal.getBytes(), null);
         }
         sent.add(apiKey + " " + chatId + ": " + message);
       }
@@ -160,8 +194,18 @@ class SendReportCommandTest {
     params.put("projectName", "demo");
     return new SendReportCommand(() -> repository(ProjectRepository.class, Map.of(1L, project)),
         () -> repository(LaunchRepository.class, Map.of(5L, launch(5L, 1L), 6L, launch(6L, 2L))),
-        () -> new SenderCaseMatcher(null), () -> resolver, () -> sender, () -> user,
-        TransactionOperations.withoutTransaction()).executeCommand(params);
+        () -> new SenderCaseMatcher(null), () -> builder, () -> sender, () -> user,
+        new TransactionOperations() {
+          @Override
+          public <T> T execute(TransactionCallback<T> action) {
+            openTransactions++;
+            try {
+              return action.doInTransaction(new SimpleTransactionStatus());
+            } finally {
+              openTransactions--;
+            }
+          }
+        }).executeCommand(params);
   }
 
   @SuppressWarnings("unchecked")

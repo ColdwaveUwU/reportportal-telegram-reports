@@ -4,9 +4,11 @@ import static com.epam.reportportal.rules.exception.ErrorType.ACCESS_DENIED;
 import static com.epam.reportportal.rules.exception.ErrorType.BAD_REQUEST_ERROR;
 
 import com.epam.reportportal.extension.CommonPluginCommand;
-import com.epam.reportportal.extension.telegram.event.launch.resolver.AttachmentResolver;
-import com.epam.reportportal.extension.telegram.event.launch.resolver.SenderCaseMatcher;
 import com.epam.reportportal.extension.telegram.rule.RuleSettings;
+import com.epam.reportportal.extension.telegram.rule.SenderCaseMatcher;
+import com.epam.reportportal.extension.telegram.sender.Failure;
+import com.epam.reportportal.extension.telegram.sender.MessageBuilder;
+import com.epam.reportportal.extension.telegram.sender.TelegramMessage;
 import com.epam.reportportal.extension.telegram.sender.TelegramSender;
 import com.epam.reportportal.extension.telegram.template.LaunchMessage;
 import com.epam.reportportal.rules.exception.ErrorType;
@@ -20,12 +22,16 @@ import com.epam.ta.reportportal.entity.project.ProjectRole;
 import com.epam.ta.reportportal.entity.project.email.SenderCase;
 import com.epam.ta.reportportal.entity.user.UserRole;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Supplier;
 import org.apache.commons.lang3.math.NumberUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.transaction.support.TransactionOperations;
 
 /**
@@ -37,25 +43,27 @@ public class SendReportCommand implements CommonPluginCommand<Map<String, Object
 
   public static final String NAME = "sendReport";
 
+  private static final Logger LOGGER = LoggerFactory.getLogger(SendReportCommand.class);
+
   private final Supplier<ProjectRepository> projects;
   private final Supplier<LaunchRepository> launches;
   private final Supplier<SenderCaseMatcher> matcher;
-  private final Supplier<AttachmentResolver> attachmentResolver;
+  private final Supplier<MessageBuilder> messageBuilder;
   private final Supplier<TelegramSender> sender;
   private final Supplier<ReportPortalUser> currentUser;
   private final TransactionOperations transaction;
 
   /**
    * @param transaction one of its own and only for reading: ReportPortal runs a command in a transaction that at its end
-   *                    writes the rules back as they were read, over what has been changed in them while Telegram answers
+   *                    writes the rules back as they were read, over what has been changed in them meanwhile
    */
   public SendReportCommand(Supplier<ProjectRepository> projects, Supplier<LaunchRepository> launches,
-      Supplier<SenderCaseMatcher> matcher, Supplier<AttachmentResolver> attachmentResolver,
+      Supplier<SenderCaseMatcher> matcher, Supplier<MessageBuilder> messageBuilder,
       Supplier<TelegramSender> sender, Supplier<ReportPortalUser> currentUser, TransactionOperations transaction) {
     this.projects = projects;
     this.launches = launches;
     this.matcher = matcher;
-    this.attachmentResolver = attachmentResolver;
+    this.messageBuilder = messageBuilder;
     this.sender = sender;
     this.currentUser = currentUser;
     this.transaction = transaction;
@@ -75,35 +83,76 @@ public class SendReportCommand implements CommonPluginCommand<Map<String, Object
   @Override
   public Map<String, Object> executeCommand(Map<String, Object> params) {
     checkUserMaySend((Long) params.get("projectId"));
-    return transaction.execute(status -> send(params));
+    return Boolean.TRUE.equals(params.get("preview")) ? transaction.execute(status -> preview(find(params)))
+        : send(params);
   }
 
+  private Map<String, Object> preview(Request request) {
+    return Map.of("messages", request.rules().stream().map(rule -> {
+      RuleSettings settings = RuleSettings.of(rule).withTemplate(request.text());
+      LaunchMessage message = resolve(request, settings);
+      return Map.of("rule", rule.getRuleName(), "chat", settings.chatId(), "message", message.text(), "problems",
+          message.problems());
+    }).toList());
+  }
+
+  /**
+   * Builds the messages while the database is at hand and sends them when it is let go. The user waits for the answer, so
+   * nothing is tried twice, and the rest is not tried when Telegram is not reached.
+   */
   private Map<String, Object> send(Map<String, Object> params) {
+    Map<String, String> failed = new LinkedHashMap<>();
+    List<TelegramMessage> messages = transaction.execute(status -> build(find(params), failed));
+    List<String> sent = new ArrayList<>();
+    Optional<Failure> unreachable = Optional.empty();
+    for (TelegramMessage message : messages) {
+      Optional<Failure> failure = unreachable.isPresent() ? unreachable : sender.get().send(message);
+      failure.ifPresentOrElse(reason -> {
+        LOGGER.error("The message of {} is not sent: {}", message, reason.reason());
+        failed.put(message.rule(), reason.reason());
+      }, () -> sent.add(message.rule()));
+      unreachable = failure.filter(reason -> reason.kind() == Failure.Kind.UNREACHABLE);
+    }
+    return Map.of("sent", sent, "failed", failed);
+  }
+
+  /**
+   * @param failed gets the reasons of the messages that are not good to send
+   */
+  private List<TelegramMessage> build(Request request, Map<String, String> failed) {
+    List<TelegramMessage> messages = new ArrayList<>();
+    for (SenderCase rule : request.rules()) {
+      try {
+        RuleSettings settings = RuleSettings.of(rule).withTemplate(request.text());
+        LaunchMessage message = resolve(request, settings);
+        if (message.problems().isEmpty()) {
+          messages.add(new TelegramMessage(rule.getRuleName(), request.launch().getId(), settings, message.text()));
+        } else {
+          failed.put(rule.getRuleName(), String.join("; ", message.problems()));
+        }
+      } catch (RuntimeException e) {
+        LOGGER.error("The message of rule '{}' for launch {} is not built", rule.getRuleName(), request.launch().getId(),
+            e);
+        failed.put(rule.getRuleName(), e.getClass().getSimpleName());
+      }
+    }
+    return messages;
+  }
+
+  private LaunchMessage resolve(Request request, RuleSettings settings) {
+    return messageBuilder.get()
+        .build(request.project().getName(), request.launch(), request.launchLink(), settings);
+  }
+
+  private Request find(Map<String, Object> params) {
     Long projectId = (Long) params.get("projectId");
     long launchId = NumberUtils.toLong(String.valueOf(params.get("launchId")));
     Launch launch = launches.get().findById(launchId).filter(found -> Objects.equals(found.getProjectId(), projectId))
         .orElseThrow(() -> new ReportPortalException(ErrorType.LAUNCH_NOT_FOUND, launchId));
     Project project = projects.get().findById(projectId)
         .orElseThrow(() -> new ReportPortalException(ErrorType.PROJECT_NOT_FOUND, projectId));
-    String launchLink = Objects.toString(params.get("launchLink"), "");
-    String text = Objects.toString(params.get("text"), "");
-    List<SenderCase> rules = findRules(project, launch, params.get("ruleId"));
-    if (Boolean.TRUE.equals(params.get("preview"))) {
-      return Map.of("messages", rules.stream().map(rule -> {
-        RuleSettings settings = RuleSettings.of(rule).withTemplate(text);
-        LaunchMessage message = attachmentResolver.get().resolve(project.getName(), launch, launchLink, settings);
-        return Map.of("rule", rule.getRuleName(), "chat", settings.chatId(), "message", message.text(), "problems",
-            message.problems());
-      }).toList());
-    }
-
-    List<String> sent = new ArrayList<>();
-    Map<String, String> failed = new LinkedHashMap<>();
-    for (SenderCase rule : rules) {
-      sender.get().send(project, rule, launch, launchLink, text).ifPresentOrElse(
-          reason -> failed.put(rule.getRuleName(), reason), () -> sent.add(rule.getRuleName()));
-    }
-    return Map.of("sent", sent, "failed", failed);
+    return new Request(project, launch, Objects.toString(params.get("launchLink"), ""),
+        Objects.toString(params.get("text"), ""), findRules(project, launch, params.get("ruleId")));
   }
 
   private List<SenderCase> findRules(Project project, Launch launch, Object ruleId) {
@@ -111,7 +160,7 @@ public class SendReportCommand implements CommonPluginCommand<Map<String, Object
         .filter(rule -> TelegramSender.RULE_TYPE.equals(rule.getType()))
         .filter(rule -> ruleId == null ? rule.isEnabled() && matcher.get().isLaunchMatched(rule, launch)
             : String.valueOf(rule.getId()).equals(String.valueOf(ruleId)))
-        .toList();
+        .sorted(Comparator.comparing(SenderCase::getId)).toList();
     if (rules.isEmpty()) {
       throw new ReportPortalException(BAD_REQUEST_ERROR, ruleId == null
           ? "No enabled Telegram rule of the project fits the launch" : "The project has no Telegram rule " + ruleId);
@@ -131,5 +180,12 @@ public class SendReportCommand implements CommonPluginCommand<Map<String, Object
     if (!allowed) {
       throw new ReportPortalException(ACCESS_DENIED, "A report is sent by a member of the project");
     }
+  }
+
+  /**
+   * What is asked for, as it is in the database.
+   */
+  private record Request(Project project, Launch launch, String launchLink, String text, List<SenderCase> rules) {
+
   }
 }

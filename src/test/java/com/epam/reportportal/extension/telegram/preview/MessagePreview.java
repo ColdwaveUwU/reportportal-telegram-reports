@@ -1,10 +1,9 @@
 package com.epam.reportportal.extension.telegram.preview;
 
-import com.epam.reportportal.extension.telegram.binary.MessageTemplateStore;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison.FailedTest;
-import com.epam.reportportal.extension.telegram.event.launch.resolver.AttachmentResolver;
 import com.epam.reportportal.extension.telegram.rule.RuleSettings;
+import com.epam.reportportal.extension.telegram.sender.MessageBuilder;
 import com.epam.reportportal.extension.telegram.sender.TelegramSender;
 import com.epam.reportportal.extension.telegram.template.LaunchMessage;
 import com.epam.reportportal.extension.telegram.utils.TelegramHtml;
@@ -47,16 +46,16 @@ public final class MessagePreview {
     try (Reader reader = Files.newBufferedReader(folder.resolve("launch.properties"))) {
       data.load(reader);
     }
-    AttachmentResolver resolver = new AttachmentResolver(new MessageTemplateStore("src/main/resources"),
-        (launchId, attributes) -> comparison(data));
+    MessageBuilder builder = new MessageBuilder(Path.of("src/main/resources/message-template/template.txt"),
+        (launchId, attributes) -> comparison(data), id -> Optional.empty());
 
     Map<String, LaunchMessage> messages = new LinkedHashMap<>();
     try (Stream<Path> templates = Files.list(folder)) {
       for (Path template : templates.filter(file -> file.toString().endsWith(".txt")).sorted().toList()) {
-        messages.put(template.getFileName().toString(), message(resolver, data, Files.readString(template)));
+        messages.put(template.getFileName().toString(), message(builder, data, Files.readString(template)));
       }
     }
-    messages.put("default", message(resolver, data, null));
+    messages.put("default", message(builder, data, null));
 
     messages.forEach((name, message) -> System.out.printf("%n===== %s: %s%n%s%n", name, verdict(message),
         TelegramHtml.toPlainText(message.text())));
@@ -69,8 +68,8 @@ public final class MessagePreview {
     }
   }
 
-  private static LaunchMessage message(AttachmentResolver resolver, Properties data, String template) {
-    return resolver.resolve(data.getProperty("project"), launch(data, ""), data.getProperty("link"),
+  private static LaunchMessage message(MessageBuilder builder, Properties data, String template) {
+    return builder.build(data.getProperty("project"), launch(data, ""), data.getProperty("link"),
         RuleSettings.of(Map.of()).withTemplate(template));
   }
 

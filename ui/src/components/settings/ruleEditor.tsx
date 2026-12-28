@@ -1,3 +1,5 @@
+import type { MouseEvent } from 'react';
+
 import common from '../common/common.scss';
 import { KeyedText } from '../common/keyedText';
 import { LivePreview } from '../common/livePreview';
@@ -8,22 +10,18 @@ import {
   LaunchValues,
   Preview,
   Rule,
+  RuleDefaults,
   RuleDetails,
 } from '../common/types';
 import { describeError } from '../common/utils';
+import { AttributesInput, EMPTY_DRAFT } from './attributesInput';
 import { ChipsInput } from './chipsInput';
 import { MoreSettings } from './moreSettings';
-import {
-  CONDITIONS,
-  findMistakes,
-  formatAttribute,
-  isLaunchOfRule,
-  parseAttribute,
-  SEND_CASES,
-} from './rules';
+import { CONDITIONS, findMistakes, NAME_LIMIT, SEND_CASES, useSendCases } from './rules';
 import styles from './settings.scss';
 
 const OWN_CONDITION = 'condition';
+const ATTRIBUTE = 'attributes.';
 
 /** What the server said about a condition; nothing when it did not answer. The launch is empty when there is none. */
 interface ConditionCheck {
@@ -36,11 +34,19 @@ interface ConditionCheck {
 const getDelivery = ({ messageTemplate, condition, ...delivery }: RuleDetails) =>
   JSON.stringify(delivery);
 
+/**
+ * A field that loses the focus may add a line to the form, and the button would move away between the press and the
+ * release of the mouse, so the press leaves the focus where it is.
+ */
+const keepInPlace = (event: MouseEvent) => event.preventDefault();
+
 interface RuleEditorProps {
   lib: ExtensionProps['lib'];
   utils: ExtensionProps['utils'];
   project: string;
   saved: Rule;
+  /** The name of the rule the bot token of a new one comes from; empty when it comes from none. */
+  tokenSource: string;
   launchNames: string[];
   defectTypes: DefectTypes;
   onSave: (rule: Rule) => Promise<void>;
@@ -53,12 +59,14 @@ export const RuleEditor = ({
   utils,
   project,
   saved,
+  tokenSource,
   launchNames,
   defectTypes,
   onSave,
   onClose,
 }: RuleEditorProps) => {
-  const { useState } = lib.React;
+  const { useEffect, useMemo, useState } = lib.React;
+  const describeCase = useSendCases(lib);
   const [rule, setRule] = useState(saved);
   const [isTried, setTried] = useState(false);
   const [isTokenShown, setTokenShown] = useState(false);
@@ -66,12 +74,32 @@ export const RuleEditor = ({
   const [error, setError] = useState('');
   const [values, setValues] = useState<LaunchValues>({});
   const [check, setCheck] = useState<ConditionCheck | null>(null);
+  /** What the server takes for the fields that are left empty. */
+  const [defaults, setDefaults] = useState<RuleDefaults>({});
+  const [defaultTemplate, setDefaultTemplate] = useState('');
+  const [draft, setDraft] = useState(EMPTY_DRAFT);
+  const [isSaveAsked, setSaveAsked] = useState(false);
 
   const { messageTemplate: template = '', condition } = rule.ruleDetails;
   const checked = condition?.trim() && check?.condition === condition ? check : null;
   const isBeingChecked = Boolean(condition?.trim() && !checked);
   const conditionProblem = checked?.preview?.conditionProblem || '';
-  const mistakes = isTried ? findMistakes(rule, conditionProblem) : {};
+  const attributeKeys = useMemo(
+    () =>
+      Object.keys(values)
+        .filter((key) => key.startsWith(ATTRIBUTE))
+        .map((key) => key.slice(ATTRIBUTE.length)),
+    [values]
+  );
+  const comparedBy = rule.ruleDetails.comparedBy || defaults.comparedBy;
+  /** One that is not known here is offered too: it stays in the rule until another is chosen. */
+  const sendCases = Array.from(new Set([...Object.keys(SEND_CASES), saved.sendCase]));
+
+  const findAllMistakes = () => ({
+    ...findMistakes(rule, conditionProblem),
+    ...(draft.key.trim() && { attributes: 'Type a value for the key, or clear the key' }),
+  });
+  const mistakes: { [field: string]: string } = isTried ? findAllMistakes() : {};
   const isDirty = JSON.stringify(rule) !== JSON.stringify(saved);
   /** The server sends as the saved rule says, and by its template when the shown one is empty. */
   const isSendable =
@@ -111,7 +139,11 @@ export const RuleEditor = ({
 
   const save = () => {
     setTried(true);
-    if (Object.keys(findMistakes(rule, conditionProblem)).length) {
+    if (Object.keys(findAllMistakes()).length) {
+      return;
+    }
+    if (saved.id && !isDirty) {
+      onClose();
       return;
     }
     setBusy(true);
@@ -124,12 +156,21 @@ export const RuleEditor = ({
         ...rule.ruleDetails,
         chatId: rule.ruleDetails.chatId?.trim(),
         apiKey: rule.ruleDetails.apiKey?.trim(),
+        comparedBy,
       },
     }).catch((reason) => {
       setError(describeError(reason));
       setBusy(false);
     });
   };
+
+  /** A text left in a field is added when the field loses the focus, so the rule is saved after that is drawn. */
+  useEffect(() => {
+    if (isSaveAsked) {
+      setSaveAsked(false);
+      save();
+    }
+  }, [isSaveAsked]);
 
   return (
     <div className={styles.editor}>
@@ -141,7 +182,7 @@ export const RuleEditor = ({
             id="telegram-name"
             className={common.input}
             value={rule.ruleName}
-            maxLength={55}
+            maxLength={NAME_LIMIT}
             onChange={({ target }) => change({ ruleName: target.value })}
           />
           {mistakes.ruleName && <span className={common.problem}>{mistakes.ruleName}</span>}
@@ -171,11 +212,14 @@ export const RuleEditor = ({
             </label>
             <button
               type="button"
-              className={styles.link}
+              className={common.link}
               onClick={() => setTokenShown(!isTokenShown)}
             >
               {isTokenShown ? 'Hide' : 'Show'}
             </button>
+            {tokenSource && rule.ruleDetails.apiKey === saved.ruleDetails.apiKey && (
+              <p className={common.note}>Taken from the rule “{tokenSource}”</p>
+            )}
             {mistakes.apiKey && <span className={common.problem}>{mistakes.apiKey}</span>}
           </div>
         </div>
@@ -187,9 +231,9 @@ export const RuleEditor = ({
             value={condition === undefined ? rule.sendCase : OWN_CONDITION}
             onChange={({ target }) => changeCase(target.value)}
           >
-            {Object.entries(SEND_CASES).map(([value, label]) => (
+            {sendCases.map((value) => (
               <option key={value} value={value}>
-                {label}
+                {describeCase(value)}
               </option>
             ))}
             <option value={OWN_CONDITION}>By a condition of my own</option>
@@ -226,6 +270,8 @@ export const RuleEditor = ({
             label="Launches"
             values={rule.launchNames}
             options={launchNames}
+            search={null}
+            isDisabled={false}
             placeholder={
               rule.launchNames.length ? 'Add a name' : 'All launches; add a name to limit'
             }
@@ -233,14 +279,15 @@ export const RuleEditor = ({
           />
         </div>
         <div className={common.field}>
-          <ChipsInput
+          <AttributesInput
             lib={lib}
-            id="telegram-attributes"
-            label="Launch attributes"
-            values={rule.attributes.map(formatAttribute)}
-            options={[]}
-            placeholder="Any; add key:value to limit, such as platform:linux"
-            onChange={(texts) => change({ attributes: texts.map(parseAttribute) })}
+            utils={utils}
+            project={project}
+            attributes={rule.attributes}
+            keys={attributeKeys}
+            draft={draft}
+            onDraft={setDraft}
+            onChange={(attributes) => change({ attributes })}
           />
           {mistakes.attributes && <span className={common.problem}>{mistakes.attributes}</span>}
           {rule.attributes.length > 1 && (
@@ -267,7 +314,14 @@ export const RuleEditor = ({
           isListed
           onChange={changeTemplate}
         >
-          <SampleButtons lib={lib} template={template} values={values} onChange={changeTemplate} />
+          <SampleButtons
+            lib={lib}
+            template={template}
+            values={values}
+            comparedBy={comparedBy || []}
+            defaultTemplate={defaultTemplate}
+            onChange={changeTemplate}
+          />
           <p className={common.hint}>
             Type <code>{'{'}</code> and a part of a name to find a value, Enter takes the first one.{' '}
             <code>{'{fixed?}'}</code> hides its line when the value is empty or 0,{' '}
@@ -279,8 +333,11 @@ export const RuleEditor = ({
         </KeyedText>
         <MoreSettings
           lib={lib}
+          utils={utils}
+          project={project}
           details={rule.ruleDetails}
-          values={values}
+          defaults={defaults}
+          attributeKeys={attributeKeys}
           onChange={changeDetails}
         />
         {mistakes.condition && <p className={common.problem}>The condition is not understood</p>}
@@ -288,12 +345,22 @@ export const RuleEditor = ({
         <button
           type="button"
           className={`${common.button} ${common.primary}`}
-          disabled={busy || isBeingChecked || (Boolean(saved.id) && !isDirty)}
-          onClick={save}
+          disabled={busy || isBeingChecked}
+          onMouseDown={keepInPlace}
+          onClick={({ currentTarget }) => {
+            currentTarget.focus();
+            setSaveAsked(true);
+          }}
         >
           {saved.id ? 'Save' : 'Create'}
         </button>
-        <button type="button" className={common.button} disabled={busy} onClick={onClose}>
+        <button
+          type="button"
+          className={common.button}
+          disabled={busy}
+          onMouseDown={keepInPlace}
+          onClick={onClose}
+        >
           {isDirty ? 'Discard changes' : 'Back to the rules'}
         </button>
       </div>
@@ -302,13 +369,21 @@ export const RuleEditor = ({
           lib={lib}
           utils={utils}
           project={project}
-          details={rule.ruleDetails}
-          launchName={rule.launchNames[0] || ''}
-          isFitting={(launch) => isLaunchOfRule(rule, launch)}
+          rule={rule}
           ruleId={isSendable ? String(saved.id || '') : ''}
-          onPreview={(preview, launchId, askedCondition) => {
-            setCheck({ condition: askedCondition, launchId, preview });
+          onPreview={(preview, launchId, asked) => {
+            setCheck({ condition: asked.condition || '', launchId, preview });
             setValues((known) => preview?.values || known);
+            setDefaultTemplate((known) => preview?.defaultTemplate || known);
+            /** Only what the rule left to the server is its default; the rest are the own settings of the rule. */
+            setDefaults((known) => ({
+              ...known,
+              ...Object.fromEntries(
+                Object.entries(preview?.settings || {}).filter(
+                  ([name]) => asked[name as keyof RuleDefaults] === undefined
+                )
+              ),
+            }));
           }}
         />
         {!(saved.id && isSendable) && (

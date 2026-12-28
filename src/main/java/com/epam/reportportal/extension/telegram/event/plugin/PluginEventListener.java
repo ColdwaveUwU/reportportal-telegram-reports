@@ -1,33 +1,38 @@
+/*
+ * Modified: part of reportportal-telegram-reports, based on plugin-telegram 1.1.0 by EPAM Systems.
+ */
 package com.epam.reportportal.extension.telegram.event.plugin;
 
 import com.epam.reportportal.extension.event.PluginEvent;
-import com.epam.reportportal.extension.telegram.event.EventHandlerFactory;
+import com.epam.reportportal.extension.telegram.info.PluginInfoProvider;
+import com.epam.ta.reportportal.dao.IntegrationTypeRepository;
 import org.springframework.context.ApplicationListener;
 
-import static java.util.Optional.ofNullable;
-
 /**
+ * Saves what ReportPortal shows about the plugin when the plugin is loaded.
+ *
  * @author Andrei Piankouski
  */
 public class PluginEventListener implements ApplicationListener<PluginEvent> {
 
-  private final String pluginId;
-  private final EventHandlerFactory<PluginEvent> pluginEventEventHandlerFactory;
+  private static final String LOAD_KEY = "load";
 
-  public PluginEventListener(String pluginId, EventHandlerFactory<PluginEvent> pluginEventEventHandlerFactory) {
+  private final String pluginId;
+  private final IntegrationTypeRepository integrationTypeRepository;
+  private final PluginInfoProvider pluginInfoProvider;
+
+  public PluginEventListener(String pluginId, IntegrationTypeRepository integrationTypeRepository,
+      PluginInfoProvider pluginInfoProvider) {
     this.pluginId = pluginId;
-    this.pluginEventEventHandlerFactory = pluginEventEventHandlerFactory;
+    this.integrationTypeRepository = integrationTypeRepository;
+    this.pluginInfoProvider = pluginInfoProvider;
   }
 
   @Override
   public void onApplicationEvent(PluginEvent event) {
-    if (supports(event)) {
-      ofNullable(pluginEventEventHandlerFactory.getEventHandler(event.getType())).ifPresent(pluginEventEventHandler -> pluginEventEventHandler
-          .handle(event));
+    if (pluginId.equals(event.getPluginId()) && LOAD_KEY.equals(event.getType())) {
+      integrationTypeRepository.findByName(pluginId)
+          .ifPresent(type -> integrationTypeRepository.save(pluginInfoProvider.provide(type)));
     }
-  }
-
-  private boolean supports(PluginEvent event) {
-    return pluginId.equals(event.getPluginId());
   }
 }

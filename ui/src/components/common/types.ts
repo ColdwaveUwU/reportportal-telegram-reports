@@ -14,9 +14,26 @@ export interface RuleDetails {
   comparedBy?: string[];
   analysisQuietMinutes?: number;
   analysisLimitMinutes?: number;
+  /** The zone of the dates in the message: a name or an offset. */
+  timeZone?: string;
+  /** The language of the names of months and days. */
+  language?: string;
+  /** How a test looks in the list of new failures: HTML with {name} and {link}. */
+  failureLine?: string;
   /** Any other fields of the method sendMessage of the Bot API. */
   telegramOptions?: { [name: string]: unknown };
 }
+
+/** What the server works by where a rule itself says nothing. */
+export type RuleDefaults = Pick<
+  RuleDetails,
+  | 'comparedBy'
+  | 'analysisQuietMinutes'
+  | 'analysisLimitMinutes'
+  | 'timeZone'
+  | 'language'
+  | 'failureLine'
+>;
 
 export interface Rule {
   /** Absent in a rule that is not saved yet. */
@@ -46,6 +63,8 @@ export interface LaunchValues {
 export interface Preview {
   message: string;
   length: number;
+  /** The most characters a message may have. */
+  limit: number;
   problems: string[];
   /** Why the message lacks a part of its template. */
   notes: string[];
@@ -54,6 +73,10 @@ export interface Preview {
   /** Why the condition is not understood. */
   conditionProblem: string;
   values: LaunchValues;
+  /** What a rule with an empty template sends. */
+  defaultTemplate: string;
+  /** The settings the message is built with, the defaults of the server included. */
+  settings: RuleDefaults;
 }
 
 export interface DefectTypes {
@@ -63,6 +86,11 @@ export interface DefectTypes {
 export interface SendResult {
   sent: string[];
   failed: { [rule: string]: string };
+}
+
+export interface LaunchPage {
+  content: Launch[];
+  page: { number: number; totalPages: number };
 }
 
 interface RequestParams {
@@ -76,6 +104,9 @@ export interface ExtensionProps {
     React: typeof import('react');
     useSelector: <T>(selector: (state: unknown) => T) => T;
     useDispatch: () => (action: unknown) => void;
+    useIntl: () => {
+      formatMessage: (message: { id: string; defaultMessage: string }) => string;
+    };
   };
   selectors: {
     projectIdSelector: (state: unknown) => string;
@@ -90,6 +121,8 @@ export interface ExtensionProps {
     URLS: {
       launches: (project: string) => string;
       launchesExistingNames: (project: string) => string;
+      launchAttributeKeysSearch: (project: string) => (text: string) => string;
+      launchAttributeValuesSearch: (project: string, key: string) => (text: string) => string;
       notification: (project: string) => string;
       notificationById: (project: string, id: number) => string;
       projectByName: (project: string) => string;

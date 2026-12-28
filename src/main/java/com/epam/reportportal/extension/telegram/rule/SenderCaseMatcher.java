@@ -16,7 +16,7 @@
 /*
  * Modified: part of reportportal-telegram-reports, based on plugin-telegram 1.1.0 by EPAM Systems.
  */
-package com.epam.reportportal.extension.telegram.event.launch.resolver;
+package com.epam.reportportal.extension.telegram.rule;
 
 import static com.epam.reportportal.extension.telegram.model.enums.template.StatisticTemplateProperty.STATISTIC_DEFECTS_AUTOMATION_BUG;
 import static com.epam.reportportal.extension.telegram.model.enums.template.StatisticTemplateProperty.STATISTIC_DEFECTS_PRODUCT_BUG;
@@ -24,7 +24,6 @@ import static com.epam.reportportal.extension.telegram.model.enums.template.Stat
 import static com.epam.reportportal.extension.telegram.model.enums.template.StatisticTemplateProperty.STATISTIC_DEFECTS_TO_INVESTIGATE;
 import static com.epam.reportportal.extension.telegram.model.enums.template.StatisticTemplateProperty.STATISTIC_EXECUTION_TOTAL;
 
-import com.epam.reportportal.extension.telegram.rule.RuleSettings;
 import com.epam.reportportal.extension.telegram.utils.NotificationConfigConverter;
 import com.epam.ta.reportportal.dao.TestItemRepository;
 import com.epam.ta.reportportal.entity.enums.LogicalOperator;

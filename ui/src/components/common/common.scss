@@ -54,6 +54,7 @@
 }
 
 .name {
+  max-width: 100%;
   padding: 2px 8px;
   border: 1px solid #c1c7d0;
   border-radius: 3px;
@@ -61,6 +62,7 @@
   color: inherit;
   font: 12px/18px Menlo, Consolas, monospace;
   text-align: left;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
@@ -78,6 +80,10 @@
   text-overflow: ellipsis;
   vertical-align: bottom;
   white-space: nowrap;
+}
+
+.key {
+  color: #6b7280;
 }
 
 .bubble {
@@ -112,6 +118,25 @@
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #00829b;
+  font: inherit;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
 }
 
 .button {

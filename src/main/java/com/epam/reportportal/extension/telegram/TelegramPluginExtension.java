@@ -23,60 +23,48 @@ import com.epam.reportportal.extension.CommonPluginCommand;
 import com.epam.reportportal.extension.PluginCommand;
 import com.epam.reportportal.extension.ReportPortalExtensionPoint;
 import com.epam.reportportal.extension.common.IntegrationTypeProperties;
-import com.epam.reportportal.extension.event.LaunchFinishedPluginEvent;
 import com.epam.reportportal.extension.event.PluginEvent;
 import com.epam.reportportal.extension.telegram.analysis.AnalysisWaiter;
-import com.epam.reportportal.extension.telegram.binary.MessageTemplateStore;
 import com.epam.reportportal.extension.telegram.command.PreviewMessageCommand;
 import com.epam.reportportal.extension.telegram.command.SendReportCommand;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparator;
 import com.epam.reportportal.extension.telegram.event.launch.TelegramLaunchFinishEventListener;
-import com.epam.reportportal.extension.telegram.event.launch.resolver.AttachmentResolver;
-import com.epam.reportportal.extension.telegram.event.launch.resolver.SenderCaseMatcher;
-import com.epam.reportportal.extension.telegram.event.plugin.PluginEventHandlerFactory;
 import com.epam.reportportal.extension.telegram.event.plugin.PluginEventListener;
 import com.epam.reportportal.extension.telegram.info.impl.PluginInfoProviderImpl;
+import com.epam.reportportal.extension.telegram.rule.SenderCaseMatcher;
+import com.epam.reportportal.extension.telegram.sender.MessageBuilder;
+import com.epam.reportportal.extension.telegram.sender.MessageQueue;
 import com.epam.reportportal.extension.telegram.sender.TelegramSender;
 import com.epam.reportportal.extension.telegram.utils.MemoizingSupplier;
 import com.epam.ta.reportportal.commons.ReportPortalUser;
-import com.epam.ta.reportportal.dao.IntegrationRepository;
 import com.epam.ta.reportportal.dao.IntegrationTypeRepository;
 import com.epam.ta.reportportal.dao.LaunchRepository;
 import com.epam.ta.reportportal.dao.ProjectRepository;
 import com.epam.ta.reportportal.dao.TestItemRepository;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.MapperFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.databind.introspect.JacksonAnnotationIntrospector;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import java.io.IOException;
-import java.nio.file.Files;
+import com.epam.ta.reportportal.dao.UserRepository;
+import jakarta.annotation.PostConstruct;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Supplier;
-import java.util.stream.Stream;
-import jakarta.annotation.PostConstruct;
 import javax.sql.DataSource;
 import org.apache.commons.lang3.StringUtils;
 import org.pf4j.Extension;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.event.ApplicationEventMulticaster;
 import org.springframework.context.support.AbstractApplicationContext;
 import org.springframework.core.io.FileSystemResource;
-import org.springframework.core.task.TaskExecutor;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -91,11 +79,17 @@ import org.springframework.web.client.RestTemplate;
 public class TelegramPluginExtension implements ReportPortalExtensionPoint, DisposableBean {
 
   private static final String PLUGIN_ID = "telegram";
-  public static final String BINARY_DATA_PROPERTIES_FILE_ID = "binary-data.properties";
+  private static final String BINARY_DATA_PROPERTIES_FILE_ID = "binary-data.properties";
 
   private static final String DOCUMENTATION_LINK_FIELD = "documentationLink";
 
-  public static final String SCRIPTS_DIR = "scripts";
+  /**
+   * Not in the folder {@code scripts}, whose files the versions before run whatever they are: ReportPortal keeps the files
+   * of a version when another one is put in its place.
+   */
+  private static final String SCRIPT = "database/telegram_switch.sql";
+
+  private static final String DEFAULT_TEMPLATE = "message-template/template.txt";
 
   private static final String NAME_FIELD = "name";
 
@@ -104,13 +98,15 @@ public class TelegramPluginExtension implements ReportPortalExtensionPoint, Disp
   private static final Duration ANALYSIS_POLL = Duration.ofSeconds(15);
 
   /**
+   * Several, so that a chat Telegram is slow with does not hold the others up.
+   */
+  private static final int THREADS = 4;
+
+  /**
    * A property of service-api, which its environment variable TELEGRAM_API_URL sets as well.
    */
   private static final String API_URL_PROPERTY = "telegram.api.url";
   private static final String API_URL = "https://api.telegram.org";
-
-  private final Supplier<Map<String, PluginCommand>> pluginCommandMapping = new MemoizingSupplier<>(
-      this::getCommands);
 
   private final Supplier<Map<String, CommonPluginCommand<?>>> commonPluginCommandMapping = new MemoizingSupplier<>(
       this::getCommonCommands);
@@ -119,27 +115,26 @@ public class TelegramPluginExtension implements ReportPortalExtensionPoint, Disp
 
   private final Supplier<ApplicationListener<PluginEvent>> pluginLoadedListener;
 
-  private final Supplier<ApplicationListener<LaunchFinishedPluginEvent>> launchFinishEventListenerSupplier;
+  private final Supplier<TelegramLaunchFinishEventListener> launchFinishEventListenerSupplier;
 
-  private final Supplier<MessageTemplateStore> messageTemplateStoreSupplier;
-
-  private final Supplier<AttachmentResolver> attachmentResolverSupplier;
+  private final Supplier<MessageBuilder> messageBuilderSupplier;
 
   private final Supplier<SenderCaseMatcher> senderCaseMatcher;
 
   private final Supplier<TelegramSender> senderSupplier;
 
-  private final ScheduledExecutorService analysisExecutor = Executors.newSingleThreadScheduledExecutor(action -> {
-    Thread thread = new Thread(action, "telegram-plugin-analysis");
+  private final Supplier<MessageQueue> messageQueueSupplier;
+
+  private final Supplier<AnalysisWaiter> analysisWaiterSupplier;
+
+  private final ScheduledExecutorService executor = Executors.newScheduledThreadPool(THREADS, action -> {
+    Thread thread = new Thread(action, "telegram-plugin");
     thread.setDaemon(true);
     return thread;
   });
 
   @Autowired
   private IntegrationTypeRepository integrationTypeRepository;
-
-  @Autowired
-  private IntegrationRepository integrationRepository;
 
   @Autowired
   private TestItemRepository testItemRepository;
@@ -149,6 +144,9 @@ public class TelegramPluginExtension implements ReportPortalExtensionPoint, Disp
 
   @Autowired
   private ProjectRepository projectRepository;
+
+  @Autowired
+  private UserRepository userRepository;
 
   @Autowired
   private PlatformTransactionManager transactionManager;
@@ -163,31 +161,30 @@ public class TelegramPluginExtension implements ReportPortalExtensionPoint, Disp
     resourcesDir = IntegrationTypeProperties.RESOURCES_DIRECTORY.getValue(initParams)
         .map(String::valueOf).orElse("");
 
-    messageTemplateStoreSupplier = new MemoizingSupplier<>(
-        () -> new MessageTemplateStore(resourcesDir));
-
     pluginLoadedListener = new MemoizingSupplier<>(
-        () -> new PluginEventListener(PLUGIN_ID,
-            new PluginEventHandlerFactory(integrationTypeRepository,
-                new PluginInfoProviderImpl(resourcesDir, BINARY_DATA_PROPERTIES_FILE_ID)
-            )
-        ));
+        () -> new PluginEventListener(PLUGIN_ID, integrationTypeRepository,
+            new PluginInfoProviderImpl(resourcesDir, BINARY_DATA_PROPERTIES_FILE_ID)));
 
     senderCaseMatcher = new MemoizingSupplier<>(() -> new SenderCaseMatcher(testItemRepository));
 
-    attachmentResolverSupplier = new MemoizingSupplier<>(() -> new AttachmentResolver(
-        messageTemplateStoreSupplier.get(),
-        new LaunchComparator(dataSource, id -> launchRepository.findById(id))::compare));
+    messageBuilderSupplier = new MemoizingSupplier<>(() -> new MessageBuilder(Path.of(resourcesDir, DEFAULT_TEMPLATE),
+        new LaunchComparator(dataSource, id -> launchRepository.findById(id))::compare,
+        id -> userRepository.findLoginById(id)));
 
     senderSupplier = new MemoizingSupplier<>(
-        () -> new TelegramSender(attachmentResolverSupplier.get(), createRestTemplate(),
+        () -> new TelegramSender(messageBuilderSupplier.get(), createRestTemplate(),
             StringUtils.defaultIfBlank(applicationContext.getEnvironment().getProperty(API_URL_PROPERTY), API_URL)));
 
+    messageQueueSupplier = new MemoizingSupplier<>(
+        () -> new MessageQueue(senderSupplier.get()::send, executor, System::nanoTime));
+
+    analysisWaiterSupplier = new MemoizingSupplier<>(
+        () -> new AnalysisWaiter(dataSource, executor, ANALYSIS_POLL, System::nanoTime));
+
     launchFinishEventListenerSupplier = new MemoizingSupplier<>(
-        () -> new TelegramLaunchFinishEventListener(projectRepository,
-            launchRepository, senderCaseMatcher.get(), senderSupplier.get(),
-            new AnalysisWaiter(dataSource, analysisExecutor, ANALYSIS_POLL),
-            createReadingTransaction()));
+        () -> new TelegramLaunchFinishEventListener(projectRepository, launchRepository, senderCaseMatcher.get(),
+            senderSupplier.get(), messageQueueSupplier.get(), analysisWaiterSupplier.get(), createReadingTransaction(),
+            executor));
   }
 
   /**
@@ -212,51 +209,56 @@ public class TelegramPluginExtension implements ReportPortalExtensionPoint, Disp
     return authentication != null && authentication.getPrincipal() instanceof ReportPortalUser user ? user : null;
   }
 
+  /**
+   * The listeners come last: ReportPortal forgets an extension that has failed to start and makes another one, and
+   * nothing would remove the listeners of the first.
+   */
   @PostConstruct
-  public void createIntegration() throws IOException {
-    initListeners();
-    initScripts();
+  public void createIntegration() {
+    runScript();
+    List<ApplicationListener<?>> listeners = getListeners();
+    listeners.forEach(getEventMulticaster()::addApplicationListener);
   }
 
-  private void initListeners() {
-    ApplicationEventMulticaster applicationEventMulticaster = applicationContext.getBean(
-        AbstractApplicationContext.APPLICATION_EVENT_MULTICASTER_BEAN_NAME,
-        ApplicationEventMulticaster.class
-    );
-    applicationEventMulticaster.addApplicationListener(pluginLoadedListener.get());
-    applicationEventMulticaster.addApplicationListener(launchFinishEventListenerSupplier.get());
+  /**
+   * The script is one statement for the database, which has semicolons inside.
+   */
+  private void runScript() {
+    ResourceDatabasePopulator populator = new ResourceDatabasePopulator(
+        new FileSystemResource(Path.of(resourcesDir, SCRIPT)));
+    populator.setSeparator(ScriptUtils.EOF_STATEMENT_SEPARATOR);
+    populator.execute(dataSource);
   }
 
-  private void initScripts() throws IOException {
-    try (Stream<Path> paths = Files.list(Paths.get(resourcesDir, SCRIPTS_DIR))) {
-      FileSystemResource[] scriptResources =
-          paths.sorted().map(FileSystemResource::new).toArray(FileSystemResource[]::new);
-      ResourceDatabasePopulator resourceDatabasePopulator =
-          new ResourceDatabasePopulator(scriptResources);
-      resourceDatabasePopulator.execute(dataSource);
-    }
+  private List<ApplicationListener<?>> getListeners() {
+    return List.of(pluginLoadedListener.get(), launchFinishEventListenerSupplier.get());
   }
 
+  private ApplicationEventMulticaster getEventMulticaster() {
+    return applicationContext.getBean(AbstractApplicationContext.APPLICATION_EVENT_MULTICASTER_BEAN_NAME,
+        ApplicationEventMulticaster.class);
+  }
+
+  /**
+   * What waits for a thread, for the analysis or for Telegram is given up and named in the log.
+   */
   @Override
   public void destroy() {
-    removeListeners();
-    analysisExecutor.shutdownNow();
-  }
-
-  private void removeListeners() {
-    ApplicationEventMulticaster applicationEventMulticaster = applicationContext.getBean(
-        AbstractApplicationContext.APPLICATION_EVENT_MULTICASTER_BEAN_NAME,
-        ApplicationEventMulticaster.class
-    );
-    applicationEventMulticaster.removeApplicationListener(pluginLoadedListener.get());
-    applicationEventMulticaster.removeApplicationListener(launchFinishEventListenerSupplier.get());
+    try {
+      getListeners().forEach(getEventMulticaster()::removeApplicationListener);
+    } finally {
+      analysisWaiterSupplier.get().close();
+      messageQueueSupplier.get().close();
+      executor.shutdownNow();
+      launchFinishEventListenerSupplier.get().close();
+    }
   }
 
   @Override
   public Map<String, ?> getPluginParams() {
     Map<String, Object> params = new HashMap<>();
     params.put(NAME_FIELD, PLUGIN_NAME);
-    params.put(ALLOWED_COMMANDS, new ArrayList<>(pluginCommandMapping.get().keySet()));
+    params.put(ALLOWED_COMMANDS, new ArrayList<>());
     params.put(DOCUMENTATION_LINK_FIELD, PluginInfoProviderImpl.DOCUMENTATION_LINK);
     params.put(COMMON_COMMANDS, new ArrayList<>(commonPluginCommandMapping.get().keySet()));
     return params;
@@ -269,32 +271,18 @@ public class TelegramPluginExtension implements ReportPortalExtensionPoint, Disp
 
   @Override
   public PluginCommand getIntegrationCommand(String commandName) {
-    return pluginCommandMapping.get().get(commandName);
-  }
-
-  private Map<String, PluginCommand> getCommands() {
-    HashMap<String, PluginCommand> pluginCommands = new HashMap<>();
-    return pluginCommands;
+    return null;
   }
 
   private Map<String, CommonPluginCommand<?>> getCommonCommands() {
     HashMap<String, CommonPluginCommand<?>> pluginCommands = new HashMap<>();
     pluginCommands.put(PreviewMessageCommand.NAME,
-        new PreviewMessageCommand(id -> launchRepository.findById(id), attachmentResolverSupplier));
+        new PreviewMessageCommand(id -> launchRepository.findById(id), messageBuilderSupplier,
+            TelegramPluginExtension::getCurrentUser));
     pluginCommands.put(SendReportCommand.NAME,
         new SendReportCommand(() -> projectRepository, () -> launchRepository, senderCaseMatcher,
-            attachmentResolverSupplier, senderSupplier, TelegramPluginExtension::getCurrentUser,
+            messageBuilderSupplier, senderSupplier, TelegramPluginExtension::getCurrentUser,
             createReadingTransaction()));
     return pluginCommands;
-  }
-
-  protected ObjectMapper configureObjectMapper() {
-    ObjectMapper om = new ObjectMapper();
-    om.setAnnotationIntrospector(new JacksonAnnotationIntrospector());
-    om.configure(MapperFeature.DEFAULT_VIEW_INCLUSION, true);
-    om.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
-    om.registerModule(new JavaTimeModule());
-    om.configure(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS, false);
-    return om;
   }
 }

@@ -53,6 +53,7 @@
       <li><a href="#html">Жирный текст и ссылки</a></li>
       <li><a href="#hide">Скройте пустое</a></li>
       <li><a href="#formats">Выберите, как записать значение</a></li>
+      <li><a href="#long">Если сообщение слишком длинное</a></li>
       <li><a href="#only-new">Отправляйте, только когда есть о чём</a></li>
       <li><a href="#default">Сообщение по умолчанию</a></li>
     </ul>
@@ -112,6 +113,7 @@
       <li><a href="#html">Жирный текст и ссылки</a></li>
       <li><a href="#hide">Скройте пустое</a></li>
       <li><a href="#formats">Выберите, как записать значение</a></li>
+      <li><a href="#long">Если сообщение слишком длинное</a></li>
       <li><a href="#only-new">Отправляйте, только когда есть о чём</a></li>
       <li><a href="#default">Сообщение по умолчанию</a></li>
     </ul>
@@ -139,6 +141,7 @@
   <li><b>Своё условие отправки</b>, например <code>{passingRate} &lt; 95 or {newFailures} &gt; 0</code>.</li>
   <li><b>Сравнение с предыдущим запуском</b>: какие падения новые и сколько тестов починилось.</li>
   <li><b>Ожидание автоанализа</b>, чтобы найденные им дефекты попали в сообщение.</li>
+  <li><b>Повторные попытки</b> в течение получаса, если Telegram занят или недоступен.</li>
   <li><b>Отправка вручную</b> из правила или из списка запусков.</li>
 </ul>
 
@@ -190,7 +193,7 @@ cd reportportal-telegram-reports
 <p>Плагин — файл в <code>build/libs</code>, имя которого заканчивается на <code>-all.jar</code>.</p>
 
 <h3 id="upload"><a href="#upload">Загрузите его в ReportPortal</a></h3>
-<p>Страницы и кнопки здесь названы как в английском интерфейсе ReportPortal. В русском это «Администрировать → Плагины», «Загрузить», «Удалить», «Настройки Проекта» и «Уведомления». Вкладка плагина всегда на английском.</p>
+<p>Страницы и кнопки здесь названы как в английском интерфейсе ReportPortal. В русском это «Администрировать → Плагины», «Загрузить», «Удалить», «Настройки Проекта» и «Уведомления». Вкладка плагина всегда на английском, кроме вариантов в поле <b>When to send</b>.</p>
 <ol>
   <li>Войдите как администратор и откройте <b>Administrate → Plugins</b>.</li>
   <li>Нажмите <b>Upload</b>, выберите файл <code>.jar</code> и подтвердите загрузку.</li>
@@ -206,10 +209,10 @@ cd reportportal-telegram-reports
 <p>Правило говорит, о каких запусках сообщать, в какой чат, когда и каким сообщением. В проекте может быть несколько правил.</p>
 <ol>
   <li>Откройте проект и перейдите в <b>Project Settings → Telegram</b>.</li>
-  <li>Проверьте, что галочка <b>Send messages about launches to Telegram</b> стоит. Если уведомления в проекте выключены, она включит и их, поэтому проверьте заодно правила для почты.</li>
+  <li>Проверьте, что галочка <b>Send messages about launches to Telegram</b> стоит. В новом проекте она стоит сразу. Если в проекте выключены все уведомления, вкладка сначала спросит: <b>Switch all on</b> вернёт и остальные, например почту.</li>
   <li>Нажмите <b>Add a rule</b>.</li>
 </ol>
-<p>В <b>Project Settings → Notifications</b> тоже есть блок Telegram с тем же переключателем и теми же правилами, но без токена бота, сообщения и предпросмотра. У правила, добавленного там, нет токена, и оно ничего не отправит, пока вы не впишете токен на вкладке Telegram.</p>
+<p>В <b>Project Settings → Notifications</b> тоже есть блок Telegram с тем же переключателем и теми же правилами, но без токена бота, сообщения и предпросмотра. У правила, добавленного там, нет токена, и оно ничего не отправит, пока вы не впишете токен на вкладке Telegram. В проекте, созданном после установки плагина, эта страница может показывать переключатель выключенным, хотя сообщения отправляются.</p>
 <figure>
   <img src="../images/rules.ru.png" width="836" height="396" loading="lazy" alt="Вкладка Telegram: общая галочка, три правила с кнопками Edit, Copy и Delete и кнопка Add a rule">
   <figcaption>Вкладка Telegram. Галочка слева от правила включает и выключает только его.</figcaption>
@@ -221,12 +224,12 @@ cd reportportal-telegram-reports
 <tbody>
   <tr><td><b>Name</b></td><td>До 55 символов, не такое, как у другого правила Telegram в проекте. Два правила не могут отличаться только названием, поэтому в копии поменяйте что-нибудь ещё.</td></tr>
   <tr><td><b>Chat</b></td><td><a href="#chat-id">Id чата</a>: число или <code>@channel</code>.</td></tr>
-  <tr><td><b>Bot token</b></td><td>Токен от BotFather. Новое правило берёт его из первого правила проекта.</td></tr>
+  <tr><td><b>Bot token</b></td><td>Токен от BotFather. Новое правило берёт его из первого правила, у которого он есть, и пишет под полем, из какого.</td></tr>
   <tr><td><b>When to send</b></td><td><b>Always</b> (всегда), один из вариантов ReportPortal по числу дефектов или <b>By a condition of my own</b> (по своему условию). Подробнее — в разделе <a href="#conditions">об условиях</a>.</td></tr>
   <tr><td><b>Launches</b></td><td>Имена запусков, каждое добавляется клавишей Enter. Имя должно совпадать полностью. Пустое поле — все запуски.</td></tr>
-  <tr><td><b>Launch attributes</b></td><td><code>key:value</code> или только <code>value</code>, тоже с полным совпадением. Если атрибутов несколько, выберите, нужны ли все сразу или хватит любого.</td></tr>
+  <tr><td><b>Launch attributes</b></td><td>Ключ и значение, например <code>platform</code> и <code>linux</code>; пару добавляет Enter. Без ключа подойдёт любой атрибут с таким значением. Совпадение тоже полное. Если атрибутов несколько, выберите, нужны ли все сразу или хватит любого.</td></tr>
   <tr><td><b>Message template</b></td><td><a href="#templates">Текст сообщения</a>. Если оставить пустым, уйдёт <a href="#default">сообщение по умолчанию</a>.</td></tr>
-  <tr><td><b>More settings</b></td><td>Сравнение, ожидание автоанализа и параметры Telegram. <a href="#more">Их можно не трогать.</a> Сравнение и время ожидания новое правило берёт из первого правила проекта.</td></tr>
+  <tr><td><b>More settings</b></td><td>Сравнение, ожидание автоанализа, даты и параметры Telegram. <a href="#more">Их можно не трогать.</a> Время ожидания новое правило берёт оттуда же, откуда токен.</td></tr>
 </tbody>
 </table>
 <figure>
@@ -236,7 +239,7 @@ cd reportportal-telegram-reports
 
 <h3 id="preview"><a href="#preview">Проверьте предпросмотр и сохраните</a></h3>
 <ol>
-  <li>Выберите запуск в <b>Preview for the launch</b>. Сообщение собирается по его настоящим результатам и меняется, пока вы печатаете.</li>
+  <li>Выберите запуск в <b>Preview for the launch</b>. Там запуски, которые подходят правилу, а более старые открывает <b>Show older launches</b>. Сообщение собирается по настоящим результатам и меняется, пока вы печатаете.</li>
   <li>Нажмите <b>Create</b>. Дальнейшие изменения правила сохраняет кнопка <b>Save</b>.</li>
   <li>Снова откройте правило кнопкой <b>Edit</b> и нажмите <b>Send to the chat of the rule</b>. Сообщение о выбранном запуске должно сразу появиться в чате.</li>
 </ol>
@@ -248,13 +251,16 @@ cd reportportal-telegram-reports
 
 <h3 id="more"><a href="#more">Дополнительные настройки: More settings</a></h3>
 <figure>
-  <img src="../images/more.png" width="544" height="334" loading="lazy" alt="More settings: атрибуты для сравнения, два времени ожидания и параметры Telegram">
-  <figcaption>Значения по умолчанию подходят большинству проектов.</figcaption>
+  <img src="../images/more.png" width="544" height="530" loading="lazy" alt="More settings: атрибуты для сравнения, два времени ожидания, пояс и язык дат, строка списка и параметры Telegram">
+  <figcaption>Серый текст в пустом поле — значение по умолчанию, оно подходит большинству проектов. Здесь запуски сравниваются ещё и по двум атрибутам.</figcaption>
 </figure>
 <ul>
-  <li><b>Compare with the previous launch of the same.</b> У предыдущего запуска то же имя и те же значения этих атрибутов. Атрибут с <code>?</code> желателен, но не обязателен. Если убрать все, сравнивается только имя. Учитываются только запуски, которые завершились как passed или failed: остановленные и прерванные пропускаются.</li>
+  <li><b>Compare with the previous launch of the same.</b> В новом правиле предыдущий запуск — это последний с тем же именем. Если запуски с одним именем идут на разных платформах или ветках, добавьте такой атрибут: тогда у предыдущего запуска будет то же его значение. Атрибут с <code>?</code> желателен, но не обязателен. Учитываются только запуски, которые завершились как passed или failed: остановленные и прерванные пропускаются. Правило, созданное на странице Notifications или прежней версией плагина, сравнивает по <code>platform</code>, <code>provider</code> и <code>version?</code>, пока вы это не поменяете.</li>
   <li><b>Send when auto-analysis is quiet for, minutes.</b> Сообщение уходит, когда дефекты запуска не меняются столько минут или когда не осталось неразобранных тестов. <code>0</code> — не ждать.</li>
   <li><b>Wait for it at most, minutes.</b> По истечении этого времени сообщение уйдёт в любом случае.</li>
+  <li><b>Time zone of dates.</b> Часовой пояс дат: имя, например <code>Europe/Moscow</code>, или смещение, например <code>+03:00</code>.</li>
+  <li><b>Language of months and days.</b> Язык названий месяцев и дней в шаблонах вроде <code>{startTime|d MMMM}</code>. Для русского впишите <code>ru</code>.</li>
+  <li><b>One line of {newFailures.list}.</b> Как выглядит тест в списке новых падений: HTML с <code>{name}</code> и <code>{link}</code>.</li>
   <li><b>Options of Telegram.</b> Любые поля метода <a href="https://core.telegram.org/bots/api#sendmessage">sendMessage</a>: <code>disable_notification:true</code> отправляет без звука, <code>message_thread_id:12</code> — в тему группы, <code>link_preview_options:{"is_disabled":true}</code> убирает превью ссылки.</li>
 </ul>
 
@@ -271,8 +277,9 @@ cd reportportal-telegram-reports
 </div>
 
 <h3 id="ready"><a href="#ready">Начните с готового сообщения</a></h3>
-<p>Под шаблоном есть две кнопки, <b>Полное</b> и <b>Короткое</b>. Они подписаны по-русски, если русский есть среди языков браузера, иначе называются <b>Full</b> и <b>Short</b>. Каждая подставляет готовое сообщение, которое можно править. Атрибуты в нём берутся из запуска в предпросмотре.</p>
-<p><b>Полное:</b></p>
+<p>Под шаблоном есть четыре кнопки: <b>Полное</b> и <b>Короткое</b> и те же сообщения на английском, <b>Full</b> и <b>Short</b>. Каждая подставляет готовое сообщение, которое можно править.</p>
+<p><b>Полное</b> рассказывает о запуске всё, в том числе нули. Это <a href="#default">сообщение по умолчанию</a>, только на русском.</p>
+<p><b>Короткое</b> говорит, что упало и что изменилось. Во второй строке — атрибуты, по которым правило сравнивает запуски. Если таких нет, туда попадут до трёх атрибутов запуска из предпросмотра:</p>
 <div class="example">
 <pre><code>{status.icon} &lt;b&gt;&lt;a href=&quot;{link}&quot;&gt;{name} #{number}&lt;/a&gt;&lt;/b&gt;
 [{attributes.branch?}][ · {attributes.platform?}][ · {attributes.version?}]
@@ -298,15 +305,6 @@ release/2.4 · linux · 2.4.0
 • <span class="link">Open a recent file</span>
 • <span class="link">Restore the window size</span></div></div>
 </div>
-<p><b>Короткое:</b></p>
-<div class="example">
-<pre><code>{status.icon} &lt;b&gt;&lt;a href=&quot;{link}&quot;&gt;{name} #{number}&lt;/a&gt;&lt;/b&gt;
-[{attributes.branch?}][ · {attributes.platform?}][ · {attributes.version?}]
-Упало {statistics$executions$failed} из {statistics$executions$total}[, &lt;b&gt;новых {newFailures?}&lt;/b&gt;][, починилось {fixed?}]</code></pre>
-<div class="chat"><div class="bubble">❌ <b><span class="link">Desktop Tests #35</span></b>
-release/2.4 · linux · 2.4.0
-Упало 34 из 1520, <b>новых 2</b>, починилось 6</div></div>
-</div>
 
 <h3 id="values"><a href="#values">Найдите нужное значение</a></h3>
 <p>Под шаблоном перечислены все значения с данными выбранного запуска. Нажмите на значение, чтобы вставить его, или наберите <code>{</code> и часть имени: список сузится, а Enter подставит первое.</p>
@@ -321,6 +319,7 @@ release/2.4 · linux · 2.4.0
   <tr><td><code>{name}</code></td><td>Desktop Tests</td></tr>
   <tr><td><code>{number}</code></td><td>35</td></tr>
   <tr><td><code>{status}</code></td><td>FAILED</td></tr>
+  <tr><td><code>{owner}</code></td><td>demo_user</td></tr>
   <tr><td><code>{description}</code></td><td>Nightly run on the release branch</td></tr>
   <tr><td><code>{link}</code></td><td>https://reportportal.example/ui/#demo/launches/all/128</td></tr>
   <tr><td><code>{project}</code></td><td>demo</td></tr>
@@ -330,6 +329,7 @@ release/2.4 · linux · 2.4.0
   <tr><td><code>{statistics$executions$skipped}</code></td><td>0</td></tr>
   <tr><td><code>{passingRate}</code></td><td>97.7%</td></tr>
   <tr><td><code>{duration}</code></td><td>1h 27m</td></tr>
+  <tr><td><code>{approximateDuration}</code></td><td>1h 12m</td></tr>
   <tr><td><code>{statistics$defects$product_bug$total}</code></td><td>30</td></tr>
   <tr><td><code>{statistics$defects$product_bug$pb001}</code></td><td>30</td></tr>
   <tr><td><code>{attributes}</code></td><td>branch:release/2.4; platform:linux; version:2.4.0</td></tr>
@@ -343,6 +343,7 @@ release/2.4 · linux · 2.4.0
 </table>
 <ul>
   <li>Остальные группы дефектов: <code>automation_bug</code>, <code>system_issue</code>, <code>no_defect</code> и <code>to_investigate</code>. Вместо <code>total</code> можно указать локатор типа дефекта, например <code>pb001</code>, в том числе типы вашего проекта.</li>
+  <li><code>{approximateDuration}</code> — сколько в среднем шли последние запуски с этим именем.</li>
   <li>После <code>previous.</code> можно поставить любое значение запуска.</li>
   <li>Первый запуск сравнить не с чем, поэтому изменения и значения предыдущего запуска у него пустые.</li>
 </ul>
@@ -391,7 +392,8 @@ release/2.4 · linux · 2.4.0
 <table>
 <thead><tr><th scope="col">В шаблоне</th><th scope="col">В сообщении</th><th scope="col">Что это</th></tr></thead>
 <tbody>
-  <tr><td><code>{startTime|dd.MM.yyyy HH:mm Europe/Berlin}</code></td><td>24.12.2026 20:50</td><td>время по шаблону, без часового пояса — в UTC</td></tr>
+  <tr><td><code>{startTime|dd.MM.yyyy HH:mm Europe/Berlin}</code></td><td>24.12.2026 20:50</td><td>время по шаблону; если пояса нет, берётся <a href="#more">пояс правила</a></td></tr>
+  <tr><td><code>{startTime|d MMMM, HH:mm}</code></td><td>24 December, 19:50</td><td>месяц словом, на <a href="#more">языке правила</a></td></tr>
   <tr><td><code>{duration|H:mm}</code></td><td>1:27</td><td>часы и минуты</td></tr>
   <tr><td><code>{passingRate|0}</code></td><td>97%</td><td>знаков после запятой, округление всегда вниз</td></tr>
   <tr><td><code>{description|12}</code></td><td>Nightly run…</td><td>не больше стольких символов</td></tr>
@@ -401,7 +403,10 @@ release/2.4 · linux · 2.4.0
   <tr><td><code>{attributes.milestone|=без вехи}</code></td><td>без вехи</td><td>текст для пустого значения</td></tr>
 </tbody>
 </table>
-<p>Шаблоны времени — <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/format/DateTimeFormatter.html#patterns">как в Java</a>.</p>
+<p>Шаблоны времени — <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/format/DateTimeFormatter.html#patterns">как в Java</a>. Пояс — любое имя или смещение, которое знает Java, например <code>CET</code> или <code>+03:00</code>.</p>
+
+<h3 id="long"><a href="#long">Если сообщение слишком длинное</a></h3>
+<p>Telegram принимает не больше 4096 символов. Более длинное сообщение плагин сократит сам: сначала список новых падений, потом длинные значения, например описание. Предпросмотр скажет, что сокращено и до какой длины.</p>
 
 <h3 id="only-new"><a href="#only-new">Отправляйте, только когда есть о чём</a></h3>
 <p>Пустое сообщение не отправляется. Поместите весь шаблон между <code>{#newFailures}</code> и <code>{/newFailures}</code>, и в чат будут приходить сообщения только о новых падениях:</p>
@@ -454,12 +459,12 @@ Nightly run on the release branch
 ⬛ TO INVESTIGATE GROUP: 4</div></div></div>
 
 <h2 id="conditions"><a href="#conditions">Решите, когда отправлять</a></h2>
-<p>В поле <b>When to send</b> есть варианты самого ReportPortal:</p>
+<p>В поле <b>When to send</b> есть варианты самого ReportPortal, на языке его интерфейса:</p>
 <ul>
   <li><b>Always</b> — всегда;</li>
-  <li><b>Any test has a defect</b> — есть тест с дефектом;</li>
-  <li><b>Any test is left to investigate</b> — есть неразобранный тест;</li>
-  <li><b>More than 10%, 20%, 50% of tests have defects</b> — дефекты больше чем у 10, 20 или 50% тестов.</li>
+  <li><b>&gt; 10%, &gt; 20%, &gt; 50% of items have issues</b> — дефекты больше чем у 10, 20 или 50% тестов;</li>
+  <li><b>Launch has issues</b> — есть тест с дефектом;</li>
+  <li><b>Launch has "To Investigate" items</b> — есть неразобранный тест.</li>
 </ul>
 <p>Если ничего не подходит, выберите <b>By a condition of my own</b> — своё условие. В нём те же значения, что и в шаблоне. Для каждого показано, отправит ли правило сообщение о демонстрационном запуске.</p>
 <table>
@@ -483,12 +488,13 @@ Nightly run on the release branch
 
 <h3 id="first-launch"><a href="#first-launch">Первый запуск</a></h3>
 <p>Запуск считается первым, если раньше не было запуска с тем же именем и теми же <a href="#more">атрибутами для сравнения</a>. Сравнить его не с чем, поэтому любое сравнение числа с <code>{newFailures}</code> для него не выполнено, даже <code>{newFailures} = 0</code>. Чтобы узнавать и о первых запусках, добавьте <code>not {previous.number}</code>: <code>{newFailures} &gt; 0 or not {previous.number}</code>.</p>
+<p>Если само сравнение не удалось, например база данных не ответила вовремя, условие с его значениями считается выполненным: лучше лишнее сообщение, чем потерянное.</p>
 
 <h2 id="by-hand"><a href="#by-hand">Отправьте отчёт вручную</a></h2>
 <p>Это удобно для проверки и после разбора падений: в сообщении будут те результаты, которые у запуска сейчас. При отправке вручную не учитываются ни условие, ни галочки правила и проекта.</p>
 <ul>
   <li><b>Из правила</b> (менеджеры проекта и администраторы): откройте его кнопкой <b>Edit</b>, выберите запуск в предпросмотре и нажмите <b>Send to the chat of the rule</b>. Текст уйдёт таким, каким вы его видите, даже если шаблон ещё не сохранён. Если вы поменяли чат, токен или настройки в <b>More settings</b>, сначала сохраните правило.</li>
-  <li><b>Из списка запусков</b> (роль Member и выше): нажмите <b>Send to Telegram</b> у завершённого запуска, выберите правило, посмотрите на сообщение и нажмите <b>Send to the chat of the rule</b>.</li>
+  <li><b>Из списка запусков</b> (роль Member и выше): нажмите <b>Send to Telegram</b> у завершённого запуска. Первое подходящее правило уже выбрано, но можно взять и другое. Посмотрите на сообщение и нажмите <b>Send to the chat of the rule</b>.</li>
 </ul>
 <figure>
   <img src="../images/report.ru.png" width="560" height="619" loading="lazy" alt="Окно запуска: выбор правила, сообщение, кнопка отправки и надпись, что оно отправлено">
@@ -507,9 +513,9 @@ Nightly run on the release branch
 <ol>
   <li><b>Галочки.</b> Должны быть включены и <b>Send messages about launches to Telegram</b>, и галочка самого правила, а плагин — в <b>Administrate → Plugins</b>. Если в проекте выключены все уведомления, Telegram тоже молчит.</li>
   <li><b>Запуск.</b> Имя и атрибуты должны полностью совпадать с указанными в правиле, включая регистр букв. <code>*</code> в этих полях не работает, только в условиях. О запусках в режиме Debug сообщения не приходят.</li>
-  <li><b>Условие.</b> Выберите этот запуск в предпросмотре правила, там 30 последних. Если условие своё, строка под ним скажет, выполнено ли оно сейчас. Если в правиле выбран вариант ReportPortal, переключитесь на <b>By a condition of my own</b>: вариант запишется условием и проверится. Потом нажмите <b>Discard changes</b>.</li>
+  <li><b>Условие.</b> Выберите этот запуск в предпросмотре правила, более старые открывает <b>Show older launches</b>. Если условие своё, строка под ним скажет, выполнено ли оно сейчас. Если в правиле выбран вариант ReportPortal, переключитесь на <b>By a condition of my own</b>: вариант запишется условием и проверится. Потом нажмите <b>Discard changes</b>.</li>
   <li><b>Сообщение.</b> Если в нём скрылось всё, отправлять нечего.</li>
-  <li><b>Ожидание автоанализа.</b> Если в проекте включён автоанализ, сообщение приходит, когда он затихнет: по умолчанию примерно через 3 минуты и не позже чем через 30. Время настраивается в <a href="#more">More settings</a>. Если service-api перезапустили во время ожидания, сообщение пропадёт — отправьте его вручную.</li>
+  <li><b>Ожидание автоанализа.</b> Если в проекте включён автоанализ, сообщение приходит, когда он затихнет: по умолчанию примерно через 3 минуты и не позже чем через 30. Время настраивается в <a href="#more">More settings</a>. Если за это время запуск перезапустили, придёт одно сообщение, после нового завершения. Если во время ожидания перезапустили service-api или заменили плагин, сообщение пропадёт — отправьте его вручную.</li>
 </ol>
 
 <h3 id="answers"><a href="#answers">Что означает ответ</a></h3>
@@ -520,14 +526,16 @@ Nightly run on the release branch
   <tr><td><code>401 Unauthorized</code><br><code>404 Not Found</code></td><td>Токен бота неверный или отозван. Скопируйте его у BotFather ещё раз.</td></tr>
   <tr><td><code>400 chat not found</code></td><td>Проверьте <a href="#chat-id">id чата</a>, минус и <code>-100</code> в нём, и что бот есть в чате. В личном чате нажмите «Запустить».</td></tr>
   <tr><td><code>403 bot was kicked</code><br><code>403 bot is not a member</code></td><td>Снова добавьте бота в чат. В канале он должен быть администратором.</td></tr>
-  <tr><td><code>400 group chat was upgraded to a supergroup chat</code></td><td>У группы новый id. Он есть в этом же ответе, в поле <code>migrate_to_chat_id</code>: впишите его в правило.</td></tr>
+  <tr><td><code>400 group chat was upgraded to a supergroup chat</code></td><td>У группы новый id. Он назван в конце ответа: впишите его в правило.</td></tr>
   <tr><td><code>400 can't parse entities</code></td><td>В HTML шаблона ошибка. Посмотрите, <a href="#html">какие теги и символы допустимы</a>.</td></tr>
-  <tr><td><code>ResourceAccessException</code></td><td>Сервер ReportPortal не может соединиться с Telegram. Откройте доступ или настройте <a href="#proxy">прокси</a>.</td></tr>
+  <tr><td><code>429 Too Many Requests</code></td><td>Telegram просит подождать и говорит, сколько секунд. Автоматическое сообщение подождёт и уйдёт само.</td></tr>
+  <tr><td><code>Telegram is not reached</code></td><td>Сервер ReportPortal не может соединиться с Telegram. Откройте доступ или настройте <a href="#proxy">прокси</a>.</td></tr>
+  <tr><td><code>Telegram has not answered</code></td><td>Сообщение уже могло дойти. Загляните в чат, прежде чем отправлять ещё раз.</td></tr>
   <tr><td><code>The rule has no bot token</code></td><td>У правила, добавленного на странице Notifications, нет токена. Откройте его на вкладке Telegram и впишите токен.</td></tr>
-  <tr><td><b>Cannot be sent: …</b> в предпросмотре</td><td>Плагин называет, что не так: неизвестное значение, незакрытый тег, текст длиннее 4096 символов. Пока вы это не исправите, кнопка отправки не работает. Автоматическое сообщение это не остановит: неизвестное значение придёт в чат как написано, в фигурных скобках, а сломанный тег или длинный текст не примет Telegram.<br><code>the message is empty</code> не ошибка, если шаблону нечего сказать об этом запуске.</td></tr>
+  <tr><td><b>Cannot be sent: …</b> в предпросмотре</td><td>Плагин называет, что не так: неизвестное значение, незакрытый тег, несуществующий часовой пояс. Пока вы это не исправите, кнопка отправки не работает. Автоматическое сообщение это не остановит: неизвестное значение придёт в чат как написано, в фигурных скобках, вместо неверной настройки сработает значение по умолчанию, а сломанный тег не примет Telegram.<br><code>the message is empty</code> не ошибка, если шаблону нечего сказать об этом запуске.</td></tr>
 </tbody>
 </table>
-<p>Если плагин сам пытался отправить сообщение и не смог, причина есть в логе service-api, в строке <code>The message of rule … is not sent</code> или <code>… is not built</code>. Если такой строки нет, он и не пытался: пройдите по <a href="#not-sent">списку выше</a>.</p>
+<p>Если плагин сам пытался отправить сообщение и не смог, причина есть в логе service-api, в строке <code>The message of rule … is not sent</code> или <code>… is not built</code>. Строка с <code>is not sent yet</code> — ещё не отказ: пока Telegram занят, сломан или недоступен, плагин повторяет попытки до 30 минут. Если такой строки нет, он и не пытался: пройдите по <a href="#not-sent">списку выше</a>.</p>
 
 <h3 id="proxy"><a href="#proxy">Если сервер не видит Telegram</a></h3>
 <p>Задайте для service-api переменную окружения <code>TELEGRAM_API_URL</code>: адрес сервера, который передаёт запросы на <code>https://api.telegram.org</code>, или своего <a href="https://github.com/tdlib/telegram-bot-api">сервера Bot API</a>. В Docker Compose:</p>

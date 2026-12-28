@@ -38,10 +38,17 @@ const toNodes = (parent: Node): ReactNode[] =>
     return createElement(tag, { key: index, ...link }, ...toNodes(node));
   });
 
+/** Telegram knows four named entities and shows any other as it is written. */
+const UNKNOWN_ENTITY = /&(?!(?:lt|gt|amp|quot);|#\d+;|#x[\da-f]+;)/gi;
+
 /**
  * Shows the HTML of a message. A template is written by any manager of the project, so only the tags of Telegram and
  * web links are taken from it, never the markup itself.
  */
 export const TelegramMessage = ({ html }: { html: string }) => (
-  <>{toNodes(new DOMParser().parseFromString(html, 'text/html').body)}</>
+  <>
+    {toNodes(
+      new DOMParser().parseFromString(html.replace(UNKNOWN_ENTITY, '&amp;'), 'text/html').body
+    )}
+  </>
 );

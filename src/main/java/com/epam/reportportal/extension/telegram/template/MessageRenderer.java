@@ -59,7 +59,24 @@ public final class MessageRenderer {
    *               when the template has none
    */
   public static String render(String template, BinaryOperator<String> values) {
-    return new MessageRenderer(values).render(template);
+    return fill(resolve(template, values), values);
+  }
+
+  /**
+   * Leaves out what is not shown. The values that stay are not written yet, so the text can be filled more than once.
+   */
+  static String resolve(String template, BinaryOperator<String> values) {
+    return new MessageRenderer(values).resolve(template);
+  }
+
+  /**
+   * Writes the values in a resolved text.
+   */
+  static String fill(String text, BinaryOperator<String> values) {
+    return VALUE.matcher(text).replaceAll(match -> {
+      String value = values.apply(match.group(2), StringUtils.removeStart(Objects.toString(match.group(4), ""), "|"));
+      return Matcher.quoteReplacement(value == null ? match.group() : value);
+    });
   }
 
   /**
@@ -71,7 +88,7 @@ public final class MessageRenderer {
     return ANY_BRACES.matcher(filled).results().map(MatchResult::group).distinct().toList();
   }
 
-  private String render(String template) {
+  private String resolve(String template) {
     List<String> lines = new ArrayList<>();
     boolean isGap = false;
     for (String line : resolveSections(template).split("\n", -1)) {
@@ -80,8 +97,8 @@ public final class MessageRenderer {
       boolean isHidden = hidesItself(text);
       if (isHidden || (text.isBlank() && !text.equals(marked))) {
         isGap |= isHidden || marked.contains(CUT);
-      } else if (!isGap || !text.isBlank() || !(lines.isEmpty() || lines.getLast().isBlank())) {
-        lines.add(fill(text));
+      } else if (!isGap || !text.isBlank() || !(lines.isEmpty() || fill(lines.getLast(), values).isBlank())) {
+        lines.add(text);
         isGap = false;
       }
     }
@@ -154,12 +171,5 @@ public final class MessageRenderer {
 
   private static boolean isShown(String value) {
     return !NOTHING.matcher(value).matches();
-  }
-
-  private String fill(String text) {
-    return VALUE.matcher(text).replaceAll(match -> {
-      String value = values.apply(match.group(2), StringUtils.removeStart(Objects.toString(match.group(4), ""), "|"));
-      return Matcher.quoteReplacement(value == null ? match.group() : value);
-    });
   }
 }

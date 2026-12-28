@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison;
 import com.epam.reportportal.extension.telegram.template.LaunchValues;
+import com.epam.reportportal.extension.telegram.template.MessageStyle;
 import com.epam.ta.reportportal.entity.ItemAttribute;
 import com.epam.ta.reportportal.entity.enums.StatusEnum;
 import com.epam.ta.reportportal.entity.launch.Launch;
@@ -27,7 +28,8 @@ class ConditionTest {
    * 1000 failed.
    */
   private final LaunchValues values = new LaunchValues("docs", launch(35, 200, 170, 30, 24, 6), "",
-      () -> Optional.of(new LaunchComparison(launch(34, 1000, 980, 20, 20, 0), List.of(), 4)));
+      () -> Optional.of(new LaunchComparison(launch(34, 1000, 980, 20, 20, 0), List.of(), 4)),
+      id -> Optional.empty(), MessageStyle.DEFAULT);
 
   private void assertMet(String condition) {
     assertTrue(Condition.isMet(condition, values), condition);
@@ -35,6 +37,38 @@ class ConditionTest {
 
   private void assertNotMet(String condition) {
     assertFalse(Condition.isMet(condition, values), condition);
+  }
+
+  @Test
+  void isMetWhenComparisonItNeedsHasFailed() {
+    LaunchValues failed = new LaunchValues("docs", launch(1, 200, 170, 30, 24, 6), "", () -> {
+      throw new IllegalStateException("no database");
+    }, id -> Optional.empty(), MessageStyle.DEFAULT);
+    for (String condition : List.of("{newFailures} > 0", "{newFailures.list} > 0", "{fixed} > 5", "{previous.number}",
+        "{previous.attributes.branch} = main", "{passingRate} < 1 or {newFailures} > 0", "not {newFailures}")) {
+      assertTrue(Condition.isMet(condition, failed), condition);
+    }
+    for (String condition : List.of("{passingRate} < 1", "{attributes.branch} = none")) {
+      assertFalse(Condition.isMet(condition, failed), condition);
+    }
+    assertThrows(IllegalArgumentException.class, () -> Condition.isMet("{newFailures} >", failed));
+  }
+
+  @Test
+  void countsEstimateInMinutesAsDuration() {
+    Launch launch = launch(1, 1, 1, 0, 0, 0);
+    launch.setStartTime(Instant.parse("2026-12-24T10:00:00Z"));
+    launch.setEndTime(Instant.parse("2026-12-24T10:13:00Z"));
+    launch.setApproximateDuration(600.4567);
+    LaunchValues slow = new LaunchValues("docs", launch, "", Optional::empty, id -> Optional.empty(), MessageStyle.DEFAULT);
+    assertTrue(Condition.isMet("{duration} > {approximateDuration} * 120%", slow));
+    assertFalse(Condition.isMet("{duration} > {approximateDuration} * 140%", slow));
+    assertTrue(Condition.isMet("{approximateDuration} = 10", slow));
+
+    launch.setApproximateDuration(0);
+    LaunchValues first = new LaunchValues("docs", launch, "", Optional::empty, id -> Optional.empty(), MessageStyle.DEFAULT);
+    assertFalse(Condition.isMet("{duration} > {approximateDuration} * 120%", first));
+    assertThrows(IllegalArgumentException.class, () -> Condition.isMet("{approximateDuration} > 10%", first));
   }
 
   @Test
@@ -139,7 +173,8 @@ class ConditionTest {
 
   @Test
   void isNotMetByComparisonWithMissingValue() {
-    LaunchValues first = new LaunchValues("docs", launch(1, 0, 0, 0, 0, 0), "", Optional::empty);
+    LaunchValues first = new LaunchValues("docs", launch(1, 0, 0, 0, 0, 0), "", Optional::empty,
+        id -> Optional.empty(), MessageStyle.DEFAULT);
     for (String condition : List.of("{newFailures} > 0", "{newFailures} <= 0", "{newFailures} - 1 < 0",
         "{statistics$executions$failed} > {previous.statistics$executions$failed}", "{passingRate} < 95",
         "{attributes.none} > 5", "{attributes.none} > release", "{statistics$executions$failed} > 0%", "{newFailures} - 1",
@@ -175,7 +210,8 @@ class ConditionTest {
 
   @Test
   void namesMistakeWhateverLaunchHas() {
-    LaunchValues first = new LaunchValues("docs", launch(1, 0, 0, 0, 0, 0), "", Optional::empty);
+    LaunchValues first = new LaunchValues("docs", launch(1, 0, 0, 0, 0, 0), "", Optional::empty,
+        id -> Optional.empty(), MessageStyle.DEFAULT);
     for (String condition : List.of("{newFailures} > many", "{previous.duration} > 10%", "{passingRate} = high")) {
       assertThrows(IllegalArgumentException.class, () -> Condition.isMet(condition, first), condition);
     }

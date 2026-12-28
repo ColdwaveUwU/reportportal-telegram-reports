@@ -40,6 +40,8 @@ export const KeyedText = ({
 }: KeyedTextProps) => {
   const { useRef, useState } = lib.React;
   const textArea = useRef<HTMLTextAreaElement>(null);
+  /** A text nobody has clicked into has its cursor at the start, which is no place chosen by the user. */
+  const wasFocused = useRef(false);
   const [typed, setTyped] = useState<string | null>(null);
   const [isWhole, setWhole] = useState(false);
   const isOpen = isListed || typed !== null;
@@ -52,7 +54,10 @@ export const KeyedText = ({
   };
 
   const insert = (key: string) => {
-    const { selectionStart = text.length, selectionEnd = text.length } = textArea.current || {};
+    const { selectionStart, selectionEnd } = (wasFocused.current && textArea.current) || {
+      selectionStart: text.length,
+      selectionEnd: text.length,
+    };
     const changed = putKey(text, [selectionStart, selectionEnd], key);
     onChange(changed.text);
     setTyped(null);
@@ -83,6 +88,9 @@ export const KeyedText = ({
           onChange={({ target }) => {
             onChange(target.value);
             follow(target);
+          }}
+          onFocus={() => {
+            wasFocused.current = true;
           }}
           onSelect={({ currentTarget }) => follow(currentTarget)}
           onKeyDown={takeFirst}

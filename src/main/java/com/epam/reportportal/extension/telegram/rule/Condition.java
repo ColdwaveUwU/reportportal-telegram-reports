@@ -28,7 +28,8 @@ import org.apache.commons.lang3.StringUtils;
  * <li>{@code not {previous.number}} - a value alone: it is neither empty nor zero.</li>
  * </ul>
  * A number is not compared with a value the launch does not have: such a comparison is not met. A duration is counted in
- * minutes.
+ * minutes. When the launch could not be compared with the previous one, a condition with a value of the comparison is met:
+ * a needless message is seen, a missing one is not.
  */
 public final class Condition {
 
@@ -98,6 +99,7 @@ public final class Condition {
   private final LaunchValues values;
   private int position;
   private int depth;
+  private boolean hasLostValue;
 
   private Condition(String condition, LaunchValues values) {
     this.condition = condition.strip();
@@ -118,7 +120,7 @@ public final class Condition {
       throw new IllegalArgumentException(quote(read.condition.substring(read.position))
           + " is not understood; a text with spaces goes in quotes");
     }
-    return isMet;
+    return isMet || read.hasLostValue;
   }
 
   private Operand readOr() {
@@ -222,6 +224,7 @@ public final class Condition {
 
   private Operand readLaunch(String key) {
     Object value = values.getKnown(key);
+    hasLostValue |= values.isLost(key);
     String name = StringUtils.removeStart(key, PREVIOUS);
     if (value instanceof Percent percent) {
       return Operand.ofNumber(Kind.PERCENT, "", percent.getPart(), false);
@@ -251,7 +254,7 @@ public final class Condition {
     }
     return switch (name) {
       case "passingRate" -> Kind.PERCENT;
-      case "duration" -> Kind.MEASURE;
+      case "duration", "approximateDuration" -> Kind.MEASURE;
       default -> Kind.TEXT;
     };
   }
