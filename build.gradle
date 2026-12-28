@@ -2,8 +2,17 @@
 plugins {
     id "io.spring.dependency-management" version "1.1.7"
     id 'java'
-    id 'jacoco'
+    id 'maven-publish'
+    id 'com.github.johnrengelman.shadow' version '8.1.1'
     id "com.github.node-gradle.node" version "2.2.1"
+}
+
+group = 'io.github.coldwaveuwu'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+    withSourcesJar()
 }
 
 node {
@@ -18,39 +27,29 @@ npm_run_build {
     inputs.files fileTree("ui/src")
     inputs.file 'ui/package.json'
     inputs.file 'ui/package-lock.json'
+    inputs.files 'ui/webpack.config.js', 'ui/tsconfig.json'
     outputs.dir 'ui/build'
 }
 
-apply from: 'project-properties.gradle'
-apply from: scriptsUrl + '/release-fat.gradle'
-apply from: scriptsUrl + '/signing.gradle'
-
 repositories {
-    mavenLocal()
-    mavenCentral { url "https://repo1.maven.org/maven2" }
-    if (!releaseMode) {
-        maven { url 'https://jitpack.io' }
-    }
+    mavenCentral()
 }
 
 dependencyManagement {
+    generatedPomCustomization {
+        enabled = false
+    }
     imports {
-        mavenBom(releaseMode ? 'com.epam.reportportal:commons-bom:' + getProperty('bom.version') : 'com.epam.reportportal:commons-bom:5.13.2')
+        mavenBom "com.epam.reportportal:commons-bom:${reportPortalBomVersion}"
     }
 }
 
 ext['spring-boot.version'] = "${springBootVersion}"
 
 dependencies {
-    if (releaseMode) {
-        implementation 'com.epam.reportportal:commons-dao'
-        implementation 'com.epam.reportportal:plugin-api'
-        annotationProcessor 'com.epam.reportportal:plugin-api'
-    } else {
-        implementation 'com.github.reportportal:commons-dao:196d4ac'
-        implementation 'com.github.reportportal:plugin-api:8874441'
-        annotationProcessor 'com.github.reportportal:plugin-api:8874441'
-    }
+    implementation 'com.epam.reportportal:commons-dao'
+    implementation 'com.epam.reportportal:plugin-api'
+    annotationProcessor 'com.epam.reportportal:plugin-api'
 
     compileOnly "org.projectlombok:lombok:${lombokVersion}"
     annotationProcessor "org.projectlombok:lombok:${lombokVersion}"
@@ -73,12 +72,6 @@ task previewMessage(type: JavaExec) {
     mainClass = 'com.epam.reportportal.extension.telegram.preview.MessagePreview'
     args project.hasProperty('send') ? ['send'] : []
 }
-
-artifacts {
-    archives shadowJar
-}
-
-generatePomFileForShadowPublication { pom.packaging = "jar" }
 
 sourceSets {
     main {
@@ -128,25 +121,47 @@ shadowJar {
     }
 }
 
-task plugin(type: Jar) {
-    getArchiveBaseName().set("plugin-${pluginId}")
-    into('classes') {
-        with jar
+/* The plugin file is published as the main artifact: what it needs is in it or comes from ReportPortal. */
+publishing {
+    repositories {
+        maven {
+            name = 'GitHubPackages'
+            url = 'https://maven.pkg.github.com/coldwaveuwu/reportportal-telegram-reports'
+            credentials {
+                username = System.getenv('GITHUB_ACTOR')
+                password = System.getenv('GITHUB_TOKEN')
+            }
+        }
     }
-    into('lib') {
-        from configurations.compileClasspath
+    publications {
+        reports(MavenPublication) {
+            artifact(shadowJar) {
+                classifier = null
+            }
+            artifact sourcesJar
+            pom {
+                name = 'Telegram reports for ReportPortal'
+                description = project.description
+                url = 'https://github.com/ColdwaveUwU/reportportal-telegram-reports'
+                licenses {
+                    license {
+                        name = 'Apache License 2.0'
+                        url = 'https://www.apache.org/licenses/LICENSE-2.0.txt'
+                    }
+                }
+                developers {
+                    developer {
+                        id = 'ColdwaveUwU'
+                    }
+                }
+                scm {
+                    url = 'https://github.com/ColdwaveUwU/reportportal-telegram-reports'
+                    connection = 'scm:git:https://github.com/ColdwaveUwU/reportportal-telegram-reports.git'
+                }
+            }
+        }
     }
-    archiveExtension.set('zip')
-}
-
-task assemblePlugin(type: Copy) {
-    from plugin
-    into pluginsDir
-}
-
-task assemblePlugins(type: Copy) {
-    dependsOn subprojects.assemblePlugin
 }
 
 compileJava.dependsOn npm_run_build
-
+assemble.dependsOn shadowJar

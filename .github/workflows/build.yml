@@ -1,3 +1,4 @@
+# Modified: part of reportportal-telegram-reports, based on plugin-telegram 1.1.0 by EPAM Systems.
 name: Build
 
 on:
@@ -5,6 +6,9 @@ on:
   push:
     branches:
       - main
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -27,3 +31,67 @@ jobs:
         with:
           name: plugin
           path: build/libs/*-all.jar
+          if-no-files-found: error
+
+  # A version is published once: GitHub Packages does not replace it, so the next one goes out when `version` of
+  # gradle.properties is changed.
+  publish:
+    needs: build
+    if: github.event_name == 'push' && github.repository == 'ColdwaveUwU/reportportal-telegram-reports'
+    runs-on: ubuntu-latest
+    concurrency: publish
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Look for the version in GitHub Packages
+        id: version
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(sed -n 's/^version=//p' gradle.properties)
+          if [ -z "$VERSION" ]; then
+            echo "::error::gradle.properties has no line version=..."
+            exit 1
+          fi
+          NAME=reportportal-telegram-reports
+          PACKAGE="https://maven.pkg.github.com/coldwaveuwu/$NAME/io/github/coldwaveuwu/$NAME/$VERSION/$NAME-$VERSION"
+          FOUND=0
+          for FILE in .jar .pom -sources.jar; do
+            STATUS=$(curl -sSL -o /dev/null -w '%{http_code}' -u "$GITHUB_ACTOR:$GITHUB_TOKEN" "$PACKAGE$FILE")
+            case "$STATUS" in
+              200) FOUND=$((FOUND + 1)) ;;
+              404) ;;
+              *) echo "::error::GitHub Packages answered $STATUS"; exit 1 ;;
+            esac
+          done
+          case "$FOUND" in
+            0) echo "new=true" >> "$GITHUB_OUTPUT" ;;
+            3) echo "Version $VERSION is published already" ;;
+            *)
+              echo "::error::Version $VERSION is published in part: delete it in the settings of the package and run again"
+              exit 1
+              ;;
+          esac
+
+      # npm runs scripts of the packages it installs, so the plugin is built without the token.
+      - name: Build the plugin
+        if: steps.version.outputs.new
+        run: ./gradlew assemble
+
+      - name: Publish the new version to GitHub Packages
+        if: steps.version.outputs.new
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew publish -x npmInstall -x npm_run_build

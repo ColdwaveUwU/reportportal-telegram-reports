@@ -40,7 +40,13 @@ JDK 21 is needed.
 ./gradlew build
 ```
 
-The plugin is `build/libs/*-all.jar`: Administrate - Plugins - Upload.
+The plugin is `build/libs/*-all.jar`: Administrate - Plugins - Upload. ReportPortal does not accept a plugin with the
+`version` of the installed one: raise it in `gradle.properties` or remove the installed plugin first, the rules stay in the
+project.
+
+A push to `main` builds the plugin on GitHub, and a new `version` is published to GitHub Packages as
+`io.github.coldwaveuwu:reportportal-telegram-reports`. Its jar is the same plugin file, without `-all` in the name; GitHub
+gives it out by a personal access token.
 
 `./gradlew -q previewMessage` shows the messages of the templates `preview/*.txt` for the launch of
 `preview/launch.properties` without ReportPortal.
@@ -51,4 +57,6 @@ Apache License 2.0, see [LICENSE](LICENSE). The licenses of the libraries inside
 [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
 
 Based on [plugin-telegram](https://github.com/reportportal/plugin-telegram) 1.1.0 by EPAM Systems, licensed under the
-Apache License 2.0. The files changed since say so at the top.
+Apache License 2.0. The files changed since say so at the top, except this one, `ui/src/metadata.json` and
+`src/main/resources/message-template/template.txt`, which cannot hold a note. This is not an official plugin of ReportPortal
+and is not endorsed by EPAM Systems.

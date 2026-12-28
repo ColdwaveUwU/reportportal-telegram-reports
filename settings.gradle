@@ -1,2 +1,2 @@
+/* Modified: part of reportportal-telegram-reports, based on plugin-telegram 1.1.0 by EPAM Systems. */
 rootProject.name = 'reportportal-telegram-reports'
-
