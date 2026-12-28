@@ -4,8 +4,8 @@ A ReportPortal plugin that sends the results of launches to Telegram.
 
 - A message is built by a template of its own in every rule, with a live preview on a real launch.
 - A rule is sent by a condition of your own, such as `{passingRate} < 95 or {newFailures} > 0`.
-- It is sent when the launch is finished and its auto-analysis is over, or by hand: from a rule or from the list of
-  launches.
+- It is sent by hand, from a rule or from the list of launches, or by itself when the launch is finished and its
+  auto-analysis is over.
 - It shows what changed since the previous launch of the same name and attributes: new failures and fixed tests.
 - All the settings are on one page: Project Settings - Telegram. The plugin itself is in Administrate - Plugins -
   Notifications.
@@ -13,7 +13,7 @@ A ReportPortal plugin that sends the results of launches to Telegram.
 A [step-by-step guide](https://coldwaveuwu.github.io/reportportal-telegram-reports/) with pictures, in English and Russian.
 
 Built for ReportPortal 26.0.x (service-api 5.15). The id of the plugin is `telegram`: it takes the place of the official
-Telegram plugin and keeps its rules.
+Telegram plugin and keeps its rules, which send nothing by themselves until their [Auto-report](#auto-report) is on.
 
 ## Templates
 
@@ -54,6 +54,15 @@ itself is written `&#123;`.
 A message longer than the 4096 characters Telegram takes is shortened: first `{newFailures.list}`, then long values such as
 the description. The preview says what and to what length.
 
+## Auto-report
+
+A rule is sent only by hand until its "Auto-report" is switched on, in the list of the rules or in the form. After that it is
+also sent by itself when a launch is finished and its auto-analysis is over. Every such rule that fits the launch sends its
+own message.
+
+It is off in the rules of the official plugin and of earlier versions too: switch it on where reports have to come by
+themselves. In the API it is `"automatic": true` in the `ruleDetails` of a rule.
+
 ## Conditions
 
 "When to send" of a rule has the choices of ReportPortal and "By a condition of my own". A condition has the same values:
@@ -90,11 +99,27 @@ than a lost one. A duration is counted in minutes. A message left with no text i
 A chat is a number or `@channel`. The environment variable `TELEGRAM_API_URL` of service-api sets another address of the Bot
 API, that of a proxy or of a server of your own.
 
+### The bot token and the chat
+
+ReportPortal gives the rules of a project to every user of it. So a rule has the bot token and the chat encrypted (AES-256 in
+GCM), and they are read on the server only to send a message. The key is made of the one ReportPortal has for the passwords
+of its integrations. A saved token is shown to nobody, a new one can only take its place. The chat is shown to those who may
+change the rules: project managers and administrators.
+
+- What the rules have as plain text is encrypted within a minute: after the plugin starts, and whenever such a value gets into
+  a rule later. Every user of the project could read an old token before that, so revoke it: send `/revoke` to BotFather and
+  enter the new one.
+- An earlier version of the plugin cannot read such rules. A server that still has it does not send, and after going back to
+  it the tokens and the chats are to be entered again. So are they when the key of ReportPortal is lost: by default it is the
+  file `secret-integration-salt` in its storage. An earlier version does not know "Auto-report" either: every enabled rule
+  sends by itself there.
+
 ### Delivery
 
 A message Telegram does not take now is sent again for up to 30 minutes: after the pause Telegram asks for (429), or after
 5 seconds and then longer ones when it is broken (5xx) or not reached. The messages of one chat keep their order. After any
-other error the message is given up, since it would fail again or may be in the chat already.
+other error the message is given up, since it would fail again or may be in the chat already. A message that waits goes by the
+rule as it is then: with its new chat, bot token and options, and nowhere when the rule or its "Auto-report" is switched off.
 
 When a launch is run again before its message is sent, one message comes after its new end. What still waits is lost when
 service-api or the plugin is stopped. The log of service-api names every message that is not sent, and why.
@@ -102,15 +127,18 @@ service-api or the plugin is stopped. The log of service-api names every message
 ### The Notifications page
 
 ReportPortal also shows the rules of every notification plugin on its own page, Project Settings - Notifications, and a
-plugin cannot turn that off. The switch of Telegram there is the same one, and so are the rules, but only the chat and the
-condition can be seen and changed besides what ReportPortal has in every rule. The rest of a rule is kept.
+plugin cannot turn that off. The switch of Telegram there is the same one, and so are the rules, but only the condition can be
+seen and changed besides what ReportPortal has in every rule. The rest of a rule is kept.
 
 - In a project created after the plugin was loaded the switch is shown off there until service-api is restarted or it is
   touched, although Telegram is on.
-- A rule added there has no bot token and sends nothing until it gets one: the Telegram tab names what a rule lacks. A
-  duplicate keeps the token and the message of its original.
-- A condition takes the place of "In case", which is not checked then. One that is not understood sends always: the
-  Telegram tab names the mistake under the rule.
+- A rule added there has no chat, no bot token and no "Auto-report": it sends nothing until it gets them on the Telegram tab,
+  which names what a rule lacks. ReportPortal refuses a second rule that differs by the name alone, so finish the first one
+  before you add another for the same launches.
+- A duplicate keeps the chat, the bot token, the message and the "Auto-report" of its original: with that on it sends to the
+  same chat at once.
+- A condition takes the place of "In case", which is not checked then. One that is not understood sends always. The Telegram
+  tab names the mistake under a rule with "Auto-report" and does not switch it on in a rule without.
 
 ## Commands
 
@@ -122,9 +150,14 @@ condition can be seen and changed besides what ReportPortal has in every rule. T
   effect and the `defaultTemplate`. Without a `launchId` it only checks the settings. An operator is shown no launch of the
   debug mode;
 - `sendReport` - `launchId`, optional `ruleId`, `text`, `launchLink`, `preview`: sends the report to the chosen rule, or to
-  every enabled rule of these launches and attributes, whatever its "When to send" is. The rules whose message could not be
-  sent are in `failed` with the reasons, and nothing is sent again by itself. With `preview` it only returns the messages.
-  For members of the project and above.
+  every enabled rule of these launches and attributes, whatever its "Auto-report" and "When to send" are. The rules whose
+  message could not be sent are in `failed` with the reasons, and nothing is sent again by itself. With `preview` it only
+  returns the messages with their chats; those who may not change the rules get `hidden` and a mark that changes with the chat.
+  For members of the project and above;
+- `hideSecrets` - `apiKey`, `chatId`: returns them encrypted for a rule of this project. Do it before a rule is saved through
+  the API: a plain value works too, but the users of the project can read it for up to a minute. For project managers and
+  administrators;
+- `showChats` - `chatIds`, encrypted as the rules have them: returns the `chats` by these values. For the same users.
 
 ## Build
 
@@ -136,7 +169,10 @@ JDK 21 is needed.
 
 It also runs the tests of the server and of the interface; `./gradlew assemble` does not. The plugin is
 `build/libs/*-all.jar`: Administrate - Plugins - Upload. ReportPortal does not accept a plugin with the `version` of the
-installed one: raise it in `gradle.properties` or remove the installed plugin first, the rules stay in the project.
+installed one: raise it in `gradle.properties` or remove the installed plugin first, the rules stay in the project. When
+service-api runs on several servers, wait half a minute between the removal and the upload: a server looks every 10 seconds
+whether a plugin is gone, and one that has not noticed it keeps the old build. After the upload reload the pages of
+ReportPortal that were open before: they go on with the old form, which saves a bot token as plain text.
 
 A push to `main` builds the plugin on GitHub and publishes it to GitHub Packages as
 `io.github.coldwaveuwu:reportportal-telegram-reports`, in place of the old build of the same `version`. Its jar is the same
