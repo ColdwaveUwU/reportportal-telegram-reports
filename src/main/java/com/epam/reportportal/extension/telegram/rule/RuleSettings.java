@@ -17,15 +17,17 @@ import org.apache.commons.lang3.math.NumberUtils;
  * What a rule has for the plugin alone. ReportPortal keeps it in the details of the rule as it is, so the rules saved
  * before a setting appeared get its default.
  *
- * @param condition  see {@link Condition}; it takes the place of the choice of ReportPortal, which works without one
- * @param comparedBy the attributes the previous launch has the same values of; one with {@code ?} is preferred only.
- *                   Without any the launches are compared by their name
- * @param waiting    how long the auto-analysis is waited for
- * @param style      how the values of the message are written: {@code timeZone}, {@code language}, {@code failureLine}
- * @param options    any other fields of the method sendMessage of Telegram
+ * @param chatId      encrypted, as the token of the bot in {@code apiKey}, until {@link RuleSecrets} shows them
+ * @param isAutomatic whether a finished launch is reported by itself: only when the rule says so. Any can be sent by hand
+ * @param condition   see {@link Condition}; it takes the place of the choice of ReportPortal, which works without one
+ * @param comparedBy  the attributes the previous launch has the same values of; one with {@code ?} is preferred only.
+ *                    Without any the launches are compared by their name
+ * @param waiting     how long the auto-analysis is waited for
+ * @param style       how the values of the message are written: {@code timeZone}, {@code language}, {@code failureLine}
+ * @param options     any other fields of the method sendMessage of Telegram
  */
-public record RuleSettings(String chatId, String apiKey, String template, String condition, List<String> comparedBy,
-                           Waiting waiting, MessageStyle style, Map<String, Object> options) {
+public record RuleSettings(String chatId, String apiKey, String template, boolean isAutomatic, String condition,
+                           List<String> comparedBy, Waiting waiting, MessageStyle style, Map<String, Object> options) {
 
   /**
    * For the rules saved before the attributes could be chosen: the page of the plugin saves the choice, an empty one too.
@@ -44,7 +46,7 @@ public record RuleSettings(String chatId, String apiKey, String template, String
       given.forEach((name, value) -> options.put(String.valueOf(name), value));
     }
     return new RuleSettings(getText(details, "chatId"), getText(details, "apiKey"), getText(details, "messageTemplate"),
-        getText(details, "condition"),
+        "true".equals(getText(details, "automatic")), getText(details, "condition"),
         details.get("comparedBy") instanceof List<?> keys ? keys.stream().map(String::valueOf).toList()
             : COMPARED_BY_OF_OLD_RULE,
         new Waiting(getMinutes(details, "analysisQuietMinutes", QUIET_MINUTES),
@@ -58,7 +60,11 @@ public record RuleSettings(String chatId, String apiKey, String template, String
    */
   public RuleSettings withTemplate(String text) {
     return StringUtils.isBlank(text) ? this
-        : new RuleSettings(chatId, apiKey, text, condition, comparedBy, waiting, style, options);
+        : new RuleSettings(chatId, apiKey, text, isAutomatic, condition, comparedBy, waiting, style, options);
+  }
+
+  RuleSettings withAddress(String chatId, String apiKey) {
+    return new RuleSettings(chatId, apiKey, template, isAutomatic, condition, comparedBy, waiting, style, options);
   }
 
   private static String getText(Map<String, Object> details, String name) {

@@ -3,6 +3,7 @@ package com.epam.reportportal.extension.telegram.analysis;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.epam.reportportal.extension.telegram.ManualExecutor;
+import com.epam.reportportal.extension.telegram.TestDatabase;
 import com.epam.reportportal.extension.telegram.analysis.AnalysisWaiter.Waiting;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.io.IOException;
@@ -36,7 +37,7 @@ class AnalysisWaiterTest {
 
   @BeforeAll
   static void start() throws IOException {
-    postgres = EmbeddedPostgres.start();
+    postgres = TestDatabase.start();
     new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(postgres.getPostgresDatabase());
     database = new JdbcTemplate(postgres.getPostgresDatabase());
   }

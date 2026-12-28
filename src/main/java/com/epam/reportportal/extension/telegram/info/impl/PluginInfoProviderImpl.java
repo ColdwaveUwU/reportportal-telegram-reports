@@ -45,8 +45,8 @@ public class PluginInfoProviderImpl implements PluginInfoProvider {
       <span style="display:block">• a message by a template, with a live preview on a real launch</span>
       <span style="display:block">• a condition to send by, such as {passingRate} &lt; 95 or {newFailures} &gt; 0</span>
       <span style="display:block">• new failures and fixed tests since the previous launch</span>
-      <span style="display:block;margin-top:12px">A message is sent after the auto-analysis of a launch, or by hand \
-      from the list of launches.</span>
+      <span style="display:block;margin-top:12px">A message is sent by hand from the list of launches, or after the \
+      auto-analysis of a launch when Auto-report is on.</span>
       <span style="display:block;margin-top:12px;color:#777">Based on plugin-telegram by EPAM Systems. Not an official \
       plugin of ReportPortal.</span>
       """.formatted(DOCUMENTATION_LINK);
@@ -61,17 +61,13 @@ public class PluginInfoProviderImpl implements PluginInfoProvider {
    * One line: there is no room for the second above the rules.
    */
   private static final String RULE_DESCRIPTION =
-      "The bot token, the message, the condition and the preview are on the Telegram tab of these settings";
+      "Set the chat and the bot token on the Telegram tab, nothing is sent without them; Auto-report is there too";
 
   /**
-   * What the rules on the Notifications page of a project show and change. The values are shown there as they are, so the
-   * token of the bot is not among them.
+   * What the rules on the Notifications page of a project show and change. The values are shown there as they are saved, to
+   * every user of the project, so the chat and the token of the bot are not among them.
    */
   private static final List<Map<String, Object>> RULE_FIELDS = List.of(
-      Map.of("name", "chatId", "label", "Chat", "type", "text", "required", true, "placeholder", "-1001234567890",
-          "description", "Set the bot token and the message on the Telegram tab: nothing is sent without the token",
-          "validation", Map.of("regex", "^ *(-?\\d+|@\\w+) *$", "errorMessage",
-              "The chat is a number, such as -1001234567890, or @channel")),
       Map.of("name", "condition", "label", "Condition (replaces \"In case\")", "type", "multilineText", "required", false,
           "placeholder", "{passingRate} < 95 or {newFailures} > 0",
           "description", "One that is not understood sends always: the Telegram tab checks it"));

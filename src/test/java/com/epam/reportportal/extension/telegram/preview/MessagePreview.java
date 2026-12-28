@@ -138,7 +138,7 @@ public final class MessagePreview {
       System.out.println("Not sent: set TELEGRAM_BOT_KEY and TELEGRAM_CHAT_ID");
       return;
     }
-    TelegramSender telegram = new TelegramSender(null, new RestTemplate(), "https://api.telegram.org");
+    TelegramSender telegram = new TelegramSender(null, null, new RestTemplate(), "https://api.telegram.org");
     messages.forEach((name, message) -> {
       try {
         telegram.sendMessage(key.trim(), chat.trim(), message.text(), Map.of());

@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 class MessageQueueTest {
@@ -22,7 +23,8 @@ class MessageQueueTest {
   /** By the texts; the others are sent. */
   private final Map<String, Failure> failures = new HashMap<>();
   private Runnable meanwhile = () -> { };
-  private final MessageQueue queue = new MessageQueue(message -> {
+  private Function<TelegramMessage, Optional<TelegramMessage>> renewal = Optional::of;
+  private final MessageQueue queue = new MessageQueue(message -> renewal.apply(message), message -> {
     tries.add(message.text() + " " + Duration.ofNanos(executor.getTime()).toSeconds());
     meanwhile.run();
     return Optional.ofNullable(failures.get(message.text()));
@@ -66,6 +68,41 @@ class MessageQueueTest {
   }
 
   @Test
+  void asksForMessageAgainWhenItsTurnComes() {
+    failures.put("a", new Failure(Kind.TEMPORARY, "429", Duration.ofSeconds(35)));
+    add("chat", "a", "b", "c");
+    executor.run();
+    renewal = message -> "c".equals(message.text()) ? Optional.of(message("chat", "changed")) : Optional.empty();
+    executor.advance(Duration.ofHours(1));
+    assertEquals(List.of("a 0", "changed 35"), tries);
+  }
+
+  @Test
+  void sendsMessageAsItWasWhenItsRuleIsNotRead() {
+    renewal = message -> {
+      throw new IllegalStateException("no database");
+    };
+    add("chat", "a", "b");
+    executor.run();
+    assertEquals(List.of("a 0", "b 0"), tries);
+  }
+
+  @Test
+  void goesOnAfterErrorOfOneMessage() {
+    renewal = message -> {
+      if ("a".equals(message.text())) {
+        throw new NoClassDefFoundError("only this time");
+      }
+      return Optional.of(message);
+    };
+    add("chat", "a", "b");
+    executor.run();
+    add("chat", "c");
+    executor.run();
+    assertEquals(List.of("b 0", "c 0"), tries);
+  }
+
+  @Test
   void sendsNothingAfterItIsClosed() {
     failures.put("a", new Failure(Kind.TEMPORARY, "502", Duration.ZERO));
     add("chat", "a", "b");
@@ -98,6 +135,7 @@ class MessageQueueTest {
   }
 
   private static TelegramMessage message(String chat, String text) {
-    return new TelegramMessage("nightly", 5L, RuleSettings.of(Map.of("chatId", chat, "apiKey", "1:secret")), text);
+    return new TelegramMessage(1L, 7L, "nightly", 5L, RuleSettings.of(Map.of("chatId", chat, "apiKey", "1:secret")),
+        text);
   }
 }

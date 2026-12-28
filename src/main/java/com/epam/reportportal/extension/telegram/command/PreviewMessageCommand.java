@@ -12,7 +12,6 @@ import com.epam.ta.reportportal.commons.ReportPortalUser;
 import com.epam.ta.reportportal.entity.enums.LaunchModeEnum;
 import com.epam.ta.reportportal.entity.launch.Launch;
 import com.epam.ta.reportportal.entity.project.ProjectRole;
-import com.epam.ta.reportportal.entity.user.UserRole;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -98,16 +97,9 @@ public class PreviewMessageCommand implements CommonPluginCommand<Map<String, Ob
     long launchId = NumberUtils.toLong(id);
     Launch launch = launches.apply(launchId).filter(found -> Objects.equals(found.getProjectId(), projectId))
         .orElseThrow(() -> new ReportPortalException(ErrorType.LAUNCH_NOT_FOUND, launchId));
-    if (launch.getMode() == LaunchModeEnum.DEBUG && !maySeeDebug(currentUser.get(), projectId)) {
+    if (launch.getMode() == LaunchModeEnum.DEBUG && !Rights.hasRole(currentUser.get(), projectId, ProjectRole.CUSTOMER)) {
       throw new ReportPortalException(ErrorType.ACCESS_DENIED, "An operator does not see launches in the debug mode");
     }
     return launch;
-  }
-
-  private static boolean maySeeDebug(ReportPortalUser user, Object projectId) {
-    return user != null && (user.getUserRole() == UserRole.ADMINISTRATOR
-        || user.getProjectDetails().values().stream().anyMatch(
-            details -> Objects.equals(details.getProjectId(), projectId) && details.getProjectRole() != null
-                && details.getProjectRole() != ProjectRole.OPERATOR));
   }
 }

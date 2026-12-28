@@ -1,6 +1,7 @@
 package com.epam.reportportal.extension.telegram.sender;
 
 import com.epam.reportportal.extension.telegram.rule.Condition;
+import com.epam.reportportal.extension.telegram.rule.RuleSecrets;
 import com.epam.reportportal.extension.telegram.rule.RuleSettings;
 import com.epam.reportportal.extension.telegram.sender.Failure.Kind;
 import com.epam.reportportal.extension.telegram.template.LaunchMessage;
@@ -18,7 +19,9 @@ import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -47,17 +50,19 @@ public class TelegramSender {
   private static final int REASON_LENGTH = 500;
   private static final int TOO_MANY_REQUESTS = 429;
   private static final ObjectMapper JSON = new ObjectMapper();
-  private static final String NO_KEY = "The rule has no bot token: set it in Project Settings - Telegram";
+  private static final String GAP = "The rule has no %s: set it in Project Settings - Telegram";
 
   private final MessageBuilder messageBuilder;
+  private final RuleSecrets secrets;
   private final RestTemplate restTemplate;
   private final String apiUrl;
 
   /**
    * @param apiUrl the address of the Bot API: that of Telegram, or of a proxy or a server of your own
    */
-  public TelegramSender(MessageBuilder messageBuilder, RestTemplate restTemplate, String apiUrl) {
+  public TelegramSender(MessageBuilder messageBuilder, RuleSecrets secrets, RestTemplate restTemplate, String apiUrl) {
     this.messageBuilder = messageBuilder;
+    this.secrets = secrets;
     this.restTemplate = restTemplate;
     this.apiUrl = StringUtils.removeEnd(apiUrl, "/");
   }
@@ -72,11 +77,21 @@ public class TelegramSender {
       RuleSettings settings = RuleSettings.of(rule);
       LaunchMessage message = messageBuilder.build(project.getName(), launch, launchLink, settings);
       return message.text().isEmpty() || !isDue(rule, launch, settings, message) ? Optional.empty()
-          : Optional.of(new TelegramMessage(rule.getRuleName(), launch.getId(), settings, message.text()));
+          : Optional.of(address(project, rule, launch.getId(), settings, message.text()));
     } catch (RuntimeException e) {
       LOGGER.error("The message of rule '{}' for launch {} is not built", rule.getRuleName(), launch.getId(), e);
       return Optional.empty();
     }
+  }
+
+  /**
+   * Gives a message the chat and the token of the rule as they are, not encrypted.
+   *
+   * @throws RuleSecrets.UnreadableException when the rule has them for another place
+   */
+  public TelegramMessage address(Project project, SenderCase rule, Long launchId, RuleSettings settings, String text) {
+    return new TelegramMessage(project.getId(), rule.getId(), rule.getRuleName(), launchId,
+        secrets.show(project.getId(), settings), text);
   }
 
   /**
@@ -94,14 +109,15 @@ public class TelegramSender {
 
   /**
    * Sends a message once. The text of a connection error is not given away, since it holds the address with the bot key.
-   * A rule added on the Notifications page of ReportPortal has no key yet, unlike a duplicate made there.
+   * A rule added on the Notifications page of ReportPortal has no key and no chat yet, unlike a duplicate made there.
    *
    * @return why the message is not sent, empty when it is
    */
   public Optional<Failure> send(TelegramMessage message) {
     RuleSettings settings = message.settings();
-    if (settings.apiKey().isEmpty()) {
-      return Optional.of(new Failure(Kind.FINAL, NO_KEY, Duration.ZERO));
+    List<String> gaps = findGaps(settings);
+    if (!gaps.isEmpty()) {
+      return Optional.of(new Failure(Kind.FINAL, String.join("; ", gaps), Duration.ZERO));
     }
     try {
       sendMessage(settings.apiKey(), settings.chatId(), message.text(), settings.options());
@@ -113,6 +129,21 @@ public class TelegramSender {
     } catch (RuntimeException e) {
       return Optional.of(new Failure(Kind.FINAL, e.getClass().getSimpleName(), Duration.ZERO));
     }
+  }
+
+  /**
+   * @param settings encrypted or not
+   * @return what the rule lacks to be sent, empty when it has all
+   */
+  public static List<String> findGaps(RuleSettings settings) {
+    List<String> gaps = new ArrayList<>();
+    if (settings.apiKey().isEmpty()) {
+      gaps.add(GAP.formatted("bot token"));
+    }
+    if (settings.chatId().isEmpty()) {
+      gaps.add(GAP.formatted("chat"));
+    }
+    return gaps;
   }
 
   /**

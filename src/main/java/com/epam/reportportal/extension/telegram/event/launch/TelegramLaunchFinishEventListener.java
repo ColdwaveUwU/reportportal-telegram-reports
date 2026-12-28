@@ -43,6 +43,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
@@ -148,7 +149,7 @@ public class TelegramLaunchFinishEventListener implements
   private static void process(LaunchFinishedPluginEvent event, Runnable action) {
     try {
       action.run();
-    } catch (RuntimeException e) {
+    } catch (RuntimeException | Error e) {
       LOGGER.error("Failed to process Telegram notification for launch {}", event.getSource(), e);
     }
   }
@@ -201,6 +202,21 @@ public class TelegramLaunchFinishEventListener implements
         .flatMap(rule -> sender.buildWhenDue(project, rule, launch, event.getLaunchLink()).stream()).toList();
   }
 
+  /**
+   * The rule is read again for a message that is about to be sent, since it may have waited for Telegram.
+   *
+   * @return the message with the chat, the token and the options the rule has now, empty when it does not send by itself any
+   *     more or is for other launches now; that is not known of a launch that has been deleted meanwhile
+   */
+  public Optional<TelegramMessage> renew(TelegramMessage message) {
+    return transaction.execute(status -> projectRepository.findById(message.projectId()).flatMap(project -> {
+      Optional<Launch> launch = launchRepository.findById(message.launchId());
+      return getRules(project).stream().filter(rule -> rule.getId().equals(message.ruleId()))
+          .filter(rule -> launch.map(found -> senderCaseMatcher.isLaunchMatched(rule, found)).orElse(true)).findFirst()
+          .map(rule -> sender.address(project, rule, message.launchId(), RuleSettings.of(rule), message.text()));
+    }));
+  }
+
   private static Waiting findWaiting(SenderCase rule, boolean isAnalyzed) {
     return isAnalyzed ? RuleSettings.of(rule).waiting() : NO_WAITING;
   }
@@ -216,8 +232,9 @@ public class TelegramLaunchFinishEventListener implements
   }
 
   /**
-   * The rules that send now, in the order they were created: none when the messages are switched off in the project. A
-   * project created since the plugin was loaded has no switch of Telegram yet: that is on, as it is after the next load.
+   * The rules that send by themselves now, in the order they were created: none when the messages are switched off in the
+   * project. A project created since the plugin was loaded has no switch of Telegram yet: that is on, as it is after the
+   * next load.
    */
   private List<SenderCase> getRules(Project project) {
     if (!isEnabled(project, ProjectAttributeEnum.NOTIFICATIONS_ENABLED.getAttribute(), false)
@@ -225,8 +242,8 @@ public class TelegramLaunchFinishEventListener implements
       return List.of();
     }
     return project.getSenderCases().stream().filter(SenderCase::isEnabled)
-        .filter(rule -> TelegramSender.RULE_TYPE.equals(rule.getType())).sorted(Comparator.comparing(SenderCase::getId))
-        .toList();
+        .filter(rule -> TelegramSender.RULE_TYPE.equals(rule.getType()))
+        .filter(rule -> RuleSettings.of(rule).isAutomatic()).sorted(Comparator.comparing(SenderCase::getId)).toList();
   }
 
   private static boolean isEnabled(Project project, String attribute, boolean byDefault) {

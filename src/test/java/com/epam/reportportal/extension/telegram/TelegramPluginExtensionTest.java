@@ -1,12 +1,15 @@
 package com.epam.reportportal.extension.telegram;
 
+import static com.epam.reportportal.extension.telegram.TestSecrets.SECRETS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.epam.reportportal.extension.common.IntegrationTypeProperties;
 import com.epam.reportportal.extension.event.LaunchFinishedPluginEvent;
 import com.epam.reportportal.extension.event.PluginEvent;
+import com.epam.reportportal.extension.telegram.rule.RuleSecrets;
 import com.epam.ta.reportportal.dao.IntegrationTypeRepository;
 import com.epam.ta.reportportal.dao.LaunchRepository;
 import com.epam.ta.reportportal.dao.ProjectRepository;
@@ -28,18 +31,23 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
+import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Starts and stops the plugin as ReportPortal does.
@@ -47,6 +55,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 class TelegramPluginExtensionTest {
 
   private static EmbeddedPostgres postgres;
+  private static DataSource source;
   private static JdbcTemplate database;
 
   /** How many transactions the plugin has asked for: one for a finished launch, in a thread of its own. */
@@ -55,8 +64,9 @@ class TelegramPluginExtensionTest {
 
   @BeforeAll
   static void start() throws IOException {
-    postgres = EmbeddedPostgres.start();
-    database = new JdbcTemplate(postgres.getPostgresDatabase());
+    postgres = TestDatabase.start();
+    source = postgres.getPostgresDatabase();
+    database = new JdbcTemplate(source);
   }
 
   @AfterAll
@@ -70,13 +80,15 @@ class TelegramPluginExtensionTest {
   @BeforeEach
   void createTables() {
     database.execute("""
-        DROP TABLE IF EXISTS project_attribute, attribute, project;
+        DROP TABLE IF EXISTS project_attribute, attribute, sender_case, project;
         CREATE TABLE project (id BIGINT PRIMARY KEY);
         CREATE TABLE attribute (id BIGSERIAL PRIMARY KEY, name VARCHAR(256));
         CREATE TABLE project_attribute (
           attribute_id BIGINT REFERENCES attribute (id), value VARCHAR(256) NOT NULL,
           project_id BIGINT REFERENCES project (id), PRIMARY KEY (attribute_id, project_id),
           CONSTRAINT unique_attribute_per_project UNIQUE (attribute_id, project_id));
+        CREATE TABLE sender_case (id BIGINT PRIMARY KEY, project_id BIGINT REFERENCES project (id), rule_type VARCHAR(55),
+          rule_details JSONB);
         INSERT INTO project SELECT generate_series(1, 50)""");
   }
 
@@ -91,6 +103,38 @@ class TelegramPluginExtensionTest {
       create(context);
       assertEquals(Map.of("true", 50L, "false", 1L), countSwitches());
     }
+  }
+
+  @Test
+  void encryptsTokensOfSavedRules() throws InterruptedException {
+    database.update("INSERT INTO sender_case VALUES (1, 1, 'telegram', '{\"options\": {\"apiKey\": \"1:key\"}}')");
+    try (AnnotationConfigApplicationContext context = context()) {
+      create(context);
+      for (int time = 0; time < 1000 && "1:key".equals(getToken()); time++) {
+        Thread.sleep(10);
+      }
+      assertEquals("1:key", SECRETS.show(1L, RuleSecrets.TOKEN, getToken()));
+      assertNotEquals("1:key", getToken());
+    }
+  }
+
+  /**
+   * ReportPortal loads a plugin in a transaction of its own, where the database refuses everything after an error.
+   */
+  @Test
+  void keepsTransactionItIsLoadedInWhenRulesCannotBeEncrypted() {
+    database.execute("DROP TABLE sender_case");
+    try (AnnotationConfigApplicationContext context = context()) {
+      new TransactionTemplate(new DataSourceTransactionManager(source)).executeWithoutResult(status -> {
+        create(context);
+        assertEquals(50, database.queryForObject("SELECT count(*) FROM project", Integer.class));
+      });
+      assertEquals(Map.of("true", 50L), countSwitches());
+    }
+  }
+
+  private static String getToken() {
+    return database.queryForObject("SELECT rule_details #>> '{options,apiKey}' FROM sender_case WHERE id = 1", String.class);
   }
 
   @Test
@@ -147,6 +191,19 @@ class TelegramPluginExtensionTest {
     }
   }
 
+  /**
+   * The names the page and the README have.
+   */
+  @Test
+  void hasItsCommands() {
+    try (AnnotationConfigApplicationContext context = context()) {
+      TelegramPluginExtension extension = create(context);
+      for (String name : List.of("previewMessage", "sendReport", "hideSecrets", "showChats")) {
+        assertEquals(name, extension.getCommonCommand(name).getName());
+      }
+    }
+  }
+
   @Test
   void hearsNothingAfterItIsStopped() throws InterruptedException {
     try (AnnotationConfigApplicationContext context = context()) {
@@ -188,6 +245,7 @@ class TelegramPluginExtensionTest {
         Map.of(IntegrationTypeProperties.RESOURCES_DIRECTORY.getAttribute(), "src/main/resources"));
     context.getAutowireCapableBeanFactory().autowireBean(extension);
     context.getAutowireCapableBeanFactory().initializeBean(extension, "telegram");
+    context.addApplicationListener((ApplicationListener<ContextClosedEvent>) event -> extension.destroy());
     return extension;
   }
 
@@ -197,11 +255,12 @@ class TelegramPluginExtensionTest {
     type.getDetails().setDetails(new HashMap<>());
     AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
     ConfigurableListableBeanFactory beans = context.getBeanFactory();
-    beans.registerSingleton("dataSource", postgres.getPostgresDatabase());
+    beans.registerSingleton("dataSource", source);
     beans.registerSingleton("launchRepository", stub(LaunchRepository.class, null));
     beans.registerSingleton("projectRepository", stub(ProjectRepository.class, null));
     beans.registerSingleton("testItemRepository", stub(TestItemRepository.class, null));
     beans.registerSingleton("userRepository", stub(UserRepository.class, null));
+    beans.registerSingleton("strongEncryptor", TestSecrets.createEncryptor("the key of ReportPortal"));
     beans.registerSingleton("integrationTypeRepository", stub(IntegrationTypeRepository.class, type));
     beans.registerSingleton("transactionManager", new PlatformTransactionManager() {
       @Override

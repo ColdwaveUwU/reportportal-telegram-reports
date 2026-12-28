@@ -25,15 +25,20 @@ import com.epam.reportportal.extension.ReportPortalExtensionPoint;
 import com.epam.reportportal.extension.common.IntegrationTypeProperties;
 import com.epam.reportportal.extension.event.PluginEvent;
 import com.epam.reportportal.extension.telegram.analysis.AnalysisWaiter;
+import com.epam.reportportal.extension.telegram.command.HideSecretsCommand;
 import com.epam.reportportal.extension.telegram.command.PreviewMessageCommand;
 import com.epam.reportportal.extension.telegram.command.SendReportCommand;
+import com.epam.reportportal.extension.telegram.command.ShowChatsCommand;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparator;
 import com.epam.reportportal.extension.telegram.event.launch.TelegramLaunchFinishEventListener;
 import com.epam.reportportal.extension.telegram.event.plugin.PluginEventListener;
 import com.epam.reportportal.extension.telegram.info.impl.PluginInfoProviderImpl;
+import com.epam.reportportal.extension.telegram.rule.RuleSecrets;
+import com.epam.reportportal.extension.telegram.rule.SecretsWatch;
 import com.epam.reportportal.extension.telegram.rule.SenderCaseMatcher;
 import com.epam.reportportal.extension.telegram.sender.MessageBuilder;
 import com.epam.reportportal.extension.telegram.sender.MessageQueue;
+import com.epam.reportportal.extension.telegram.sender.TelegramMessage;
 import com.epam.reportportal.extension.telegram.sender.TelegramSender;
 import com.epam.reportportal.extension.telegram.utils.MemoizingSupplier;
 import com.epam.ta.reportportal.commons.ReportPortalUser;
@@ -49,11 +54,13 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Supplier;
 import javax.sql.DataSource;
 import org.apache.commons.lang3.StringUtils;
+import org.jasypt.encryption.pbe.StandardPBEStringEncryptor;
 import org.pf4j.Extension;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -97,6 +104,8 @@ public class TelegramPluginExtension implements ReportPortalExtensionPoint, Disp
 
   private static final Duration ANALYSIS_POLL = Duration.ofSeconds(15);
 
+  private static final Duration SECRETS_POLL = Duration.ofMinutes(1);
+
   /**
    * Several, so that a chat Telegram is slow with does not hold the others up.
    */
@@ -120,6 +129,8 @@ public class TelegramPluginExtension implements ReportPortalExtensionPoint, Disp
   private final Supplier<MessageBuilder> messageBuilderSupplier;
 
   private final Supplier<SenderCaseMatcher> senderCaseMatcher;
+
+  private final Supplier<RuleSecrets> secretsSupplier;
 
   private final Supplier<TelegramSender> senderSupplier;
 
@@ -148,6 +159,12 @@ public class TelegramPluginExtension implements ReportPortalExtensionPoint, Disp
   @Autowired
   private UserRepository userRepository;
 
+  /**
+   * What ReportPortal has for the passwords of integrations, the stronger of the two; both have the same key.
+   */
+  @Autowired
+  private StandardPBEStringEncryptor encryptor;
+
   @Autowired
   private PlatformTransactionManager transactionManager;
 
@@ -171,12 +188,14 @@ public class TelegramPluginExtension implements ReportPortalExtensionPoint, Disp
         new LaunchComparator(dataSource, id -> launchRepository.findById(id))::compare,
         id -> userRepository.findLoginById(id)));
 
+    secretsSupplier = new MemoizingSupplier<>(() -> new RuleSecrets(encryptor));
+
     senderSupplier = new MemoizingSupplier<>(
-        () -> new TelegramSender(messageBuilderSupplier.get(), createRestTemplate(),
+        () -> new TelegramSender(messageBuilderSupplier.get(), secretsSupplier.get(), createRestTemplate(),
             StringUtils.defaultIfBlank(applicationContext.getEnvironment().getProperty(API_URL_PROPERTY), API_URL)));
 
     messageQueueSupplier = new MemoizingSupplier<>(
-        () -> new MessageQueue(senderSupplier.get()::send, executor, System::nanoTime));
+        () -> new MessageQueue(this::renew, senderSupplier.get()::send, executor, System::nanoTime));
 
     analysisWaiterSupplier = new MemoizingSupplier<>(
         () -> new AnalysisWaiter(dataSource, executor, ANALYSIS_POLL, System::nanoTime));
@@ -185,6 +204,10 @@ public class TelegramPluginExtension implements ReportPortalExtensionPoint, Disp
         () -> new TelegramLaunchFinishEventListener(projectRepository, launchRepository, senderCaseMatcher.get(),
             senderSupplier.get(), messageQueueSupplier.get(), analysisWaiterSupplier.get(), createReadingTransaction(),
             executor));
+  }
+
+  private Optional<TelegramMessage> renew(TelegramMessage message) {
+    return launchFinishEventListenerSupplier.get().renew(message);
   }
 
   /**
@@ -210,14 +233,15 @@ public class TelegramPluginExtension implements ReportPortalExtensionPoint, Disp
   }
 
   /**
-   * The listeners come last: ReportPortal forgets an extension that has failed to start and makes another one, and
-   * nothing would remove the listeners of the first.
+   * The listeners and the watch come last: ReportPortal forgets an extension that has failed to start and makes another
+   * one, and nothing would stop those of the first.
    */
   @PostConstruct
   public void createIntegration() {
     runScript();
     List<ApplicationListener<?>> listeners = getListeners();
     listeners.forEach(getEventMulticaster()::addApplicationListener);
+    new SecretsWatch(secretsSupplier, dataSource).start(executor, SECRETS_POLL);
   }
 
   /**
@@ -281,8 +305,12 @@ public class TelegramPluginExtension implements ReportPortalExtensionPoint, Disp
             TelegramPluginExtension::getCurrentUser));
     pluginCommands.put(SendReportCommand.NAME,
         new SendReportCommand(() -> projectRepository, () -> launchRepository, senderCaseMatcher,
-            messageBuilderSupplier, senderSupplier, TelegramPluginExtension::getCurrentUser,
+            messageBuilderSupplier, senderSupplier, secretsSupplier, TelegramPluginExtension::getCurrentUser,
             createReadingTransaction()));
+    pluginCommands.put(HideSecretsCommand.NAME,
+        new HideSecretsCommand(secretsSupplier, TelegramPluginExtension::getCurrentUser));
+    pluginCommands.put(ShowChatsCommand.NAME,
+        new ShowChatsCommand(secretsSupplier, TelegramPluginExtension::getCurrentUser));
     return pluginCommands;
   }
 }
