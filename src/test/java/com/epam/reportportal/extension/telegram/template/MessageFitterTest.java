@@ -124,7 +124,7 @@ class MessageFitterTest {
   void namesSizeOverLimit() {
     String text = "<a href=\"https://example.org/" + "x".repeat(33_000) + "\">x</a>";
     assertEquals(List.of("longer than 32768 bytes with the tags and the links"), TelegramHtml.findProblems(text));
-    assertTrue(TelegramHtml.isShortEnough(TelegramHtml.cutEnd(text)));
+    assertTrue(TelegramHtml.isShortEnough(TelegramHtml.cutEnd(text, "")));
     assertFalse(TelegramHtml.isShortEnough(text));
   }
 

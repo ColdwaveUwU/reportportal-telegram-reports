@@ -38,6 +38,7 @@ import com.epam.reportportal.extension.telegram.rule.SecretsWatch;
 import com.epam.reportportal.extension.telegram.rule.SenderCaseMatcher;
 import com.epam.reportportal.extension.telegram.sender.MessageBuilder;
 import com.epam.reportportal.extension.telegram.sender.MessageQueue;
+import com.epam.reportportal.extension.telegram.sender.SentMessages;
 import com.epam.reportportal.extension.telegram.sender.TelegramMessage;
 import com.epam.reportportal.extension.telegram.sender.TelegramSender;
 import com.epam.reportportal.extension.telegram.utils.MemoizingSupplier;
@@ -191,7 +192,8 @@ public class TelegramPluginExtension implements ReportPortalExtensionPoint, Disp
     secretsSupplier = new MemoizingSupplier<>(() -> new RuleSecrets(encryptor));
 
     senderSupplier = new MemoizingSupplier<>(
-        () -> new TelegramSender(messageBuilderSupplier.get(), secretsSupplier.get(), createRestTemplate(),
+        () -> new TelegramSender(messageBuilderSupplier.get(), secretsSupplier.get(),
+            new SentMessages(dataSource, createTransaction()), createRestTemplate(),
             StringUtils.defaultIfBlank(applicationContext.getEnvironment().getProperty(API_URL_PROPERTY), API_URL)));
 
     messageQueueSupplier = new MemoizingSupplier<>(
@@ -214,9 +216,17 @@ public class TelegramPluginExtension implements ReportPortalExtensionPoint, Disp
    * A transaction that writes nothing at its end: Hibernate takes every rule that was read for a changed one.
    */
   private TransactionTemplate createReadingTransaction() {
+    TransactionTemplate transaction = createTransaction();
+    transaction.setReadOnly(true);
+    return transaction;
+  }
+
+  /**
+   * One of its own, whatever is going on around it.
+   */
+  private TransactionTemplate createTransaction() {
     TransactionTemplate transaction = new TransactionTemplate(transactionManager);
     transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-    transaction.setReadOnly(true);
     return transaction;
   }
 
@@ -303,14 +313,18 @@ public class TelegramPluginExtension implements ReportPortalExtensionPoint, Disp
     pluginCommands.put(PreviewMessageCommand.NAME,
         new PreviewMessageCommand(id -> launchRepository.findById(id), messageBuilderSupplier,
             TelegramPluginExtension::getCurrentUser));
-    pluginCommands.put(SendReportCommand.NAME,
-        new SendReportCommand(() -> projectRepository, () -> launchRepository, senderCaseMatcher,
-            messageBuilderSupplier, senderSupplier, secretsSupplier, TelegramPluginExtension::getCurrentUser,
-            createReadingTransaction()));
+    pluginCommands.put(SendReportCommand.NAME, createSendingCommand(false));
+    pluginCommands.put(SendReportCommand.REPLY_NAME, createSendingCommand(true));
     pluginCommands.put(HideSecretsCommand.NAME,
         new HideSecretsCommand(secretsSupplier, TelegramPluginExtension::getCurrentUser));
     pluginCommands.put(ShowChatsCommand.NAME,
         new ShowChatsCommand(secretsSupplier, TelegramPluginExtension::getCurrentUser));
     return pluginCommands;
+  }
+
+  private SendReportCommand createSendingCommand(boolean isReply) {
+    return new SendReportCommand(() -> projectRepository, () -> launchRepository, senderCaseMatcher,
+        messageBuilderSupplier, senderSupplier, secretsSupplier, TelegramPluginExtension::getCurrentUser,
+        createReadingTransaction(), isReply);
   }
 }

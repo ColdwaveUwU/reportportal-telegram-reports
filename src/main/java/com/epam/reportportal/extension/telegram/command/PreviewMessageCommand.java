@@ -48,20 +48,25 @@ public class PreviewMessageCommand implements CommonPluginCommand<Map<String, Ob
 
   /**
    * @param params {@code launchId}, {@code launchLink} and the details of a rule: {@code messageTemplate},
-   *               {@code condition}, {@code comparedBy}, {@code timeZone}, {@code language}, {@code failureLine}; the
-   *               project is put by ReportPortal. Without a launch only what does not depend on one is of use: the keys
-   *               of the values, the problems and the settings
+   *               {@code condition}, {@code comparedBy}, {@code timeZone}, {@code language}, {@code failureLine},
+   *               {@code triage}, {@code triageText}, {@code triageReply}; with {@code reply} the message is the reply that
+   *               tells that the triage is done. The project is put by ReportPortal. Without a launch only what does not
+   *               depend on one is of use: the keys of the values, the problems and the settings
    * @return the {@code message}, its {@code length} and the {@code limit} of it, {@code problems} and {@code notes};
    *     {@code isDue} - whether the launch meets the condition - or {@code conditionProblem}; {@code values} - what a
    *     template can show, by the keys; {@code settings} - what the rule has after the defaults are taken;
-   *     {@code defaultTemplate} - the template of a rule without one
+   *     {@code defaultTemplate} and {@code defaultReply} - the templates of a rule without its own
    */
   @Override
   public Map<String, Object> executeCommand(Map<String, Object> params) {
     Launch launch = findLaunch(Objects.toString(params.get("launchId"), ""), params.get("projectId"));
     RuleSettings settings = RuleSettings.of(params);
-    LaunchMessage message = messageBuilder.get().build(String.valueOf(params.get("projectName")), launch,
-        Objects.toString(params.get("launchLink"), ""), settings);
+    MessageBuilder builder = messageBuilder.get();
+    String project = String.valueOf(params.get("projectName"));
+    String launchLink = Objects.toString(params.get("launchLink"), "");
+    LaunchMessage message = Boolean.TRUE.equals(params.get("reply"))
+        ? builder.buildReply(project, launch, launchLink, settings, "")
+        : builder.build(project, launch, launchLink, settings);
     boolean isDue = false;
     String conditionProblem = "";
     try {
@@ -72,10 +77,12 @@ public class PreviewMessageCommand implements CommonPluginCommand<Map<String, Ob
     /* Before the values: all of them are asked for there, those of the comparison too, and it may leave a note. */
     List<String> notes = List.copyOf(message.notes());
     Map<String, String> values = message.values().toPlainText();
-    return Map.of("message", message.text(), "length", TelegramHtml.toPlainText(message.text()).length(),
-        "limit", TelegramHtml.LENGTH_LIMIT, "problems", message.problems(), "notes", notes,
-        "isDue", isDue, "conditionProblem", conditionProblem, "values", values, "settings", describe(settings),
-        "defaultTemplate", messageBuilder.get().getDefaultTemplate());
+    return Map.ofEntries(Map.entry("message", message.text()),
+        Map.entry("length", TelegramHtml.toPlainText(message.text()).length()),
+        Map.entry("limit", TelegramHtml.LENGTH_LIMIT), Map.entry("problems", message.problems()),
+        Map.entry("notes", notes), Map.entry("isDue", isDue), Map.entry("conditionProblem", conditionProblem),
+        Map.entry("values", values), Map.entry("settings", describe(settings)),
+        Map.entry("defaultTemplate", builder.getDefaultTemplate()), Map.entry("defaultReply", builder.getDefaultReply()));
   }
 
   private static Map<String, Object> describe(RuleSettings settings) {

@@ -29,9 +29,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.apache.commons.codec.digest.DigestUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,6 +47,10 @@ import org.springframework.transaction.support.TransactionOperations;
 public class SendReportCommand implements CommonPluginCommand<Map<String, Object>> {
 
   public static final String NAME = "sendReport";
+  /**
+   * Not an option of the first command: an earlier version of the plugin would not notice it and would send a whole report.
+   */
+  public static final String REPLY_NAME = "sendReply";
 
   private static final Logger LOGGER = LoggerFactory.getLogger(SendReportCommand.class);
 
@@ -61,15 +67,18 @@ public class SendReportCommand implements CommonPluginCommand<Map<String, Object
   private final Supplier<RuleSecrets> secrets;
   private final Supplier<ReportPortalUser> currentUser;
   private final TransactionOperations transaction;
+  private final boolean isReply;
 
   /**
    * @param transaction one of its own and only for reading: ReportPortal runs a command in a transaction that at its end
    *                    writes the rules back as they were read, over what has been changed in them meanwhile
+   * @param isReply     whether the command tells that the triage of a launch is done, in reply to the message about it; only
+   *                    the rules with the triage do that
    */
   public SendReportCommand(Supplier<ProjectRepository> projects, Supplier<LaunchRepository> launches,
       Supplier<SenderCaseMatcher> matcher, Supplier<MessageBuilder> messageBuilder,
       Supplier<TelegramSender> sender, Supplier<RuleSecrets> secrets, Supplier<ReportPortalUser> currentUser,
-      TransactionOperations transaction) {
+      TransactionOperations transaction, boolean isReply) {
     this.projects = projects;
     this.launches = launches;
     this.matcher = matcher;
@@ -78,15 +87,17 @@ public class SendReportCommand implements CommonPluginCommand<Map<String, Object
     this.secrets = secrets;
     this.currentUser = currentUser;
     this.transaction = transaction;
+    this.isReply = isReply;
   }
 
   @Override
   public String getName() {
-    return NAME;
+    return isReply ? REPLY_NAME : NAME;
   }
 
   /**
-   * @param params {@code launchId}; optional {@code ruleId}, {@code text} - a template in place of the rule's own -,
+   * @param params {@code launchId}; optional {@code ruleId}, {@code text} - what to send in place of the message or of the
+   *               reply of the rule -, {@code template} - only the template of the message is another one -,
    *               {@code launchLink} and {@code preview} - send nothing; the project is put by ReportPortal
    * @return {@code sent} - the names of the rules, {@code failed} - the reasons by the names of the rules; for a preview
    *     {@code messages} - what each rule would send and to which chat; those who may not change the rules get a mark in
@@ -104,7 +115,7 @@ public class SendReportCommand implements CommonPluginCommand<Map<String, Object
   private Map<String, Object> preview(Request request) {
     boolean isChatShown = Rights.mayChangeRules(currentUser.get(), request.project().getId());
     return Map.of("messages", request.rules().stream().map(rule -> {
-      RuleSettings settings = RuleSettings.of(rule).withTemplate(request.text());
+      RuleSettings settings = RuleSettings.of(rule);
       LaunchMessage message = resolve(request, settings);
       List<String> problems = new ArrayList<>(message.problems());
       problems.addAll(TelegramSender.findGaps(settings));
@@ -149,8 +160,9 @@ public class SendReportCommand implements CommonPluginCommand<Map<String, Object
     boolean isChatShown = Rights.mayChangeRules(currentUser.get(), params.get("projectId"));
     List<String> sent = new ArrayList<>();
     Optional<Failure> unreachable = Optional.empty();
+    Function<TelegramMessage, Optional<Failure>> sending = isReply ? sender.get()::reply : sender.get()::send;
     for (TelegramMessage message : messages) {
-      Optional<Failure> failure = unreachable.isPresent() ? unreachable : sender.get().send(message);
+      Optional<Failure> failure = unreachable.isPresent() ? unreachable : sending.apply(message);
       failure.ifPresentOrElse(reason -> {
         LOGGER.error("The message of {} is not sent: {}", message, reason.reason());
         failed.put(message.rule(), isChatShown ? reason.reason() : hideChat(reason.reason()));
@@ -167,7 +179,7 @@ public class SendReportCommand implements CommonPluginCommand<Map<String, Object
     List<TelegramMessage> messages = new ArrayList<>();
     for (SenderCase rule : request.rules()) {
       try {
-        RuleSettings settings = RuleSettings.of(rule).withTemplate(request.text());
+        RuleSettings settings = RuleSettings.of(rule);
         LaunchMessage message = resolve(request, settings);
         if (message.problems().isEmpty()) {
           messages.add(address(request, rule, settings, message));
@@ -186,8 +198,13 @@ public class SendReportCommand implements CommonPluginCommand<Map<String, Object
   }
 
   private LaunchMessage resolve(Request request, RuleSettings settings) {
-    return messageBuilder.get()
-        .build(request.project().getName(), request.launch(), request.launchLink(), settings);
+    MessageBuilder builder = messageBuilder.get();
+    String project = request.project().getName();
+    if (isReply) {
+      return builder.buildReply(project, request.launch(), request.launchLink(), settings, request.text());
+    }
+    return builder.build(project, request.launch(), request.launchLink(), StringUtils.isBlank(request.text())
+        ? settings.withTemplate(request.template()) : settings.withText(request.text()));
   }
 
   private TelegramMessage address(Request request, SenderCase rule, RuleSettings settings, LaunchMessage message) {
@@ -202,7 +219,8 @@ public class SendReportCommand implements CommonPluginCommand<Map<String, Object
     Project project = projects.get().findById(projectId)
         .orElseThrow(() -> new ReportPortalException(ErrorType.PROJECT_NOT_FOUND, projectId));
     return new Request(project, launch, Objects.toString(params.get("launchLink"), ""),
-        Objects.toString(params.get("text"), ""), findRules(project, launch, params.get("ruleId")));
+        Objects.toString(params.get("text"), ""), Objects.toString(params.get("template"), ""),
+        findRules(project, launch, params.get("ruleId")));
   }
 
   private List<SenderCase> findRules(Project project, Launch launch, Object ruleId) {
@@ -210,10 +228,13 @@ public class SendReportCommand implements CommonPluginCommand<Map<String, Object
         .filter(rule -> TelegramSender.RULE_TYPE.equals(rule.getType()))
         .filter(rule -> ruleId == null ? rule.isEnabled() && matcher.get().isLaunchMatched(rule, launch)
             : String.valueOf(rule.getId()).equals(String.valueOf(ruleId)))
+        .filter(rule -> !isReply || RuleSettings.of(rule).triage().isOn())
         .sorted(Comparator.comparing(SenderCase::getId)).toList();
     if (rules.isEmpty()) {
+      String triage = isReply ? " with Triage on" : "";
       throw new ReportPortalException(BAD_REQUEST_ERROR, ruleId == null
-          ? "No enabled Telegram rule of the project fits the launch" : "The project has no Telegram rule " + ruleId);
+          ? "No enabled Telegram rule of the project" + triage + " fits the launch"
+          : "The project has no Telegram rule " + ruleId + triage);
     }
     return rules;
   }
@@ -221,7 +242,8 @@ public class SendReportCommand implements CommonPluginCommand<Map<String, Object
   /**
    * What is asked for, as it is in the database.
    */
-  private record Request(Project project, Launch launch, String launchLink, String text, List<SenderCase> rules) {
+  private record Request(Project project, Launch launch, String launchLink, String text, String template,
+                         List<SenderCase> rules) {
 
   }
 }

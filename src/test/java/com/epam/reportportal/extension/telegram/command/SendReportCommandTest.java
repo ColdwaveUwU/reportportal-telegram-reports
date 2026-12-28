@@ -12,6 +12,8 @@ import com.epam.reportportal.extension.telegram.rule.RuleSecrets;
 import com.epam.reportportal.extension.telegram.rule.RuleSettings;
 import com.epam.reportportal.extension.telegram.rule.SenderCaseMatcher;
 import com.epam.reportportal.extension.telegram.sender.MessageBuilder;
+import com.epam.reportportal.extension.telegram.sender.SentMessages;
+import com.epam.reportportal.extension.telegram.sender.TelegramMessage;
 import com.epam.reportportal.extension.telegram.sender.TelegramSender;
 import com.epam.reportportal.rules.exception.ReportPortalException;
 import com.epam.ta.reportportal.commons.ReportPortalUser;
@@ -50,6 +52,8 @@ class SendReportCommandTest {
   private final Map<List<String>, LaunchComparison> comparisons = new HashMap<>();
   /** Of the first rule, over the usual ones. */
   private final Map<String, Object> settings = new HashMap<>();
+  /** The ids of the sent messages by the rules and the launches. */
+  private final Map<String, Long> remembered = new HashMap<>();
   private String refusal = "";
   private int refusalStatus = 400;
   private boolean isUnreachable;
@@ -210,6 +214,54 @@ class SendReportCommandTest {
   }
 
   @Test
+  void repliesToMessageOfRuleWithTriage() {
+    settings.putAll(Map.of("triage", true, "triageText", "/check {link}", "triageReply", "done {name}"));
+    Map<String, Object> done = Map.of("launchId", 5, "launchLink", "https://rp.example/5", "reply", true);
+
+    assertEquals(Map.of("sent", List.of("desktop"), "failed", Map.of()), send(done));
+    send(Map.of("launchId", 5, "launchLink", "https://rp.example/5"));
+    send(done);
+    send(Map.of("launchId", 5, "ruleId", 1, "reply", true, "text", "<b>2 new bugs</b> in {name}"));
+
+    assertEquals(List.of("key 1: done Desktop", "key 1: rule of Desktop\n\n<code>/check https://rp.example/5</code>",
+        "key 1: done Desktop - in reply to 102", "key 1: <b>2 new bugs</b> in Desktop - in reply to 102"), sent);
+  }
+
+  @Test
+  void onlyWholeTextHasNothingToCopy() {
+    settings.putAll(Map.of("triage", true, "triageText", "/check"));
+    send(Map.of("launchId", 5, "ruleId", 1, "template", "{name} now"));
+    send(Map.of("launchId", 5, "ruleId", 1, "template", " "));
+    send(Map.of("launchId", 5, "ruleId", 1, "text", "2 new bugs in {name}", "template", "{name} now"));
+    assertEquals(List.of("key 1: Desktop now\n\n<code>/check</code>", "key 1: rule of Desktop\n\n<code>/check</code>",
+        "key 1: 2 new bugs in Desktop"), sent);
+  }
+
+  @Test
+  void previewShowsReply() {
+    settings.put("triage", true);
+    List<Map<String, Object>> messages = preview(Map.of("launchId", 5, "reply", true));
+    assertEquals(1, messages.size());
+    assertTrue(String.valueOf(messages.get(0).get("message")).startsWith("✅ <b>Triage is done:</b>"), messages.toString());
+    assertEquals("done", preview(Map.of("launchId", 5, "reply", true, "text", "done")).get(0).get("message"));
+    assertEquals(List.of(), sent);
+  }
+
+  @Test
+  void repliesOnlyWhereTriageIsOn() {
+    settings.put("triageText", "/check");
+    Map<String, Map<String, Object>> refusals = Map.of(
+        "No enabled Telegram rule of the project with Triage on fits the launch", Map.of("launchId", 5, "reply", true),
+        "The project has no Telegram rule 1 with Triage on", Map.of("launchId", 5, "ruleId", 1, "reply", true),
+        "The project has no Telegram rule 99", Map.of("launchId", 5, "ruleId", 99));
+    refusals.forEach((reason, request) -> {
+      String told = assertThrows(ReportPortalException.class, () -> send(request)).getMessage();
+      assertTrue(told.contains(reason), told);
+    });
+    assertEquals(List.of(), sent);
+  }
+
+  @Test
   void refusesForeignLaunchAndRule() {
     assertThrows(ReportPortalException.class, () -> send(Map.of("launchId", 6)));
     assertThrows(ReportPortalException.class, () -> send(Map.of("launchId", 5, "ruleId", 4)));
@@ -248,9 +300,20 @@ class SendReportCommandTest {
         rule(5, "nothing to say", "@channel", Set.of(), true))));
     MessageBuilder builder = new MessageBuilder(Path.of("src/main/resources/message-template/template.txt"),
         (id, attributes) -> Optional.ofNullable(comparisons.get(attributes)), id -> Optional.empty());
-    TelegramSender sender = new TelegramSender(builder, SECRETS, new RestTemplate(), "https://telegram.example") {
+    SentMessages messages = new SentMessages(null, null) {
       @Override
-      public void sendMessage(String apiKey, String chatId, String message, Map<String, Object> options) {
+      public void remember(TelegramMessage message, long id) {
+        remembered.put(message.toString(), id);
+      }
+
+      @Override
+      public Optional<Long> find(TelegramMessage message) {
+        return Optional.ofNullable(remembered.get(message.toString()));
+      }
+    };
+    TelegramSender sender = new TelegramSender(builder, SECRETS, messages, new RestTemplate(), "https://telegram.example") {
+      @Override
+      public long sendMessage(String apiKey, String chatId, String message, Map<String, Object> options) {
         assertEquals(0, openTransactions, "the database is held while Telegram answers");
         tries++;
         if (isUnreachable) {
@@ -259,10 +322,13 @@ class SendReportCommandTest {
         if (!refusal.isEmpty()) {
           throw HttpClientErrorException.create(HttpStatus.valueOf(refusalStatus), "", new HttpHeaders(), refusal.getBytes(), null);
         }
-        sent.add(apiKey + " " + chatId + ": " + message);
+        sent.add(apiKey + " " + chatId + ": " + message + (options.get("reply_parameters") instanceof Map<?, ?> reply
+            ? " - in reply to " + reply.get("message_id") : ""));
+        return 100 + sent.size();
       }
     };
     Map<String, Object> params = new HashMap<>(request);
+    boolean isReply = params.remove("reply") != null;
     params.put("projectId", 1L);
     params.put("projectName", "demo");
     return new SendReportCommand(() -> repository(ProjectRepository.class, Map.of(1L, project)),
@@ -278,7 +344,7 @@ class SendReportCommandTest {
               openTransactions--;
             }
           }
-        }).executeCommand(params);
+        }, isReply).executeCommand(params);
   }
 
   @SuppressWarnings("unchecked")

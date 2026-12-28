@@ -427,7 +427,7 @@ class TelegramLaunchFinishEventListenerTest {
         new MessageBuilder(Path.of("src/main/resources/message-template/template.txt"), (launchId, keys) -> {
           comparedBy = keys;
           return comparison.get();
-        }, id -> Optional.empty()), SECRETS, telegram, "https://proxy.example/");
+        }, id -> Optional.empty()), SECRETS, null, telegram, "https://proxy.example/");
     TransactionOperations transaction = new TransactionOperations() {
       @Override
       public <T> T execute(TransactionCallback<T> action) {

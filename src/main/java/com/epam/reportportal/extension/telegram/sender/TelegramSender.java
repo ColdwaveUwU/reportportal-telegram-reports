@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.LongConsumer;
 import java.util.regex.Pattern;
 import javax.net.ssl.SSLHandshakeException;
 import org.apache.commons.lang3.StringUtils;
@@ -54,15 +55,18 @@ public class TelegramSender {
 
   private final MessageBuilder messageBuilder;
   private final RuleSecrets secrets;
+  private final SentMessages sentMessages;
   private final RestTemplate restTemplate;
   private final String apiUrl;
 
   /**
    * @param apiUrl the address of the Bot API: that of Telegram, or of a proxy or a server of your own
    */
-  public TelegramSender(MessageBuilder messageBuilder, RuleSecrets secrets, RestTemplate restTemplate, String apiUrl) {
+  public TelegramSender(MessageBuilder messageBuilder, RuleSecrets secrets, SentMessages sentMessages,
+      RestTemplate restTemplate, String apiUrl) {
     this.messageBuilder = messageBuilder;
     this.secrets = secrets;
+    this.sentMessages = sentMessages;
     this.restTemplate = restTemplate;
     this.apiUrl = StringUtils.removeEnd(apiUrl, "/");
   }
@@ -108,19 +112,45 @@ public class TelegramSender {
   }
 
   /**
-   * Sends a message once. The text of a connection error is not given away, since it holds the address with the bot key.
-   * A rule added on the Notifications page of ReportPortal has no key and no chat yet, unlike a duplicate made there.
+   * Sends a message once, and remembers it when there may be a reply to it.
    *
    * @return why the message is not sent, empty when it is
    */
   public Optional<Failure> send(TelegramMessage message) {
+    return send(message, message.settings().options(), id -> {
+      if (id != 0 && message.settings().triage().isOn()) {
+        sentMessages.remember(message, id);
+      }
+    });
+  }
+
+  /**
+   * Sends a message once, as a reply to the one the rule has sent about the same launch. When there is none, or it has been
+   * deleted from the chat, this is a message like any other.
+   *
+   * @return why the message is not sent, empty when it is
+   */
+  public Optional<Failure> reply(TelegramMessage message) {
+    Map<String, Object> options = new LinkedHashMap<>(message.settings().options());
+    sentMessages.find(message).ifPresent(id -> options.put("reply_parameters",
+        Map.of("message_id", id, "allow_sending_without_reply", true)));
+    return send(message, options, id -> { });
+  }
+
+  /**
+   * The text of a connection error is not given away, since it holds the address with the bot key. A rule added on the
+   * Notifications page of ReportPortal has no key and no chat yet, unlike a duplicate made there.
+   *
+   * @param onSent gets the id of the message in the chat
+   */
+  private Optional<Failure> send(TelegramMessage message, Map<String, Object> options, LongConsumer onSent) {
     RuleSettings settings = message.settings();
     List<String> gaps = findGaps(settings);
     if (!gaps.isEmpty()) {
       return Optional.of(new Failure(Kind.FINAL, String.join("; ", gaps), Duration.ZERO));
     }
     try {
-      sendMessage(settings.apiKey(), settings.chatId(), message.text(), settings.options());
+      onSent.accept(sendMessage(settings.apiKey(), settings.chatId(), message.text(), options));
       return Optional.empty();
     } catch (RestClientResponseException e) {
       return Optional.of(explain(e, settings.apiKey()));
@@ -155,7 +185,7 @@ public class TelegramSender {
     String secret = StringUtils.defaultIfEmpty(StringUtils.substringAfter(apiKey, ":"), apiKey);
     String reason = StringUtils.abbreviate("Telegram answered " + status + " " + StringUtils.replace(body, secret, "***"),
         REASON_LENGTH);
-    JsonNode parameters = readParameters(body);
+    JsonNode parameters = read(body).path("parameters");
     long newChat = parameters.path("migrate_to_chat_id").asLong();
     if (newChat != 0) {
       return new Failure(Kind.FINAL, reason + ": the group has a new id, set " + newChat + " in the rule", Duration.ZERO);
@@ -166,9 +196,9 @@ public class TelegramSender {
         Duration.ofSeconds(seconds));
   }
 
-  private static JsonNode readParameters(String body) {
+  private static JsonNode read(String body) {
     try {
-      return JSON.readTree(body).path("parameters");
+      return JSON.readTree(body);
     } catch (JsonProcessingException e) {
       return MissingNode.getInstance();
     }
@@ -189,10 +219,11 @@ public class TelegramSender {
 
   /**
    * @param options any other fields of the method sendMessage of the Bot API
+   * @return the id of the message in the chat, 0 when the answer does not tell it
    * @throws RestClientResponseException when the message is not accepted; a redirect and a page of a proxy are such an
    *                                     answer as well, though they are no errors of HTTP
    */
-  public void sendMessage(String apiKey, String chatId, String message, Map<String, Object> options) {
+  public long sendMessage(String apiKey, String chatId, String message, Map<String, Object> options) {
     HttpHeaders headers = new HttpHeaders();
     headers.setContentType(MediaType.APPLICATION_JSON);
     Map<String, Object> body = new LinkedHashMap<>(options);
@@ -204,5 +235,6 @@ public class TelegramSender {
       throw new RestClientResponseException("The message is not accepted", answer.getStatusCode(), "", answer.getHeaders(),
           text.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
     }
+    return read(text).path("result").path("message_id").asLong();
   }
 }

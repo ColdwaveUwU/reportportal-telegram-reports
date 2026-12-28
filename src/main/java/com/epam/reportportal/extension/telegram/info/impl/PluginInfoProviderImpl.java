@@ -45,6 +45,7 @@ public class PluginInfoProviderImpl implements PluginInfoProvider {
       <span style="display:block">• a message by a template, with a live preview on a real launch</span>
       <span style="display:block">• a condition to send by, such as {passingRate} &lt; 95 or {newFailures} &gt; 0</span>
       <span style="display:block">• new failures and fixed tests since the previous launch</span>
+      <span style="display:block">• a text to copy for the triage, and a reply to the message when it is done</span>
       <span style="display:block;margin-top:12px">A message is sent by hand from the list of launches, or after the \
       auto-analysis of a launch when Auto-report is on.</span>
       <span style="display:block;margin-top:12px;color:#777">Based on plugin-telegram by EPAM Systems. Not an official \

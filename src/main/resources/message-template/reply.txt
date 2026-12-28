@@ -1,0 +1,7 @@
+✅ <b>Triage is done:</b> <a href="{link}">{name} #{number}</a>
+
+🟥 Product bugs: {statistics$defects$product_bug$total?}
+🟨 Automation bugs: {statistics$defects$automation_bug$total?}
+🟦 System issues: {statistics$defects$system_issue$total?}
+⬜ No defect: {statistics$defects$no_defect$total?}
+⬛ Still to investigate: {statistics$defects$to_investigate$total?}

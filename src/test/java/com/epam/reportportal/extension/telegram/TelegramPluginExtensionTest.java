@@ -93,6 +93,15 @@ class TelegramPluginExtensionTest {
   }
 
   @Test
+  void makesNoTableUntilTriageIsUsed() {
+    try (AnnotationConfigApplicationContext context = context()) {
+      create(context);
+      assertEquals(0, database.queryForObject("SELECT count(*) FROM pg_tables WHERE tablename = 'telegram_message'",
+          Integer.class));
+    }
+  }
+
+  @Test
   void addsSwitchToProjectsThatLackIt() {
     try (AnnotationConfigApplicationContext context = context()) {
       create(context);
@@ -198,7 +207,7 @@ class TelegramPluginExtensionTest {
   void hasItsCommands() {
     try (AnnotationConfigApplicationContext context = context()) {
       TelegramPluginExtension extension = create(context);
-      for (String name : List.of("previewMessage", "sendReport", "hideSecrets", "showChats")) {
+      for (String name : List.of("previewMessage", "sendReport", "sendReply", "hideSecrets", "showChats")) {
         assertEquals(name, extension.getCommonCommand(name).getName());
       }
     }

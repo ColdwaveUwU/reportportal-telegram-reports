@@ -59,6 +59,16 @@ public class MessageBuilder {
    */
   private static final int TEMPLATE_LENGTH = 20_000;
 
+  /**
+   * The template of a reply that has none of its own, beside that of a message.
+   */
+  private static final String DEFAULT_REPLY = "reply.txt";
+
+  /**
+   * How a brace that opens no key is written in a template.
+   */
+  private static final String BRACE = "&#123;";
+
   private final Path defaultTemplate;
 
   private final BiFunction<Long, List<String>, Optional<LaunchComparison>> comparator;
@@ -82,11 +92,33 @@ public class MessageBuilder {
    * @return the template of a rule that has none of its own, as it is written
    */
   public String getDefaultTemplate() {
+    return read(defaultTemplate);
+  }
+
+  /**
+   * @return the template of the reply of a rule that has none of its own
+   */
+  public String getDefaultReply() {
+    return read(defaultTemplate.resolveSibling(DEFAULT_REPLY));
+  }
+
+  private static String read(Path file) {
     try {
-      return Files.readString(defaultTemplate);
+      return Files.readString(file);
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
+  }
+
+  /**
+   * Builds the reply that tells that the triage of a launch is done.
+   *
+   * @param text a template in place of the one of the rule, which stays when the text is blank
+   */
+  public LaunchMessage buildReply(String projectName, Launch launch, String launchLink, RuleSettings settings,
+      String text) {
+    String template = StringUtils.firstNonBlank(text, settings.triage().reply(), getDefaultReply());
+    return build(projectName, launch, launchLink, settings.withText(template));
   }
 
   /**
@@ -98,21 +130,45 @@ public class MessageBuilder {
     LaunchValues values = new LaunchValues(projectName, launch, launchLink,
         () -> compare(launch, settings.comparedBy(), notes::add), logins, settings.style());
     String template = StringUtils.isBlank(settings.template()) ? getDefaultTemplate() : settings.template();
-    if (template.length() > TEMPLATE_LENGTH) {
+    String copied = settings.triage().text();
+    if (template.length() + copied.length() > TEMPLATE_LENGTH) {
       return new LaunchMessage("", List.of("the template is longer than " + TEMPLATE_LENGTH + " characters"), notes,
           values);
     }
-    String text = MessageFitter.fill(template, values, notes::add);
+    String code = writeCopied(copied, values, notes::add);
+    /* The text to copy is no message by itself, when the template has nothing to say. */
+    boolean isEmpty = TelegramHtml.toPlainText(MessageRenderer.render(template, values::write)).isBlank();
+    String text = MessageFitter.fill(code.isEmpty() || isEmpty ? template : template.stripTrailing() + code, values,
+        notes::add);
 
     List<String> problems = new ArrayList<>(TelegramHtml.findProblems(text));
-    MessageRenderer.findUnresolved(template, values::write).forEach(braces -> problems.add(explain(braces, values)));
+    MessageRenderer.findUnresolved(template + "\n" + copied, values::write)
+        .forEach(braces -> problems.add(explain(braces, values)));
     problems.addAll(values.getProblems());
     problems.addAll(settings.style().problems());
     if (!TelegramHtml.isShortEnough(text)) {
       notes.add("The template is too long for Telegram: the end of the message is cut");
-      text = TelegramHtml.cutEnd(text);
+      String after = text.endsWith(code) ? code : "";
+      text = TelegramHtml.cutEnd(StringUtils.removeEnd(text, after), after);
     }
     return new LaunchMessage(text, problems.stream().distinct().toList(), notes, values);
+  }
+
+  /**
+   * Writes the text to copy for the end of a message, as code: Telegram copies that by a tap. It is a plain text, so its values
+   * come without their markup, and nothing in it is a tag or a key any more. A brace of its own can be written as in a
+   * template.
+   */
+  private static String writeCopied(String text, LaunchValues values, Consumer<String> notes) {
+    String plain = MessageRenderer.render(text, (key, format) -> {
+      String value = values.write(key, format);
+      return value == null ? null : TelegramHtml.toPlainText(value);
+    }).replace(BRACE, "{").strip();
+    if (plain.length() > TelegramHtml.LENGTH_LIMIT / 2) {
+      notes.accept("The text to copy is too long for Telegram and is left out");
+      return "";
+    }
+    return plain.isEmpty() ? "" : "\n\n<code>" + TelegramHtml.escape(plain).replace("{", BRACE) + "</code>";
   }
 
   /**

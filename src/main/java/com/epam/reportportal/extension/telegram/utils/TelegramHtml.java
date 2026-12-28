@@ -33,6 +33,10 @@ public final class TelegramHtml {
   private static final Pattern PART = Pattern.compile(TAG + "|&#?\\w+;|.", Pattern.DOTALL);
   private static final Pattern EMPTY_LINK = Pattern.compile("<a\\s+href\\s*=\\s*(?:\"\"|'')\\s*>(.*?)</a>",
       Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+  /**
+   * A character written by its number, such as {@code &#123;}.
+   */
+  private static final Pattern NUMBER = Pattern.compile("&#(?:[xX]([0-9a-fA-F]{1,6})|([0-9]{1,7}));");
   private static final String CUT = "…";
 
   private TelegramHtml() {
@@ -83,12 +87,14 @@ public final class TelegramHtml {
 
   /**
    * Leaves out the end of a message that is too long, and closes the tags that are open there.
+   *
+   * @param after what stands after the message and is not cut, may be empty
    */
-  public static String cutEnd(String message) {
+  public static String cutEnd(String message, String after) {
     StringBuilder kept = new StringBuilder();
     Deque<String> open = new ArrayDeque<>();
-    int length = CUT.length();
-    int size = getSize(CUT);
+    int length = CUT.length() + toPlainText(after).length();
+    int size = getSize(CUT) + getSize(after);
     Matcher part = PART.matcher(message);
     while (part.find()) {
       String text = part.group();
@@ -108,7 +114,7 @@ public final class TelegramHtml {
       }
       kept.append(text);
     }
-    return kept + CUT + open.stream().map(TelegramHtml::close).collect(Collectors.joining());
+    return kept + CUT + open.stream().map(TelegramHtml::close).collect(Collectors.joining()) + after;
   }
 
   private static String close(String tag) {
@@ -137,7 +143,12 @@ public final class TelegramHtml {
   }
 
   public static String toPlainText(String message) {
-    return TAG.matcher(message).replaceAll("").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
-        .replace("&amp;", "&");
+    return NUMBER.matcher(TAG.matcher(message).replaceAll("")).replaceAll(TelegramHtml::decode).replace("&lt;", "<")
+        .replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&");
+  }
+
+  private static String decode(MatchResult number) {
+    int code = number.group(1) == null ? Integer.parseInt(number.group(2)) : Integer.parseInt(number.group(1), 16);
+    return Matcher.quoteReplacement(Character.isValidCodePoint(code) ? Character.toString(code) : number.group());
   }
 }

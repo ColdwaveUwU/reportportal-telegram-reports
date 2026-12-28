@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.epam.reportportal.extension.telegram.rule.RuleSettings;
 import com.epam.reportportal.extension.telegram.sender.Failure.Kind;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -14,9 +16,11 @@ import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -33,6 +37,8 @@ import org.springframework.web.client.RestTemplate;
 class TelegramSenderTest {
 
   private static final String KEY = "123456:secret";
+  private static final Map<String, Object> WITH_TRIAGE = Map.of("chatId", "-1", "apiKey", KEY, "triage", true,
+      "telegramOptions", Map.of("message_thread_id", 12));
 
   private final List<String> requests = new CopyOnWriteArrayList<>();
   private HttpServer server;
@@ -40,6 +46,19 @@ class TelegramSenderTest {
   private RestTemplate client = new RestTemplate();
   private Runnable beforeAnswer = () -> { };
   private String answer = "{\"ok\":true,\"result\":{\"message_id\":1}}";
+  private final List<String> remembered = new ArrayList<>();
+  private Optional<Long> found = Optional.empty();
+  private final SentMessages sentMessages = new SentMessages(null, null) {
+    @Override
+    public void remember(TelegramMessage message, long id) {
+      remembered.add(message + ": " + id);
+    }
+
+    @Override
+    public Optional<Long> find(TelegramMessage message) {
+      return found;
+    }
+  };
 
   @BeforeEach
   void startServer() throws IOException {
@@ -185,6 +204,44 @@ class TelegramSenderTest {
     assertEquals(List.of(), requests);
   }
 
+  @Test
+  void remembersMessageThatMayGetReply() {
+    answer = "{\"ok\":true,\"result\":{\"message_id\":34,\"chat\":{\"id\":-1}}}";
+    assertEquals(Optional.empty(), send());
+    assertEquals(List.of(), remembered);
+
+    assertEquals(Optional.empty(), send(WITH_TRIAGE));
+    assertEquals(List.of("rule 'nightly' for launch 5: 34"), remembered);
+
+    answer = "{\"ok\":true}";
+    assertEquals(Optional.empty(), send(WITH_TRIAGE));
+    status = 400;
+    answer = "{\"ok\":false,\"result\":{\"message_id\":35}}";
+    assertTrue(send(WITH_TRIAGE).isPresent());
+    assertEquals(1, remembered.size());
+  }
+
+  @Test
+  void repliesToRememberedMessage() throws IOException {
+    found = Optional.of(34L);
+    assertEquals(Optional.empty(), create().reply(message(WITH_TRIAGE)));
+    found = Optional.empty();
+    assertEquals(Optional.empty(), create().reply(message(WITH_TRIAGE)));
+
+    JsonNode reply = readBody(0);
+    assertEquals("{\"allow_sending_without_reply\":true,\"message_id\":34}",
+        new ObjectMapper().writeValueAsString(new TreeMap<>(Map.of("message_id", reply.at("/reply_parameters/message_id"),
+            "allow_sending_without_reply", reply.at("/reply_parameters/allow_sending_without_reply")))));
+    assertEquals(12, reply.path("message_thread_id").asInt());
+    assertEquals("text", reply.path("text").asText());
+    assertTrue(readBody(1).path("reply_parameters").isMissingNode(), requests.get(1));
+    assertEquals(List.of(), remembered, "the next reply goes to the message, not to this one");
+  }
+
+  private JsonNode readBody(int request) throws IOException {
+    return new ObjectMapper().readTree(requests.get(request).split(" ", 2)[1]);
+  }
+
   private Optional<String> send() {
     return trySend().map(Failure::reason);
   }
@@ -198,8 +255,15 @@ class TelegramSenderTest {
   }
 
   private Optional<Failure> trySend(Map<String, Object> details) {
+    return create().send(message(details));
+  }
+
+  private TelegramSender create() {
     String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/";
-    return new TelegramSender(null, null, client, url).send(
-        new TelegramMessage(1L, 7L, "nightly", 5L, RuleSettings.of(details), "text"));
+    return new TelegramSender(null, null, sentMessages, client, url);
+  }
+
+  private static TelegramMessage message(Map<String, Object> details) {
+    return new TelegramMessage(1L, 7L, "nightly", 5L, RuleSettings.of(details), "text");
   }
 }
