@@ -33,8 +33,8 @@ jobs:
           path: build/libs/*-all.jar
           if-no-files-found: error
 
-  # A version is published once: GitHub Packages does not replace it, so the next one goes out when `version` of
-  # gradle.properties is changed.
+  # Every push to main puts its build into GitHub Packages. A version is not replaced there, so the old build of the
+  # same number is deleted when the new one is ready.
   publish:
     needs: build
     if: github.event_name == 'push' && github.repository == 'ColdwaveUwU/reportportal-telegram-reports'
@@ -55,8 +55,11 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Look for the version in GitHub Packages
-        id: version
+      # npm runs scripts of the packages it installs, so the plugin is built without the token.
+      - name: Build the plugin
+        run: ./gradlew assemble
+
+      - name: Delete the old build of this version
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -66,32 +69,40 @@ jobs:
             exit 1
           fi
           NAME=reportportal-telegram-reports
-          PACKAGE="https://maven.pkg.github.com/coldwaveuwu/$NAME/io/github/coldwaveuwu/$NAME/$VERSION/$NAME-$VERSION"
-          FOUND=0
-          for FILE in .jar .pom -sources.jar; do
-            STATUS=$(curl -sSL -o /dev/null -w '%{http_code}' -u "$GITHUB_ACTOR:$GITHUB_TOKEN" "$PACKAGE$FILE")
-            case "$STATUS" in
-              200) FOUND=$((FOUND + 1)) ;;
-              404) ;;
-              *) echo "::error::GitHub Packages answered $STATUS"; exit 1 ;;
+          PACKAGE="users/$GITHUB_REPOSITORY_OWNER/packages/maven/io.github.coldwaveuwu.$NAME"
+          if ! VERSIONS=$(gh api --paginate "$PACKAGE/versions" --jq '.[] | "\(.name) \(.id)"' 2>&1); then
+            case "$VERSIONS" in
+              *"HTTP 404"*) echo "Nothing is published yet"; exit 0 ;;
+              *) echo "::error::GitHub did not list the versions: $VERSIONS"; exit 1 ;;
             esac
+          fi
+          ID=$(echo "$VERSIONS" | awk -v version="$VERSION" '$1 "" == version { print $2 }')
+          if [ -z "$ID" ]; then
+            echo "Version $VERSION is not published yet"
+            exit 0
+          fi
+          # The only version of a package is deleted with the package itself.
+          OLD="$PACKAGE/versions/$ID"
+          if [ "$(echo "$VERSIONS" | wc -l)" -eq 1 ]; then
+            OLD=$PACKAGE
+          fi
+          if ! gh api --method DELETE "$OLD"; then
+            echo "::error::GitHub did not delete version $VERSION: delete it on the page of the package and run again"
+            exit 1
+          fi
+          FILE="https://maven.pkg.github.com/coldwaveuwu/$NAME/io/github/coldwaveuwu/$NAME/$VERSION/$NAME-$VERSION.pom"
+          for TRY in $(seq 12); do
+            STATUS=$(curl -sSL -o /dev/null -w '%{http_code}' -u "$GITHUB_ACTOR:$GITHUB_TOKEN" "$FILE")
+            if [ "$STATUS" = 404 ]; then
+              echo "The old build of version $VERSION is deleted"
+              exit 0
+            fi
+            sleep 5
           done
-          case "$FOUND" in
-            0) echo "new=true" >> "$GITHUB_OUTPUT" ;;
-            3) echo "Version $VERSION is published already" ;;
-            *)
-              echo "::error::Version $VERSION is published in part: delete it in the settings of the package and run again"
-              exit 1
-              ;;
-          esac
+          echo "::error::Version $VERSION is still there a minute after it was deleted: run this again"
+          exit 1
 
-      # npm runs scripts of the packages it installs, so the plugin is built without the token.
-      - name: Build the plugin
-        if: steps.version.outputs.new
-        run: ./gradlew assemble
-
-      - name: Publish the new version to GitHub Packages
-        if: steps.version.outputs.new
+      - name: Publish the new build to GitHub Packages
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ./gradlew publish -x npmInstall -x npm_run_build
