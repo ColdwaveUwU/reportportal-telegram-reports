@@ -4,12 +4,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.epam.reportportal.extension.telegram.binary.MessageTemplateStore;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison;
-import com.epam.reportportal.extension.telegram.event.launch.resolver.AttachmentResolver;
+import com.epam.reportportal.extension.telegram.sender.MessageBuilder;
 import com.epam.reportportal.rules.exception.ReportPortalException;
+import com.epam.ta.reportportal.commons.ReportPortalUser;
 import com.epam.ta.reportportal.entity.ItemAttribute;
+import com.epam.ta.reportportal.entity.enums.LaunchModeEnum;
 import com.epam.ta.reportportal.entity.launch.Launch;
+import com.epam.ta.reportportal.entity.project.ProjectRole;
+import com.epam.ta.reportportal.entity.user.UserRole;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,10 +27,57 @@ import org.junit.jupiter.api.Test;
 class PreviewMessageCommandTest {
 
   private Supplier<Optional<LaunchComparison>> comparison = Optional::empty;
+  private ReportPortalUser user = user(UserRole.USER, ProjectRole.OPERATOR);
+  private LaunchModeEnum mode = LaunchModeEnum.DEFAULT;
   private final PreviewMessageCommand command = new PreviewMessageCommand(
       id -> id == 5 ? Optional.of(launch()) : Optional.empty(),
-      () -> new AttachmentResolver(new MessageTemplateStore("src/main/resources"),
-          (launchId, attributes) -> comparison.get()));
+      () -> new MessageBuilder(Path.of("src/main/resources/message-template/template.txt"),
+          (launchId, attributes) -> comparison.get(), id -> Optional.empty()), () -> user);
+
+  @Test
+  void hidesDebugLaunchFromOperator() {
+    preview(5, "x", 1L);
+    mode = LaunchModeEnum.DEBUG;
+    assertThrows(ReportPortalException.class, () -> preview(5, "x", 1L));
+    assertEquals("", preview("", "x", 1L).get("conditionProblem"));
+    for (ReportPortalUser allowed : List.of(user(UserRole.USER, ProjectRole.CUSTOMER),
+        user(UserRole.USER, ProjectRole.MEMBER), user(UserRole.ADMINISTRATOR, ProjectRole.OPERATOR))) {
+      user = allowed;
+      assertEquals("x", preview(5, "x", 1L).get("message"));
+    }
+  }
+
+  @Test
+  void tellsSettingsInEffect() {
+    Map<String, Object> set = Map.of("comparedBy", List.of("browser"), "analysisQuietMinutes", 0.5, "analysisLimitMinutes",
+        10, "timeZone", "Europe/Moscow", "language", "ru", "failureLine", "- {name}");
+    assertEquals(Map.of("comparedBy", List.of("browser"), "analysisQuietMinutes", 0.5, "analysisLimitMinutes", 10.0,
+        "timeZone", "Europe/Moscow", "language", "ru", "failureLine", "- {name}"), preview(5, set, 1L).get("settings"));
+
+    Map<String, Object> result = preview("", Map.of(), 1L);
+    assertEquals(4096, result.get("limit"));
+    assertEquals(Map.of("comparedBy", List.of("platform", "provider", "version?"), "analysisQuietMinutes", 3.0,
+        "analysisLimitMinutes", 30.0, "timeZone", "UTC", "language", "en", "failureLine",
+        "• <a href=\"{link}\">{name}</a>"), result.get("settings"));
+  }
+
+  @Test
+  void namesWrongSettings() {
+    Map<String, Object> result = preview(5, Map.of("messageTemplate", "x", "timeZone", "MSK", "language", "russian",
+        "failureLine", "{path}"), 1L);
+    assertEquals(List.of("there is no time zone \"MSK\"", "there is no language \"russian\"",
+        "the line of a failed test: only name and link are known, not \"path\""), result.get("problems"));
+  }
+
+  @Test
+  void isDueWhenComparisonOfConditionFails() {
+    comparison = () -> {
+      throw new IllegalStateException("no database");
+    };
+    Map<String, Object> result = preview(5, Map.of("condition", "{newFailures} > 0"), 1L);
+    assertEquals(true, result.get("isDue"));
+    assertEquals(List.of("There is no comparison: it failed, the reason is in the log of service-api"), result.get("notes"));
+  }
 
   @Test
   void buildsMessageOfTemplate() {
@@ -38,6 +91,19 @@ class PreviewMessageCommandTest {
   @Test
   void showsDefaultMessageForEmptyTemplate() {
     assertTrue(((String) preview("5", "", 1L).get("message")).startsWith("<b>LAUNCH FINISHED:</b>"));
+  }
+
+  @Test
+  void givesDefaultTemplateAsItIsWritten() throws IOException {
+    String template = (String) preview("", "{name}", 1L).get("defaultTemplate");
+    assertEquals(Files.readString(Path.of("src/main/resources/message-template/template.txt")), template);
+    assertEquals(template, preview(5, "", 1L).get("defaultTemplate"));
+
+    for (Object launchId : List.of(5, "")) {
+      Map<String, Object> byDefault = preview(launchId, "", 1L);
+      assertEquals(byDefault, preview(launchId, template, 1L));
+      assertEquals(List.of(), byDefault.get("problems"));
+    }
   }
 
   @Test
@@ -153,9 +219,16 @@ class PreviewMessageCommandTest {
     return command.executeCommand(params);
   }
 
-  private static Launch launch() {
+  private static ReportPortalUser user(UserRole role, ProjectRole projectRole) {
+    return ReportPortalUser.userBuilder().withUserName("tester").withPassword("").withAuthorities(Set.of())
+        .withUserId(1L).withActive(true).withUserRole(role).withEmail("tester@example.com")
+        .withProjectDetails(Map.of("p", new ReportPortalUser.ProjectDetails(1L, "p", projectRole))).build();
+  }
+
+  private Launch launch() {
     Launch launch = new Launch(5L);
     launch.setProjectId(1L);
+    launch.setMode(mode);
     launch.setName("Desktop <1>");
     launch.setAttributes(Set.of(new ItemAttribute("platform", "windows", false)));
     return launch;

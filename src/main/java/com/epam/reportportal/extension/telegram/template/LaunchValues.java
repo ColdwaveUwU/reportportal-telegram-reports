@@ -1,10 +1,9 @@
 package com.epam.reportportal.extension.telegram.template;
 
-import static com.epam.reportportal.extension.telegram.utils.TelegramHtml.escape;
-
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison.FailedTest;
 import com.epam.reportportal.extension.telegram.model.enums.template.StatisticTemplateProperty;
+import com.epam.reportportal.extension.telegram.utils.MemoizingSupplier;
 import com.epam.reportportal.extension.telegram.utils.TelegramHtml;
 import com.epam.ta.reportportal.entity.ItemAttribute;
 import com.epam.ta.reportportal.entity.enums.StatusEnum;
@@ -12,6 +11,7 @@ import com.epam.ta.reportportal.entity.launch.Launch;
 import com.epam.ta.reportportal.entity.statistics.Statistics;
 import java.beans.PropertyDescriptor;
 import java.time.Duration;
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -36,7 +37,7 @@ import org.springframework.beans.BeanWrapperImpl;
 /**
  * The values of a launch for a message template and for a condition, by the names ReportPortal itself gives them:
  * <ul>
- * <li>the fields of a launch in the API: {@code name}, {@code number}, {@code status}, {@code endTime};</li>
+ * <li>the fields of a launch in the API: {@code name}, {@code number}, {@code status}, {@code endTime}, {@code owner};</li>
  * <li>the statistics as filters and widgets name them: {@code statistics$executions$failed},
  * {@code statistics$defects$product_bug$total}, {@code statistics$defects$product_bug$pb001}; the path of the API with
  * dots, {@code statistics.executions.failed}, is the same;</li>
@@ -63,9 +64,14 @@ public final class LaunchValues {
       .filter(StringUtils::isNotEmpty).map("statistics$executions$"::concat).collect(Collectors.toSet());
 
   private static final String NEW_FAILURES = "newFailures";
-  private static final String NEW_FAILURES_LIST = "newFailures.list";
+  static final String NEW_FAILURES_LIST = "newFailures.list";
   private static final String FIXED = "fixed";
   private static final List<String> CHANGES = List.of(NEW_FAILURES, NEW_FAILURES_LIST, FIXED);
+
+  /**
+   * What ReportPortal gives for the owner of a launch who is no more.
+   */
+  private static final String DELETED_USER = "deleted_user";
 
   private static final int MISSPELLED_LETTERS = 3;
 
@@ -75,16 +81,23 @@ public final class LaunchValues {
   private final String projectName;
   private final String launchLink;
   private final Supplier<Optional<LaunchComparison>> comparison;
+  private final Function<Long, Optional<String>> logins;
+  private final MessageStyle style;
   private LaunchValues previous;
+  private boolean isComparisonFailed;
 
   /**
-   * @param comparison compares the launch with the previous one; asked once, and only when a value of it is
+   * @param comparison compares the launch with the previous one; asked once, and only when a value of it is. It throws
+   *                   when the launch could not be compared, and is empty when there is nothing to compare it with
+   * @param logins     finds the login of a user by the id; asked only when the owner is
    */
   public LaunchValues(String projectName, Launch launch, String launchLink,
-      Supplier<Optional<LaunchComparison>> comparison) {
+      Supplier<Optional<LaunchComparison>> comparison, Function<Long, Optional<String>> logins, MessageStyle style) {
     this.projectName = projectName;
     this.launchLink = StringUtils.defaultString(launchLink);
     this.comparison = comparison;
+    this.logins = logins;
+    this.style = style;
     put("name", launch.getName());
     put("number", launch.getNumber());
     put("link", this.launchLink);
@@ -94,6 +107,8 @@ public final class LaunchValues {
         : Duration.between(launch.getStartTime(), launch.getEndTime()));
     put("project", projectName);
     putFields(launch);
+    put("approximateDuration", readEstimate(launch));
+    put("owner", launch.getId() == null ? null : new MemoizingSupplier<>(() -> findOwner(launch)));
     putStatistics(Stream.ofNullable(launch.getStatistics()).flatMap(Set::stream).toList());
     putAttributes(Stream.ofNullable(launch.getAttributes()).flatMap(Set::stream)
         .filter(attribute -> !Boolean.TRUE.equals(attribute.isSystem())).toList());
@@ -121,7 +136,7 @@ public final class LaunchValues {
     String name = toName(key);
     Object value = values.get(name);
     if (value != null) {
-      return value;
+      return value instanceof Supplier<?> found ? found.get() : value;
     }
     if (name.startsWith(ATTRIBUTE)) {
       return "";
@@ -157,21 +172,38 @@ public final class LaunchValues {
   }
 
   /**
-   * Writes a value for a message. A format that does not suit it is named among the problems and is left out.
+   * Tells whether the value is empty only because the launch could not be compared with the previous one.
+   */
+  public boolean isLost(String key) {
+    return isComparisonFailed && (CHANGES.contains(key) || key.startsWith(PREVIOUS));
+  }
+
+  /**
+   * Writes a value for a message, a list with no more tests than a message has letters. A format that does not suit the
+   * value is named among the problems and is left out.
    *
    * @param format see {@link ValueFormat}; may be empty
    * @return Telegram HTML, null when there is no such key
    */
   public String write(String key, String format) {
+    return write(key, format, TelegramHtml.LENGTH_LIMIT, Integer.MAX_VALUE);
+  }
+
+  /**
+   * @param tests   how many tests a list has at most, whatever the format asks for
+   * @param letters how many letters a text has at most, whatever the format asks for
+   */
+  String write(String key, String format, int tests, int letters) {
     Object value = get(key);
     if (value == null) {
       return null;
     }
+    ValueFormat writer = new ValueFormat(style.zone(), style.language(), tests, letters);
     try {
-      return ValueFormat.write(value, format);
+      return writer.write(value, format);
     } catch (RuntimeException e) {
       problems.add("\"" + format + "\" is no format for \"" + key + "\"");
-      return ValueFormat.write(value, "");
+      return writer.write(value, "");
     }
   }
 
@@ -240,6 +272,18 @@ public final class LaunchValues {
         .forEach(name -> put(name, fields.getPropertyValue(name)));
   }
 
+  /**
+   * ReportPortal keeps the average duration of the last launches in seconds, and zero when there were none.
+   */
+  private static Duration readEstimate(Launch launch) {
+    double seconds = launch.getApproximateDuration();
+    return seconds == 0 ? null : Duration.ofMillis(Math.round(seconds * 1000));
+  }
+
+  private String findOwner(Launch launch) {
+    return Optional.ofNullable(launch.getUserId()).flatMap(logins).orElse(DELETED_USER);
+  }
+
   private void putStatistics(List<Statistics> statistics) {
     Map<String, Integer> counts = new LinkedHashMap<>();
     Stream.of(StatisticTemplateProperty.values()).forEach(field -> counts.put(field.getName(), 0));
@@ -265,20 +309,44 @@ public final class LaunchValues {
       return;
     }
     CHANGES.forEach(key -> put(key, ""));
-    comparison.get().ifPresent(found -> {
+    Optional<LaunchComparison> compared;
+    try {
+      compared = comparison.get();
+    } catch (RuntimeException e) {
+      isComparisonFailed = true;
+      return;
+    }
+    compared.ifPresent(found -> {
       put(NEW_FAILURES, found.newFailed().size());
-      put(NEW_FAILURES_LIST, found.newFailed().stream().map(this::describe).toList());
+      put(NEW_FAILURES_LIST, describe(found.newFailed()));
       put(FIXED, found.fixed());
       String link = launchLink.isEmpty() ? ""
           : StringUtils.substringBeforeLast(launchLink, "/") + "/" + found.previous().getId();
-      previous = new LaunchValues(projectName, found.previous(), link, Optional::empty);
+      previous = new LaunchValues(projectName, found.previous(), link, Optional::empty, logins, style);
     });
   }
 
-  private String describe(FailedTest test) {
-    String name = escape(StringUtils.defaultString(test.name()));
-    return launchLink.isEmpty() ? "• " + name : String.format("• <a href=\"%s/%s/log\">%s</a>", escape(launchLink),
-        test.path().replace('.', '/'), name);
+  /**
+   * Only the lines that are shown are written: there may be thousands of others.
+   */
+  private List<String> describe(List<FailedTest> tests) {
+    List<String> links = tests.stream().map(test -> launchLink.isEmpty() ? ""
+        : launchLink + "/" + test.path().replace('.', '/') + "/log").toList();
+    String[] lines = new String[tests.size()];
+    return new AbstractList<>() {
+      @Override
+      public String get(int index) {
+        if (lines[index] == null) {
+          lines[index] = style.writeFailure(StringUtils.defaultString(tests.get(index).name()), links.get(index));
+        }
+        return lines[index];
+      }
+
+      @Override
+      public int size() {
+        return tests.size();
+      }
+    };
   }
 
   private static String getIcon(StatusEnum status) {

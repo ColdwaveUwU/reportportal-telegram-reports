@@ -1,16 +1,16 @@
 package com.epam.reportportal.extension.telegram.analysis;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.epam.reportportal.extension.telegram.ManualExecutor;
 import com.epam.reportportal.extension.telegram.analysis.AnalysisWaiter.Waiting;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.io.IOException;
 import java.time.Duration;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,26 +22,27 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 class AnalysisWaiterTest {
 
+  private static final Duration POLL = Duration.ofSeconds(15);
   private static final int TO_INVESTIGATE = 1;
   private static final int PRODUCT_BUG = 2;
 
   private static EmbeddedPostgres postgres;
   private static JdbcTemplate database;
-  private static ScheduledExecutorService executor;
 
-  private final CountDownLatch done = new CountDownLatch(1);
+  private final ManualExecutor executor = new ManualExecutor();
+  private final AnalysisWaiter waiter = new AnalysisWaiter(postgres.getPostgresDatabase(), executor, POLL,
+      executor::getTime);
+  private final List<String> done = new ArrayList<>();
 
   @BeforeAll
   static void start() throws IOException {
     postgres = EmbeddedPostgres.start();
     new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(postgres.getPostgresDatabase());
     database = new JdbcTemplate(postgres.getPostgresDatabase());
-    executor = Executors.newSingleThreadScheduledExecutor();
   }
 
   @AfterAll
   static void stop() throws IOException {
-    executor.shutdownNow();
     postgres.close();
   }
 
@@ -52,70 +53,103 @@ class AnalysisWaiterTest {
   }
 
   @Test
-  void runsAtOnceWhenNothingIsToInvestigate() throws InterruptedException {
+  void runsAtOnceWhenNothingIsToInvestigate() {
     failedTest(1, PRODUCT_BUG);
     failedTest(2, TO_INVESTIGATE);
     database.update("UPDATE issue SET ignore_analyzer = TRUE WHERE issue_id = 2");
-
-    waiter().runAfterAnalysis(1L, waiting(60_000, 60_000), done::countDown);
-
-    assertTrue(done.await(2, TimeUnit.SECONDS));
+    wait("done", 3, 30);
+    assertDone(0, "done");
   }
 
   @Test
-  void waitsWhileMarksChangeAndRunsWhenTheyStop() throws InterruptedException {
+  void waitsWhileMarksChangeAndRunsWhenTheyStop() {
     failedTest(1, TO_INVESTIGATE);
     failedTest(2, TO_INVESTIGATE);
     failedTest(3, TO_INVESTIGATE);
-    waiter().runAfterAnalysis(1L, waiting(800, 60_000), done::countDown);
-
+    wait("done", 3, 30);
     for (int test = 1; test <= 2; test++) {
-      assertFalse(done.await(500, TimeUnit.MILLISECONDS));
+      assertDone(2);
       database.update("UPDATE issue SET issue_type = ?, auto_analyzed = TRUE WHERE issue_id = ?", PRODUCT_BUG, test);
     }
-    assertFalse(done.await(500, TimeUnit.MILLISECONDS));
-    assertTrue(done.await(3, TimeUnit.SECONDS));
+    assertDone(3);
+    assertDone(1, "done");
   }
 
   @Test
-  void runsAsSoonAsLastTestIsMarked() throws InterruptedException {
+  void runsAsSoonAsLastTestIsMarked() {
     failedTest(1, TO_INVESTIGATE);
-    waiter().runAfterAnalysis(1L, waiting(60_000, 60_000), done::countDown);
-
-    assertFalse(done.await(300, TimeUnit.MILLISECONDS));
+    wait("done", 3, 30);
+    assertDone(1);
     database.update("UPDATE issue SET issue_type = ?", PRODUCT_BUG);
-    assertTrue(done.await(2, TimeUnit.SECONDS));
+    assertDone(1, "done");
+    assertDone(60, "done");
   }
 
   @Test
-  void runsAtLimitAndWithoutDatabase() throws InterruptedException {
+  void runsAtLimitAndWithoutDatabase() {
     failedTest(1, TO_INVESTIGATE);
-    waiter().runAfterAnalysis(1L, waiting(60_000, 400), done::countDown);
-    assertFalse(done.await(200, TimeUnit.MILLISECONDS));
-    assertTrue(done.await(3, TimeUnit.SECONDS));
+    wait("done", 60, 5);
+    assertDone(4);
+    assertDone(1, "done");
 
-    CountDownLatch withoutDatabase = new CountDownLatch(1);
     PGSimpleDataSource unreachable = new PGSimpleDataSource();
     unreachable.setPortNumbers(new int[]{1});
-    new AnalysisWaiter(unreachable, executor, Duration.ofMillis(50))
-        .runAfterAnalysis(1L, waiting(60_000, 60_000), withoutDatabase::countDown);
-    assertTrue(withoutDatabase.await(5, TimeUnit.SECONDS));
+    new AnalysisWaiter(unreachable, executor, POLL, executor::getTime)
+        .runAfterAnalysis(1L, Map.of(waiting(3, 30), () -> done.add("without database")));
+    assertDone(0, "done", "without database");
   }
 
   @Test
-  void doesNotWaitForZeroTime() throws InterruptedException {
+  void doesNotWaitForZeroTime() {
     failedTest(1, TO_INVESTIGATE);
-    waiter().runAfterAnalysis(1L, waiting(0, 60_000), done::countDown);
-
-    assertTrue(done.await(2, TimeUnit.SECONDS));
+    wait("done", 0, 30);
+    assertDone(0, "done");
   }
 
-  private static AnalysisWaiter waiter() {
-    return new AnalysisWaiter(postgres.getPostgresDatabase(), executor, Duration.ofMillis(50));
+  @Test
+  void waitsOnceForLaunchThatIsFinishedAnew() {
+    failedTest(1, TO_INVESTIGATE);
+    waiter.runAfterAnalysis(1L, Map.of(waiting(3, 30), () -> done.add("first"), waiting(0, 0), () -> done.add("at once"),
+        waiting(5, 30), () -> done.add("first, later")));
+    waiter.runAfterAnalysis(2L, Map.of(waiting(0, 0), () -> done.add("another launch")));
+    assertDone(2, "at once", "another launch");
+    wait("second", 3, 30);
+    assertDone(2, "at once", "another launch");
+    assertDone(60, "at once", "another launch", "second");
   }
 
-  private static Waiting waiting(long quiet, long limit) {
-    return new Waiting(Duration.ofMillis(quiet), Duration.ofMillis(limit));
+  @Test
+  void forgetsLaunchWithNothingToSend() {
+    failedTest(1, TO_INVESTIGATE);
+    wait("first", 3, 30);
+    waiter.runAfterAnalysis(1L, Map.of());
+    assertDone(60);
+  }
+
+  @Test
+  void runsNothingAfterItIsClosed() {
+    failedTest(1, TO_INVESTIGATE);
+    wait("before", 3, 30);
+    assertDone(1);
+    waiter.close();
+    wait("after", 0, 0);
+    assertDone(60);
+  }
+
+  private void wait(String name, int quiet, int limit) {
+    waiter.runAfterAnalysis(1L, Map.of(waiting(quiet, limit), () -> done.add(name)));
+  }
+
+  /**
+   * @param expected what is done after so many minutes more, in any order
+   */
+  private void assertDone(int minutes, String... expected) {
+    executor.advance(Duration.ofMinutes(minutes));
+    assertEquals(Stream.of(expected).sorted().toList(), done.stream().sorted().toList());
+  }
+
+  private static Waiting waiting(int quiet, int limit) {
+    return new Waiting(Duration.ofMinutes(quiet), Duration.ofMinutes(limit));
   }
 
   private static void failedTest(int id, int issueType) {

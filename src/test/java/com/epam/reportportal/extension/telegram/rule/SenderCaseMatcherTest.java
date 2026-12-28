@@ -1,4 +1,4 @@
-package com.epam.reportportal.extension.telegram.event.launch.resolver;
+package com.epam.reportportal.extension.telegram.rule;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 

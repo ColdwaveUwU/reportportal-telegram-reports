@@ -1,25 +1,30 @@
 package com.epam.reportportal.extension.telegram.sender;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.epam.reportportal.extension.telegram.binary.MessageTemplateStore;
-import com.epam.reportportal.extension.telegram.event.launch.resolver.AttachmentResolver;
-import com.epam.ta.reportportal.entity.launch.Launch;
-import com.epam.ta.reportportal.entity.project.Project;
-import com.epam.ta.reportportal.entity.project.email.SenderCase;
-import com.epam.ta.reportportal.entity.project.email.SenderCaseOptions;
+import com.epam.reportportal.extension.telegram.rule.RuleSettings;
+import com.epam.reportportal.extension.telegram.sender.Failure.Kind;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import javax.net.ssl.SSLHandshakeException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestTemplate;
 
 /**
@@ -29,9 +34,11 @@ class TelegramSenderTest {
 
   private static final String KEY = "123456:secret";
 
-  private final List<String> requests = new ArrayList<>();
+  private final List<String> requests = new CopyOnWriteArrayList<>();
   private HttpServer server;
   private int status = 200;
+  private RestTemplate client = new RestTemplate();
+  private Runnable beforeAnswer = () -> { };
   private String answer = "{\"ok\":true,\"result\":{\"message_id\":1}}";
 
   @BeforeEach
@@ -40,6 +47,7 @@ class TelegramSenderTest {
     server.createContext("/", exchange -> {
       requests.add(exchange.getRequestURI() + " "
           + new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+      beforeAnswer.run();
       byte[] body = answer.getBytes(StandardCharsets.UTF_8);
       exchange.getResponseHeaders().add("Location", "/elsewhere");
       exchange.sendResponseHeaders(status, body.length == 0 ? -1 : body.length);
@@ -63,9 +71,89 @@ class TelegramSenderTest {
 
   @Test
   void namesWhatTelegramRefuses() {
-    status = 400;
     answer = "{\"ok\":false,\"description\":\"Bad Request: chat not found\"}";
+    for (int refusal : new int[]{400, 401, 403, 404}) {
+      status = refusal;
+      Failure failure = trySend().orElseThrow();
+      assertEquals(Kind.FINAL, failure.kind());
+      assertTrue(failure.reason().startsWith("Telegram answered " + refusal), failure.reason());
+    }
+    status = 400;
     assertEquals(Optional.of("Telegram answered 400 " + answer), send());
+  }
+
+  @Test
+  void saysHowLongTelegramAsksToWait() {
+    status = 429;
+    answer = "{\"ok\":false,\"error_code\":429,\"parameters\":{\"retry_after\":35}}";
+    assertEquals(Optional.of(new Failure(Kind.TEMPORARY,
+        "Telegram answered 429 " + answer + ": try again in 35 seconds", Duration.ofSeconds(35))), trySend());
+    answer = "Too many";
+    assertEquals(Optional.of(new Failure(Kind.TEMPORARY, "Telegram answered 429 Too many", Duration.ZERO)), trySend());
+  }
+
+  @Test
+  void isWorthRepeatingWhenServerIsBroken() {
+    answer = "<html>Bad Gateway</html>";
+    for (int error : new int[]{500, 502, 503}) {
+      status = error;
+      assertEquals(Optional.of(new Failure(Kind.TEMPORARY, "Telegram answered " + error + " " + answer, Duration.ZERO)),
+          trySend());
+    }
+  }
+
+  @Test
+  void namesNewIdOfGroup() {
+    status = 400;
+    answer = "{\"ok\":false,\"parameters\":{\"migrate_to_chat_id\":-1001234567890}}";
+    assertEquals(Optional.of(new Failure(Kind.FINAL, "Telegram answered 400 " + answer
+        + ": the group has a new id, set -1001234567890 in the rule", Duration.ZERO)), trySend());
+  }
+
+  @Test
+  void isNotRepeatedWhenMessageMayBeInChat() {
+    CountDownLatch checked = new CountDownLatch(1);
+    beforeAnswer = () -> {
+      try {
+        checked.await(5, TimeUnit.SECONDS);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+    };
+    SimpleClientHttpRequestFactory impatient = new SimpleClientHttpRequestFactory();
+    impatient.setReadTimeout(Duration.ofMillis(200));
+    client = new RestTemplate(impatient);
+    assertEquals(Optional.of(new Failure(Kind.FINAL,
+        "Telegram has not answered, the message may be in the chat: SocketTimeoutException", Duration.ZERO)), trySend());
+    checked.countDown();
+    assertEquals(1, requests.size());
+  }
+
+  /**
+   * Java itself sends a request again when the connection is closed without an answer.
+   */
+  @Test
+  void isSentOnceWhenConnectionIsClosed() {
+    beforeAnswer = () -> {
+      throw new IllegalStateException("closes the connection");
+    };
+    assertEquals(Kind.FINAL, trySend().orElseThrow().kind());
+    assertEquals(1, requests.size());
+  }
+
+  @Test
+  void isWorthRepeatingWhenTelegramIsNotReached() {
+    server.stop(0);
+    assertEquals(Optional.of(new Failure(Kind.UNREACHABLE, "Telegram is not reached: ConnectException", Duration.ZERO)),
+        trySend());
+    for (IOException error : new IOException[]{new SocketTimeoutException("Connect timed out"),
+        new UnknownHostException("api.telegram.org"), new SSLHandshakeException("terminated"),
+        new SocketException("Network is unreachable")}) {
+      client = new RestTemplate((uri, method) -> {
+        throw error;
+      });
+      assertEquals(Kind.UNREACHABLE, trySend().orElseThrow().kind(), error.toString());
+    }
   }
 
   @Test
@@ -83,7 +171,7 @@ class TelegramSenderTest {
     answer = "{\"path\":\"/bot" + KEY + "/sendMessage\"}";
     assertEquals(Optional.of("Telegram answered 404 {\"path\":\"/bot123456:***/sendMessage\"}"), send());
     server.stop(0);
-    assertEquals(Optional.of("ResourceAccessException"), send());
+    assertEquals(Optional.of("Telegram is not reached: ConnectException"), send());
   }
 
   /**
@@ -98,15 +186,20 @@ class TelegramSenderTest {
   }
 
   private Optional<String> send() {
-    return send(Map.of("chatId", "-1", "apiKey", KEY, "messageTemplate", "text"));
+    return trySend().map(Failure::reason);
+  }
+
+  private Optional<Failure> trySend() {
+    return trySend(Map.of("chatId", "-1", "apiKey", KEY));
   }
 
   private Optional<String> send(Map<String, Object> details) {
-    SenderCase rule = new SenderCase();
-    rule.setRuleDetails(new SenderCaseOptions(details));
-    AttachmentResolver resolver = new AttachmentResolver(new MessageTemplateStore("src/main/resources"),
-        (id, attributes) -> Optional.empty());
+    return trySend(details).map(Failure::reason);
+  }
+
+  private Optional<Failure> trySend(Map<String, Object> details) {
     String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/";
-    return new TelegramSender(resolver, new RestTemplate(), url).send(new Project(1L, "demo"), rule, new Launch(5L), "", "");
+    return new TelegramSender(null, client, url).send(
+        new TelegramMessage("nightly", 5L, RuleSettings.of(details), "text"));
   }
 }

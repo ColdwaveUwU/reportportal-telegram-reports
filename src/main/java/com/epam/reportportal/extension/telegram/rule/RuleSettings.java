@@ -1,6 +1,7 @@
 package com.epam.reportportal.extension.telegram.rule;
 
 import com.epam.reportportal.extension.telegram.analysis.AnalysisWaiter.Waiting;
+import com.epam.reportportal.extension.telegram.template.MessageStyle;
 import com.epam.ta.reportportal.entity.project.email.SenderCase;
 import com.epam.ta.reportportal.entity.project.email.SenderCaseOptions;
 import java.time.Duration;
@@ -17,14 +18,19 @@ import org.apache.commons.lang3.math.NumberUtils;
  * before a setting appeared get its default.
  *
  * @param condition  see {@link Condition}; it takes the place of the choice of ReportPortal, which works without one
- * @param comparedBy the attributes the previous launch has the same values of; one with {@code ?} is preferred only
+ * @param comparedBy the attributes the previous launch has the same values of; one with {@code ?} is preferred only.
+ *                   Without any the launches are compared by their name
  * @param waiting    how long the auto-analysis is waited for
+ * @param style      how the values of the message are written: {@code timeZone}, {@code language}, {@code failureLine}
  * @param options    any other fields of the method sendMessage of Telegram
  */
 public record RuleSettings(String chatId, String apiKey, String template, String condition, List<String> comparedBy,
-                           Waiting waiting, Map<String, Object> options) {
+                           Waiting waiting, MessageStyle style, Map<String, Object> options) {
 
-  private static final List<String> COMPARED_BY = List.of("platform", "provider", "version?");
+  /**
+   * For the rules saved before the attributes could be chosen: the page of the plugin saves the choice, an empty one too.
+   */
+  private static final List<String> COMPARED_BY_OF_OLD_RULE = List.of("platform", "provider", "version?");
   private static final double QUIET_MINUTES = 3;
   private static final double LIMIT_MINUTES = 30;
 
@@ -39,9 +45,12 @@ public record RuleSettings(String chatId, String apiKey, String template, String
     }
     return new RuleSettings(getText(details, "chatId"), getText(details, "apiKey"), getText(details, "messageTemplate"),
         getText(details, "condition"),
-        details.get("comparedBy") instanceof List<?> keys ? keys.stream().map(String::valueOf).toList() : COMPARED_BY,
+        details.get("comparedBy") instanceof List<?> keys ? keys.stream().map(String::valueOf).toList()
+            : COMPARED_BY_OF_OLD_RULE,
         new Waiting(getMinutes(details, "analysisQuietMinutes", QUIET_MINUTES),
-            getMinutes(details, "analysisLimitMinutes", LIMIT_MINUTES)), options);
+            getMinutes(details, "analysisLimitMinutes", LIMIT_MINUTES)),
+        MessageStyle.of(getText(details, "timeZone"), getText(details, "language"),
+            Objects.toString(details.get("failureLine"), "")), options);
   }
 
   /**
@@ -49,7 +58,7 @@ public record RuleSettings(String chatId, String apiKey, String template, String
    */
   public RuleSettings withTemplate(String text) {
     return StringUtils.isBlank(text) ? this
-        : new RuleSettings(chatId, apiKey, text, condition, comparedBy, waiting, options);
+        : new RuleSettings(chatId, apiKey, text, condition, comparedBy, waiting, style, options);
   }
 
   private static String getText(Map<String, Object> details, String name) {

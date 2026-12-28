@@ -72,6 +72,7 @@ class MessageRendererTest {
     assertEquals("top\n\nend", render("top\n\n{rerun?}\n{skipped?}\n\nend"));
     assertEquals("top\n\nend", render("top\n\n{#rerun}\ntext\n{/rerun}\n\nend"));
     assertEquals("top\n\nend", render("top\n{rerun?}\n\nend"));
+    assertEquals("top\n\nend", render("top\n{attributes.none}\n{rerun?}\n\nend"));
     assertEquals("top", render("{rerun?}\n\ntop"));
     assertEquals("top\n\n\nend", render("top\n\n\nend"));
   }

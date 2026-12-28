@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison.FailedTest;
+import com.epam.reportportal.extension.telegram.rule.Condition;
 import com.epam.ta.reportportal.entity.ItemAttribute;
 import com.epam.ta.reportportal.entity.enums.LaunchModeEnum;
 import com.epam.ta.reportportal.entity.enums.StatusEnum;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 class LaunchValuesTest {
@@ -32,7 +34,60 @@ class LaunchValuesTest {
         previous.setNumber(34L);
         previous.setStatistics(Set.of(new Statistics(new StatisticsField("statistics$executions$failed"), 351)));
         return Optional.of(new LaunchComparison(previous, List.of(new FailedTest("a<1>.js", "10.20")), 6));
-      });
+      }, id -> Optional.of("user" + id), MessageStyle.DEFAULT);
+
+  @Test
+  void writesEstimateAsDuration() {
+    Launch launch = launch();
+    launch.setApproximateDuration(312.4567);
+    LaunchValues estimated = values(launch, Optional::empty, MessageStyle.DEFAULT);
+    assertEquals("5m 12s", estimated.write("approximateDuration", ""));
+    assertEquals("0:05", estimated.write("approximateDuration", "H:mm"));
+    assertEquals(List.of(), List.copyOf(estimated.getProblems()));
+    assertEquals("", values.write("approximateDuration", ""));
+  }
+
+  @Test
+  void namesOwnerAsReportPortal() {
+    Launch launch = launch();
+    assertEquals("deleted_user", values.get("owner"));
+    launch.setUserId(7L);
+    Launch previous = new Launch(5L);
+    previous.setUserId(8L);
+    LaunchValues owned = values(launch, () -> Optional.of(new LaunchComparison(previous, List.of(), 0)),
+        MessageStyle.DEFAULT);
+    assertEquals("user7", owned.get("owner"));
+    assertEquals("user8", owned.get("previous.owner"));
+    assertEquals("user7", owned.toPlainText().get("owner"));
+    assertTrue(Condition.isMet("{owner} = user7 and {previous.owner} = user8", owned));
+    assertEquals("deleted_user", new LaunchValues("docs", launch, "", Optional::empty, id -> Optional.empty(),
+        MessageStyle.DEFAULT).get("owner"));
+    assertEquals("", values(new Launch(), Optional::empty, MessageStyle.DEFAULT).get("owner"));
+  }
+
+  @Test
+  void writesLineOfFailedTestAsRuleWants() {
+    LaunchComparison changes = new LaunchComparison(new Launch(5L), List.of(new FailedTest("a<1>.js", "1.2")), 0);
+    MessageStyle style = MessageStyle.of("", "", "❌ <b>{name|4}</b> <a href='{link}'>open</a>");
+    assertEquals("❌ <b>a&lt;1…</b> <a href='https://rp.example/8/1/2/log'>open</a>", new LaunchValues("docs", launch(),
+        "https://rp.example/8", () -> Optional.of(changes), id -> Optional.empty(), style).write("newFailures.list", ""));
+    assertEquals("❌ <b>a&lt;1…</b> open", new LaunchValues("docs", launch(), "", () -> Optional.of(changes),
+        id -> Optional.empty(), style).write("newFailures.list", ""));
+    assertEquals("• a&lt;1&gt;.js", new LaunchValues("docs", launch(), "", () -> Optional.of(changes),
+        id -> Optional.empty(), MessageStyle.DEFAULT).write("newFailures.list", ""));
+  }
+
+  @Test
+  void writesTimeInZoneAndLanguageOfRule() {
+    LaunchValues russian = values(launch(), Optional::empty, MessageStyle.of("Europe/Moscow", "ru", ""));
+    assertEquals("24 декабря 22:50", russian.write("startTime", "d MMMM HH:mm"));
+    assertEquals("24 декабря 19:50", russian.write("startTime", "d MMMM HH:mm UTC"));
+    assertEquals("2026-12-24T22:50:57+03:00", russian.write("startTime", ""));
+  }
+
+  private static LaunchValues values(Launch launch, Supplier<Optional<LaunchComparison>> comparison, MessageStyle style) {
+    return new LaunchValues("docs", launch, "", comparison, id -> Optional.of("user" + id), style);
+  }
 
   @Test
   void takesFieldsOfLaunchByTheirNames() {
@@ -105,7 +160,8 @@ class LaunchValuesTest {
       assertNull(values.get(unknown), unknown);
     }
 
-    LaunchValues first = new LaunchValues("docs", launch(), "", Optional::empty);
+    LaunchValues first = new LaunchValues("docs", launch(), "", Optional::empty, id -> Optional.empty(),
+        MessageStyle.DEFAULT);
     assertEquals("", first.get("previous.number"));
     assertEquals("", first.get("newFailures"));
     assertNull(first.get("previous.fail"));
@@ -116,7 +172,7 @@ class LaunchValuesTest {
     Launch previous = new Launch(5L);
     previous.setStatistics(Set.of(new Statistics(new StatisticsField("statistics$executions$of_future"), 3)));
     LaunchValues later = new LaunchValues("docs", launch(), "",
-        () -> Optional.of(new LaunchComparison(previous, List.of(), 0)));
+        () -> Optional.of(new LaunchComparison(previous, List.of(), 0)), id -> Optional.empty(), MessageStyle.DEFAULT);
 
     assertEquals(3, later.get("previous.statistics$executions$of_future"));
     assertEquals("3", later.toPlainText().get("previous.statistics$executions$of_future"));
