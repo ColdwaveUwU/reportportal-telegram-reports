@@ -7,6 +7,7 @@ A ReportPortal plugin that sends the results of launches to Telegram.
 - It is sent by hand, from a rule or from the list of launches, or by itself when the launch is finished and its
   auto-analysis is over.
 - It shows what changed since the previous launch of the same name and attributes: new failures and fixed tests.
+- It can end with a text to copy for the one who looks into the failures, and get a reply when that is done.
 - All the settings are on one page: Project Settings - Telegram. The plugin itself is in Administrate - Plugins -
   Notifications.
 
@@ -62,6 +63,26 @@ own message.
 
 It is off in the rules of the official plugin and of earlier versions too: switch it on where reports have to come by
 themselves. In the API it is `"automatic": true` in the `ruleDetails` of a rule.
+
+## Triage
+
+A rule with "Triage" on ends its message with a text to copy: a command or a request for the person or the tool that looks
+into the failures, such as `/analyze-launch {link}`. It is a plain text with the values of a template; a brace of its own is
+`&#123;` here too. In Telegram a tap copies it.
+
+When the triage is done, the command [`sendReply`](#commands) replies to that message, by the template of the rule and with the
+marks the launch has by then. "Send the reply" does the same by hand, in the form of the rule and in the window "Send to
+Telegram" of a launch. The message itself is not changed.
+
+It is off until it is switched on in the form of a rule. In the API it is `"triage": true` in the `ruleDetails` of a rule, with
+`triageText` - without it nothing is added to the message - and `triageReply`. Without that the reply is
+[reply.txt](src/main/resources/message-template/reply.txt).
+
+To find its message again, the plugin keeps the number of it in a table of its own in the database of ReportPortal,
+`telegram_message`. The table is made when a rule with "Triage" sends something for the first time. It has neither chats nor
+tokens, and a message is forgotten after 90 days. A reply comes as an ordinary message when there is nothing to reply to: the
+rule has sent no message about the launch, or sent it before "Triage" was on, to another chat or by another bot, or the
+message has been deleted from the chat, or the user of the database may not make a table.
 
 ## Conditions
 
@@ -145,15 +166,20 @@ seen and changed besides what ReportPortal has in every rule. The rest of a rule
 `PUT /api/v1/plugin/<project>/telegram/common/<command>`:
 
 - `previewMessage` - `launchId`, `launchLink` and the settings of a rule: `messageTemplate`, `condition`, `comparedBy`,
-  `timeZone`, `language`, `failureLine`. Returns the `message`, the `problems` it cannot be sent with, the `notes` about what
-  is shortened or not compared, `isDue` - whether the condition is met -, the `values` a template can show, the `settings` in
-  effect and the `defaultTemplate`. Without a `launchId` it only checks the settings. An operator is shown no launch of the
-  debug mode;
-- `sendReport` - `launchId`, optional `ruleId`, `text`, `launchLink`, `preview`: sends the report to the chosen rule, or to
-  every enabled rule of these launches and attributes, whatever its "Auto-report" and "When to send" are. The rules whose
+  `timeZone`, `language`, `failureLine`, `triage`, `triageText`, `triageReply`. Returns the `message`, the `problems` it cannot
+  be sent with, the `notes` about what is shortened or not compared, `isDue` - whether the condition is met -, the `values` a
+  template can show, the `settings` in effect, the `defaultTemplate` and the `defaultReply`. With `"reply": true` the message
+  is the reply after the triage. Without a `launchId` it only checks the settings. An operator is shown no launch of the debug
+  mode;
+- `sendReport` - `launchId`, optional `ruleId`, `text`, `template`, `launchLink`, `preview`: sends the report to the chosen
+  rule, or to every enabled rule of these launches and attributes, whatever its "Auto-report" and "When to send" are. A `text`
+  is sent in place of the whole message of the rule, a `template` keeps the text to copy of its "Triage". The rules whose
   message could not be sent are in `failed` with the reasons, and nothing is sent again by itself. With `preview` it only
   returns the messages with their chats; those who may not change the rules get `hidden` and a mark that changes with the chat.
   For members of the project and above;
+- `sendReply` - the same parameters without `template`: tells that the triage of the launch is done, in reply to the message
+  about it. Only the rules with "Triage" on do that: the chosen one, or every enabled rule of these launches and attributes.
+  A `text` takes the place of the reply of the rule. Call it once, when the marks of the launch are final;
 - `hideSecrets` - `apiKey`, `chatId`: returns them encrypted for a rule of this project. Do it before a rule is saved through
   the API: a plain value works too, but the users of the project can read it for up to a minute. For project managers and
   administrators;

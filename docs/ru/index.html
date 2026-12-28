@@ -65,6 +65,7 @@
     </ul>
   </li>
   <li><a href="#by-hand">Отправьте отчёт вручную</a></li>
+  <li><a href="#triage">Подключите разбор</a></li>
   <li><a href="#problems">Если сообщение не пришло</a>
     <ul>
       <li><a href="#not-sent">Само не отправляется</a></li>
@@ -126,6 +127,7 @@
     </ul>
   </li>
   <li><a href="#by-hand">Отправьте отчёт вручную</a></li>
+  <li><a href="#triage">Подключите разбор</a></li>
   <li><a href="#problems">Если сообщение не пришло</a>
     <ul>
       <li><a href="#not-sent">Само не отправляется</a></li>
@@ -145,6 +147,7 @@
   <li><b>Ожидание автоанализа</b>, чтобы найденные им дефекты попали в сообщение.</li>
   <li><b>Повторные попытки</b> в течение получаса, если Telegram занят или недоступен.</li>
   <li><b>Отправка вручную</b> из правила или из списка запусков.</li>
+  <li><b>Связь с разбором</b>: в сообщении есть текст для копирования, а когда падения разобраны, на него приходит ответ.</li>
 </ul>
 
 <h3 id="requirements"><a href="#requirements">Что понадобится</a></h3>
@@ -186,8 +189,8 @@
 <h3 id="get-jar"><a href="#get-jar">Возьмите файл плагина</a></h3>
 <p><b>Из GitHub Packages.</b> Откройте <a href="https://github.com/ColdwaveUwU/reportportal-telegram-reports/packages">страницу пакетов</a> и выберите пакет. В блоке <b>Assets</b> нажмите на <code>reportportal-telegram-reports-….jar</code>, но не на файл с <code>-sources</code> в имени.</p>
 <p>В скрипте файл можно скачать через <code>curl</code>. Тут нужен токен, хотя репозиторий публичный. Создайте <a href="https://github.com/settings/tokens">personal access token (classic)</a> с правом <code>read:packages</code> и выполните:</p>
-<pre><code>curl -fLO -u YOUR_GITHUB_LOGIN https://maven.pkg.github.com/coldwaveuwu/reportportal-telegram-reports/io/github/coldwaveuwu/reportportal-telegram-reports/1.0.1/reportportal-telegram-reports-1.0.1.jar</code></pre>
-<p>Когда <code>curl</code> спросит пароль, вставьте токен. Команда скачивает версию 1.0.1. Если нужна другая, поменяйте номер в обоих местах.</p>
+<pre><code>curl -fLO -u YOUR_GITHUB_LOGIN https://maven.pkg.github.com/coldwaveuwu/reportportal-telegram-reports/io/github/coldwaveuwu/reportportal-telegram-reports/1.0.2/reportportal-telegram-reports-1.0.2.jar</code></pre>
+<p>Когда <code>curl</code> спросит пароль, вставьте токен. Команда скачивает версию 1.0.2. Если нужна другая, поменяйте номер в обоих местах.</p>
 <p><b>Или соберите сами.</b> Нужен JDK 21:</p>
 <pre><code>git clone https://github.com/ColdwaveUwU/reportportal-telegram-reports.git
 cd reportportal-telegram-reports
@@ -232,6 +235,7 @@ cd reportportal-telegram-reports
   <tr><td><b>Launches</b></td><td>Имена запусков, каждое добавляется клавишей Enter. Имя должно совпадать полностью. Пустое поле — все запуски.</td></tr>
   <tr><td><b>Launch attributes</b></td><td>Ключ и значение, например <code>platform</code> и <code>linux</code>; пару добавляет Enter. Без ключа подойдёт любой атрибут с таким значением. Совпадение тоже полное. Если атрибутов несколько, выберите, нужны ли все сразу или хватит любого.</td></tr>
   <tr><td><b>Message template</b></td><td><a href="#templates">Текст сообщения</a>. Если оставить пустым, уйдёт <a href="#default">сообщение по умолчанию</a>.</td></tr>
+  <tr><td><b>Triage</b></td><td>С этой галочкой в конце сообщения есть текст для копирования, а когда падения разобраны, на сообщение приходит ответ. Сначала она снята. Подробнее — <a href="#triage">как подключить разбор</a>.</td></tr>
   <tr><td><b>More settings</b></td><td>Сравнение, ожидание автоанализа, даты и параметры Telegram. <a href="#more">Их можно не трогать.</a> Время ожидания новое правило берёт оттуда же, откуда токен.</td></tr>
 </tbody>
 </table>
@@ -508,6 +512,26 @@ Nightly run on the release branch
   <figcaption>Окно, которое открывается из списка запусков, после отправки.</figcaption>
 </figure>
 <p>Отчёты можно отправлять и из скрипта: <a href="https://github.com/ColdwaveUwU/reportportal-telegram-reports#commands">команды описаны в README</a> (на английском).</p>
+
+<h2 id="triage"><a href="#triage">Подключите разбор</a></h2>
+<p>С галочкой <b>Triage</b> чат видит начало и конец работы над запуском. В конце сообщения есть текст для копирования, с которого начинается разбор. Когда падения разобраны, об этом говорит ответ на то же сообщение. Само сообщение не меняется.</p>
+<ol>
+  <li>Откройте правило и поставьте галочку <b>Triage</b>. Так работают только те правила, где вы её поставили.</li>
+  <li>В <b>Text to copy</b> впишите то, с чего начинается разбор: команду для скрипта или помощника, например <code>/analyze-launch {link}</code>, или просьбу к коллеге. Значения запуска работают так же, как <a href="#templates">в сообщении</a>, а HTML — нет. В Telegram этот текст копируется нажатием. Если поле пустое, ничего не добавится.</li>
+  <li>Оставьте <b>Reply when the triage is done</b> пустым, и уйдёт ответ по умолчанию: ссылка на запуск и число дефектов по группам. Кнопки <b>English</b> и <b>Русский</b> вставляют готовый текст, который можно поправить. В предпросмотре видны и сообщение, и ответ.</li>
+  <li>Сохраните правило, снова откройте его кнопкой <b>Edit</b> и выберите запуск. Попробуйте оба сообщения: <b>Send to the chat of the rule</b>, затем <b>Send the reply</b> под предпросмотром ответа.</li>
+  <li>Добавьте в инструмент, который делает разбор, последний шаг — команду <code>sendReply</code>:</li>
+</ol>
+<pre><code>curl -X PUT https://rp.example/api/v1/plugin/PROJECT/telegram/common/sendReply \
+  -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \
+  -d '{"launchId": 128, "launchLink": "https://rp.example/ui/#PROJECT/launches/all/128"}'</code></pre>
+<figure>
+  <img src="../images/triage.ru.png" width="544" height="530" loading="lazy" alt="Галочка Triage, текст для копирования с командой и ссылкой на запуск, ответ с числом дефектов по группам">
+  <figcaption>Часть правила о разборе.</figcaption>
+</figure>
+<p>Если разбирали вручную, отправьте ответ из списка запусков: нажмите <b>Send to Telegram</b> у запуска, затем <b>Send the reply</b>.</p>
+<p>Для команды нужен ключ API пользователя с ролью Member или выше. Отвечает в своём чате каждое включённое правило с <b>Triage</b>, которому подходит запуск, и в ответе те результаты, которые у запуска в этот момент. Если такого правила нет, ничего не отправляется, а команда отвечает <code>No enabled Telegram rule of the project with Triage on fits the launch</code>.</p>
+<p>Ответ придёт обычным сообщением, если отвечать не на что: правило не сообщало об этом запуске или сообщило до включения <b>Triage</b> либо больше 90 дней назад, сообщение удалили, или у правила теперь другой чат или бот. Чтобы находить свои сообщения, плагин создаёт в базе ReportPortal маленькую таблицу <code>telegram_message</code>, когда отправляет первое из них. Ни чатов, ни токенов в ней нет.</p>
 
 <h2 id="problems"><a href="#problems">Если сообщение не пришло</a></h2>
 <p>Начните с <a href="#by-hand">отправки вручную</a>: она сразу отвечает и называет причину.</p>

@@ -65,6 +65,7 @@
     </ul>
   </li>
   <li><a href="#by-hand">Send a report by hand</a></li>
+  <li><a href="#triage">Connect the triage</a></li>
   <li><a href="#problems">If a message has not come</a>
     <ul>
       <li><a href="#not-sent">It is not sent by itself</a></li>
@@ -126,6 +127,7 @@
     </ul>
   </li>
   <li><a href="#by-hand">Send a report by hand</a></li>
+  <li><a href="#triage">Connect the triage</a></li>
   <li><a href="#problems">If a message has not come</a>
     <ul>
       <li><a href="#not-sent">It is not sent by itself</a></li>
@@ -145,6 +147,7 @@
   <li><b>A wait for auto-analysis</b>, so that the message has the defects it has found.</li>
   <li><b>Repeats</b> for up to half an hour when Telegram is busy or cannot be reached.</li>
   <li><b>Sending by hand</b>, from a rule or from the list of launches.</li>
+  <li><b>A link to the triage</b>: the message has a text to copy, and gets a reply when the failures are sorted out.</li>
 </ul>
 
 <h3 id="requirements"><a href="#requirements">What you need</a></h3>
@@ -186,8 +189,8 @@
 <h3 id="get-jar"><a href="#get-jar">Get the plugin file</a></h3>
 <p><b>From GitHub Packages.</b> Open the <a href="https://github.com/ColdwaveUwU/reportportal-telegram-reports/packages">packages page</a> and choose the package. Under <b>Assets</b> click <code>reportportal-telegram-reports-….jar</code>, not the one with <code>-sources</code>.</p>
 <p>A script can download the file with <code>curl</code>. This way needs a token, even though the repository is public. Create a <a href="https://github.com/settings/tokens">personal access token (classic)</a> with the <code>read:packages</code> scope and run:</p>
-<pre><code>curl -fLO -u YOUR_GITHUB_LOGIN https://maven.pkg.github.com/coldwaveuwu/reportportal-telegram-reports/io/github/coldwaveuwu/reportportal-telegram-reports/1.0.1/reportportal-telegram-reports-1.0.1.jar</code></pre>
-<p>When <code>curl</code> asks for a password, paste the token. The command is for version 1.0.1. For another one, change the number in both places.</p>
+<pre><code>curl -fLO -u YOUR_GITHUB_LOGIN https://maven.pkg.github.com/coldwaveuwu/reportportal-telegram-reports/io/github/coldwaveuwu/reportportal-telegram-reports/1.0.2/reportportal-telegram-reports-1.0.2.jar</code></pre>
+<p>When <code>curl</code> asks for a password, paste the token. The command is for version 1.0.2. For another one, change the number in both places.</p>
 <p><b>Or build it yourself.</b> You need JDK 21:</p>
 <pre><code>git clone https://github.com/ColdwaveUwU/reportportal-telegram-reports.git
 cd reportportal-telegram-reports
@@ -232,6 +235,7 @@ cd reportportal-telegram-reports
   <tr><td><b>Launches</b></td><td>Names of launches, each added with Enter. Names must match exactly. Empty means all launches.</td></tr>
   <tr><td><b>Launch attributes</b></td><td>A key and a value, such as <code>platform</code> and <code>linux</code>; Enter adds the pair. Without a key, any attribute with this value fits. The match is exact too. With several attributes, choose whether the launch must have all of them or any.</td></tr>
   <tr><td><b>Message template</b></td><td><a href="#templates">The text of the message</a>. Empty means <a href="#default">the default message</a>.</td></tr>
+  <tr><td><b>Triage</b></td><td>With this on, the message ends with a text to copy and gets a reply when the failures are sorted out. At first it is off. See <a href="#triage">how to connect the triage</a>.</td></tr>
   <tr><td><b>More settings</b></td><td>The comparison, the wait for auto-analysis, the dates and the options of Telegram. <a href="#more">They can stay as they are.</a> A new rule takes the waiting times from the same rule as the token.</td></tr>
 </tbody>
 </table>
@@ -508,6 +512,26 @@ Nightly run on the release branch
   <figcaption>The window that opens from the list of launches, after sending.</figcaption>
 </figure>
 <p>Reports can also be sent from a script: see <a href="https://github.com/ColdwaveUwU/reportportal-telegram-reports#commands">the commands</a> in the README.</p>
+
+<h2 id="triage"><a href="#triage">Connect the triage</a></h2>
+<p>With <b>Triage</b> on, the chat sees the beginning and the end of the work on a launch. The message ends with a text to copy, which starts the triage. When the failures are sorted out, a reply to this message says so. The message itself does not change.</p>
+<ol>
+  <li>Open the rule and tick <b>Triage</b>. Only the rules where you have ticked it work this way.</li>
+  <li>In <b>Text to copy</b> enter what the triage begins with: a command for a script or an assistant, such as <code>/analyze-launch {link}</code>, or a request to a colleague. Values of the launch work as <a href="#templates">in the message</a>, HTML does not. In Telegram a tap copies this text. If the field is empty, nothing is added.</li>
+  <li>Leave <b>Reply when the triage is done</b> empty for the default reply: a link to the launch and the number of its defects by their groups. <b>English</b> and <b>Русский</b> fill the field with a ready text that you can edit. The preview shows both the message and the reply.</li>
+  <li>Save the rule, open it again with <b>Edit</b> and choose a launch. Try both messages: <b>Send to the chat of the rule</b>, then <b>Send the reply</b> under the preview of the reply.</li>
+  <li>Have the tool that does the triage run the command <code>sendReply</code> at the end:</li>
+</ol>
+<pre><code>curl -X PUT https://rp.example/api/v1/plugin/PROJECT/telegram/common/sendReply \
+  -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \
+  -d '{"launchId": 128, "launchLink": "https://rp.example/ui/#PROJECT/launches/all/128"}'</code></pre>
+<figure>
+  <img src="images/triage.en.png" width="544" height="530" loading="lazy" alt="The Triage checkbox, the text to copy with a command and the link of the launch, and the reply with the defects by their groups">
+  <figcaption>The part of a rule about the triage.</figcaption>
+</figure>
+<p>After a triage by hand, send the reply from the list of launches: click <b>Send to Telegram</b> at the launch, then <b>Send the reply</b>.</p>
+<p>The command takes the API key of a user with the role of Member or above. Every enabled rule with <b>Triage</b> that fits the launch replies in its chat, with the results the launch has at that moment. If there is no such rule, nothing is sent, and the answer is <code>No enabled Telegram rule of the project with Triage on fits the launch</code>.</p>
+<p>The reply comes as an ordinary message if there is nothing to reply to: the rule has sent no message about this launch, or did it before <b>Triage</b> was on or more than 90 days ago, the message has been deleted, or the rule has another chat or bot now. To find its messages, the plugin makes a small table in the database of ReportPortal, <code>telegram_message</code>, when the first of them is sent. It has neither chats nor tokens.</p>
 
 <h2 id="problems"><a href="#problems">If a message has not come</a></h2>
 <p>Begin with <a href="#by-hand">sending by hand</a>: it answers at once and names the reason.</p>
