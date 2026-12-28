@@ -34,6 +34,16 @@ describe('the window of a launch', () => {
     expect((await open(portal)).value).toBe('4');
   });
 
+  it('offers rules that are sent only by hand, as all are at first', async () => {
+    const portal = createReportPortal({
+      rules: [makeRule({ details: { automatic: undefined } })],
+    });
+    expect((await open(portal)).value).toBe('1');
+    await screen.findByText(/^Hello/);
+    await userEvent.click(screen.getByRole('button', { name: SEND }));
+    expect(portal.getSent('put', 'sendReport')).toMatchObject([{ ruleId: '1' }]);
+  });
+
   it('chooses nothing when no rule fits, so nothing can be sent by a slip (1)', async () => {
     const portal = createReportPortal({ rules: [makeRule({ attributes: PROD })] });
     const choice = await open(portal);

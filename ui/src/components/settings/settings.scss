@@ -7,10 +7,16 @@
 
 .settings {
   max-width: 960px;
+
+  input[aria-disabled='true'] {
+    opacity: 0.45;
+    cursor: default;
+  }
 }
 
 .switch {
   display: flex;
+  width: fit-content;
   align-items: center;
   gap: 10px;
 

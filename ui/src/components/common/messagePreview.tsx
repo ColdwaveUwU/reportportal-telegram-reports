@@ -38,7 +38,7 @@ export const MessagePreview = ({
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState({ text: '', failed: false });
-  const { chatId, apiKey, telegramOptions, ...previewed } = details;
+  const { chatId, apiKey, automatic, telegramOptions, ...previewed } = details;
   const asked = JSON.stringify([project, launchId, ruleId, previewed]);
 
   useEffect(() => {

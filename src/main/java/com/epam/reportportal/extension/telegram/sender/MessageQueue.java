@@ -28,6 +28,7 @@ public class MessageQueue {
    */
   private static final Duration LIMIT = Duration.ofMinutes(30);
 
+  private final Function<TelegramMessage, Optional<TelegramMessage>> renewal;
   private final Function<TelegramMessage, Optional<Failure>> sender;
   private final ScheduledExecutorService executor;
   private final LongSupplier time;
@@ -38,11 +39,14 @@ public class MessageQueue {
   private boolean closed;
 
   /**
-   * @param sender sends a message once and tells why it is not sent
-   * @param time   nanoseconds, as those of {@link System#nanoTime()}
+   * @param renewal what a message is when its turn comes, which may be long after it was built; empty when its rule does
+   *                not send it any more
+   * @param sender  sends a message once and tells why it is not sent
+   * @param time    nanoseconds, as those of {@link System#nanoTime()}
    */
-  public MessageQueue(Function<TelegramMessage, Optional<Failure>> sender, ScheduledExecutorService executor,
-      LongSupplier time) {
+  public MessageQueue(Function<TelegramMessage, Optional<TelegramMessage>> renewal,
+      Function<TelegramMessage, Optional<Failure>> sender, ScheduledExecutorService executor, LongSupplier time) {
+    this.renewal = renewal;
     this.sender = sender;
     this.executor = executor;
     this.time = time;
@@ -83,7 +87,7 @@ public class MessageQueue {
       }
       entry.isOnItsWay = true;
     }
-    Optional<Failure> failure = sender.apply(entry.message);
+    Optional<Failure> failure = sendOnce(entry.message);
     synchronized (this) {
       entry.isOnItsWay = false;
       entry.attempts++;
@@ -98,6 +102,35 @@ public class MessageQueue {
       if (!closed) {
         sendNext(chat);
       }
+    }
+  }
+
+  /**
+   * Nothing may be thrown from here: the message would stay the first one of its chat for good and hold up all the next.
+   */
+  private Optional<Failure> sendOnce(TelegramMessage message) {
+    try {
+      return renew(message).flatMap(sender);
+    } catch (RuntimeException | Error e) {
+      LOGGER.error("The message of {} is not sent", message, e);
+      return Optional.empty();
+    }
+  }
+
+  /**
+   * A message of a rule that cannot be read now is sent as it was built. One that goes to another chat by now does not wait
+   * for the messages of that chat.
+   */
+  private Optional<TelegramMessage> renew(TelegramMessage message) {
+    try {
+      Optional<TelegramMessage> renewed = renewal.apply(message);
+      if (renewed.isEmpty()) {
+        LOGGER.info("The message of {} is not sent: the rule has been changed and does not send it any more", message);
+      }
+      return renewed;
+    } catch (RuntimeException e) {
+      LOGGER.warn("The rule of the message of {} is not read again", message, e);
+      return Optional.of(message);
     }
   }
 

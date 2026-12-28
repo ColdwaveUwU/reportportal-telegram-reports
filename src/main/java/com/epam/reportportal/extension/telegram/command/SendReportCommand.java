@@ -4,6 +4,8 @@ import static com.epam.reportportal.rules.exception.ErrorType.ACCESS_DENIED;
 import static com.epam.reportportal.rules.exception.ErrorType.BAD_REQUEST_ERROR;
 
 import com.epam.reportportal.extension.CommonPluginCommand;
+import com.epam.reportportal.extension.telegram.rule.RuleSecrets;
+import com.epam.reportportal.extension.telegram.rule.RuleSecrets.UnreadableException;
 import com.epam.reportportal.extension.telegram.rule.RuleSettings;
 import com.epam.reportportal.extension.telegram.rule.SenderCaseMatcher;
 import com.epam.reportportal.extension.telegram.sender.Failure;
@@ -20,7 +22,6 @@ import com.epam.ta.reportportal.entity.launch.Launch;
 import com.epam.ta.reportportal.entity.project.Project;
 import com.epam.ta.reportportal.entity.project.ProjectRole;
 import com.epam.ta.reportportal.entity.project.email.SenderCase;
-import com.epam.ta.reportportal.entity.user.UserRole;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -29,6 +30,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
+import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,8 +39,8 @@ import org.springframework.transaction.support.TransactionOperations;
 
 /**
  * Sends the report of a launch at once: by the button of ReportPortal, or by a tool after the launch is reviewed. It goes
- * to the chosen rule, or to every enabled rule the launch fits by its name and attributes; when to send, by the choice of
- * ReportPortal or by a condition of the rule, is for the automatic message and is not checked.
+ * to the chosen rule, or to every enabled rule the launch fits by its name and attributes; whether and when the rule sends
+ * by itself is for the automatic message and is not checked.
  */
 public class SendReportCommand implements CommonPluginCommand<Map<String, Object>> {
 
@@ -45,11 +48,17 @@ public class SendReportCommand implements CommonPluginCommand<Map<String, Object
 
   private static final Logger LOGGER = LoggerFactory.getLogger(SendReportCommand.class);
 
+  /**
+   * The id of a group in an answer of Telegram, which names the new one of a group that has been upgraded.
+   */
+  private static final Pattern CHAT = Pattern.compile("-\\d{5,}");
+
   private final Supplier<ProjectRepository> projects;
   private final Supplier<LaunchRepository> launches;
   private final Supplier<SenderCaseMatcher> matcher;
   private final Supplier<MessageBuilder> messageBuilder;
   private final Supplier<TelegramSender> sender;
+  private final Supplier<RuleSecrets> secrets;
   private final Supplier<ReportPortalUser> currentUser;
   private final TransactionOperations transaction;
 
@@ -59,12 +68,14 @@ public class SendReportCommand implements CommonPluginCommand<Map<String, Object
    */
   public SendReportCommand(Supplier<ProjectRepository> projects, Supplier<LaunchRepository> launches,
       Supplier<SenderCaseMatcher> matcher, Supplier<MessageBuilder> messageBuilder,
-      Supplier<TelegramSender> sender, Supplier<ReportPortalUser> currentUser, TransactionOperations transaction) {
+      Supplier<TelegramSender> sender, Supplier<RuleSecrets> secrets, Supplier<ReportPortalUser> currentUser,
+      TransactionOperations transaction) {
     this.projects = projects;
     this.launches = launches;
     this.matcher = matcher;
     this.messageBuilder = messageBuilder;
     this.sender = sender;
+    this.secrets = secrets;
     this.currentUser = currentUser;
     this.transaction = transaction;
   }
@@ -78,22 +89,54 @@ public class SendReportCommand implements CommonPluginCommand<Map<String, Object
    * @param params {@code launchId}; optional {@code ruleId}, {@code text} - a template in place of the rule's own -,
    *               {@code launchLink} and {@code preview} - send nothing; the project is put by ReportPortal
    * @return {@code sent} - the names of the rules, {@code failed} - the reasons by the names of the rules; for a preview
-   *     {@code messages} - what each rule would send and to which chat
+   *     {@code messages} - what each rule would send and to which chat; those who may not change the rules get a mark in
+   *     its place, which is another one when the chat is changed
    */
   @Override
   public Map<String, Object> executeCommand(Map<String, Object> params) {
-    checkUserMaySend((Long) params.get("projectId"));
+    if (!Rights.hasRole(currentUser.get(), params.get("projectId"), ProjectRole.MEMBER)) {
+      throw new ReportPortalException(ACCESS_DENIED, "A report is sent by a member of the project");
+    }
     return Boolean.TRUE.equals(params.get("preview")) ? transaction.execute(status -> preview(find(params)))
         : send(params);
   }
 
   private Map<String, Object> preview(Request request) {
+    boolean isChatShown = Rights.mayChangeRules(currentUser.get(), request.project().getId());
     return Map.of("messages", request.rules().stream().map(rule -> {
       RuleSettings settings = RuleSettings.of(rule).withTemplate(request.text());
       LaunchMessage message = resolve(request, settings);
-      return Map.of("rule", rule.getRuleName(), "chat", settings.chatId(), "message", message.text(), "problems",
-          message.problems());
+      List<String> problems = new ArrayList<>(message.problems());
+      problems.addAll(TelegramSender.findGaps(settings));
+      show(request, RuleSecrets.TOKEN, settings.apiKey(), problems);
+      String chat = show(request, RuleSecrets.CHAT, settings.chatId(), problems);
+      return Map.of("rule", rule.getRuleName(), "chat", isChatShown ? chat : getMark(settings.chatId()),
+          "message", message.text(), "problems", problems);
     }).toList());
+  }
+
+  private String show(Request request, String field, String saved, List<String> problems) {
+    try {
+      return secrets.get().show(request.project().getId(), field, saved);
+    } catch (UnreadableException e) {
+      problems.add(e.getMessage());
+      return "";
+    }
+  }
+
+  /**
+   * @param saved the chat as the rule has it, so the mark tells no more than the rule itself
+   */
+  private static String getMark(String saved) {
+    return saved.isEmpty() ? "" : "hidden " + DigestUtils.sha256Hex(saved).substring(0, 8);
+  }
+
+  /**
+   * The new id of a group is for those who may put it in the rule.
+   */
+  private static String hideChat(String reason) {
+    String told = CHAT.matcher(reason).replaceAll("***");
+    return told.equals(reason) ? reason : told + " (a manager of the project is told the id)";
   }
 
   /**
@@ -103,13 +146,14 @@ public class SendReportCommand implements CommonPluginCommand<Map<String, Object
   private Map<String, Object> send(Map<String, Object> params) {
     Map<String, String> failed = new LinkedHashMap<>();
     List<TelegramMessage> messages = transaction.execute(status -> build(find(params), failed));
+    boolean isChatShown = Rights.mayChangeRules(currentUser.get(), params.get("projectId"));
     List<String> sent = new ArrayList<>();
     Optional<Failure> unreachable = Optional.empty();
     for (TelegramMessage message : messages) {
       Optional<Failure> failure = unreachable.isPresent() ? unreachable : sender.get().send(message);
       failure.ifPresentOrElse(reason -> {
         LOGGER.error("The message of {} is not sent: {}", message, reason.reason());
-        failed.put(message.rule(), reason.reason());
+        failed.put(message.rule(), isChatShown ? reason.reason() : hideChat(reason.reason()));
       }, () -> sent.add(message.rule()));
       unreachable = failure.filter(reason -> reason.kind() == Failure.Kind.UNREACHABLE);
     }
@@ -126,10 +170,12 @@ public class SendReportCommand implements CommonPluginCommand<Map<String, Object
         RuleSettings settings = RuleSettings.of(rule).withTemplate(request.text());
         LaunchMessage message = resolve(request, settings);
         if (message.problems().isEmpty()) {
-          messages.add(new TelegramMessage(rule.getRuleName(), request.launch().getId(), settings, message.text()));
+          messages.add(address(request, rule, settings, message));
         } else {
           failed.put(rule.getRuleName(), String.join("; ", message.problems()));
         }
+      } catch (UnreadableException e) {
+        failed.put(rule.getRuleName(), e.getMessage());
       } catch (RuntimeException e) {
         LOGGER.error("The message of rule '{}' for launch {} is not built", rule.getRuleName(), request.launch().getId(),
             e);
@@ -142,6 +188,10 @@ public class SendReportCommand implements CommonPluginCommand<Map<String, Object
   private LaunchMessage resolve(Request request, RuleSettings settings) {
     return messageBuilder.get()
         .build(request.project().getName(), request.launch(), request.launchLink(), settings);
+  }
+
+  private TelegramMessage address(Request request, SenderCase rule, RuleSettings settings, LaunchMessage message) {
+    return sender.get().address(request.project(), rule, request.launch().getId(), settings, message.text());
   }
 
   private Request find(Map<String, Object> params) {
@@ -166,20 +216,6 @@ public class SendReportCommand implements CommonPluginCommand<Map<String, Object
           ? "No enabled Telegram rule of the project fits the launch" : "The project has no Telegram rule " + ruleId);
     }
     return rules;
-  }
-
-  /**
-   * ReportPortal lets every user of a project run a command; a customer and an operator only read.
-   */
-  private void checkUserMaySend(Long projectId) {
-    ReportPortalUser user = currentUser.get();
-    boolean allowed = user != null && (user.getUserRole() == UserRole.ADMINISTRATOR
-        || user.getProjectDetails().values().stream().anyMatch(
-            details -> Objects.equals(details.getProjectId(), projectId) && details.getProjectRole() != null
-                && details.getProjectRole().sameOrHigherThan(ProjectRole.MEMBER)));
-    if (!allowed) {
-      throw new ReportPortalException(ACCESS_DENIED, "A report is sent by a member of the project");
-    }
   }
 
   /**

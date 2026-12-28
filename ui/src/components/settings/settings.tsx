@@ -1,4 +1,4 @@
-import { checkCondition, fetchRules, switchRule } from '../common/api';
+import { changeRule, checkCondition, fetchRules, hideSecrets, showChats } from '../common/api';
 import common from '../common/common.scss';
 import { useRights } from '../common/rights';
 import { ExtensionProps, Rule } from '../common/types';
@@ -11,7 +11,10 @@ import {
   findMistakes,
   findRule,
   findTokenSource,
+  findTwin,
+  isAutomatic,
   isSameRule,
+  switchAutomatic,
   useSendCases,
 } from './rules';
 import styles from './settings.scss';
@@ -19,9 +22,11 @@ import styles from './settings.scss';
 const ALL_NOTIFICATIONS = 'notifications.enabled';
 const TELEGRAM_NOTIFICATIONS = 'notifications.telegram.enabled';
 
-/** A rule in the form, with the name of the rule its bot token comes from. */
+/** A rule in the form, as it was read, with the name of the rule its bot token comes from. */
 interface Edited {
   rule: Rule;
+  /** The same rule with the encrypted chat; none for a rule that is not saved yet. */
+  read: Rule | null;
   tokenSource: string;
 }
 
@@ -32,17 +37,18 @@ const ProjectSettings = ({
   utils,
   project,
 }: ExtensionProps & { project: string }) => {
-  const { useEffect, useState } = lib.React;
+  const { useEffect, useRef, useState } = lib.React;
   const { fetch, URLS } = utils;
   const dispatch = lib.useDispatch();
   const switches = lib.useSelector(selectors.projectAttributesSelector);
-  const { canEdit } = useRights({ lib, selectors });
+  const { canEdit, canSend } = useRights({ lib, selectors });
   const describeCase = useSendCases(lib);
   const defectTypes = lib.useSelector(selectors.defectTypesSelector);
 
   const [rules, setRules] = useState<Rule[] | null>(null);
   /** Why conditions of the rules are not understood, by the condition. */
   const [problems, setProblems] = useState<{ [condition: string]: string }>({});
+  const asked = useRef(new Set<string>());
   const [launchNames, setLaunchNames] = useState<string[]>([]);
   const [edited, setEdited] = useState<Edited | null>(null);
   const [deletedId, setDeletedId] = useState<number | undefined>();
@@ -55,14 +61,25 @@ const ProjectSettings = ({
   /** A project whose switch was never touched has no such attribute, and the server sends for it. */
   const isTelegramOn = areAllOn && String(switches[TELEGRAM_NOTIFICATIONS] ?? 'true') === 'true';
 
-  const loadRules = () => fetchRules(utils, project).then(setRules);
+  /** Those who only see the rules have no use for the chats, and the server would not show them. */
+  const withChats = async (found: Rule[]) => (canEdit ? showChats(utils, project, found) : found);
+
+  /** The list is of use without the chats too, so it does not wait for them. */
+  const drawRules = async (found: Rule[]) => {
+    setRules(found);
+    setRules(await withChats(found));
+  };
+  const loadRules = () => fetchRules(utils, project).then(drawRules);
 
   /** What has been done stays done when only the list cannot be read after it. */
   const reloadRules = (done: string) =>
-    loadRules().catch((reason) => {
-      throw new Error(`${done}, but the list below is not up to date: ${describeError(reason)}`);
-    });
+    fetchRules(utils, project)
+      .catch((reason) => {
+        throw new Error(`${done}, but the list below is not up to date: ${describeError(reason)}`);
+      })
+      .then(drawRules);
 
+  /** Meanwhile the checkboxes only look disabled and do nothing: a disabled one would lose the focus of the keyboard. */
   const run = (action: () => Promise<unknown>) => {
     setBusy(true);
     setError('');
@@ -78,22 +95,16 @@ const ProjectSettings = ({
       .catch(() => setLaunchNames([]));
   }, []);
 
+  /** Every condition is checked once; one that has got no answer is checked again when the rules are read again. */
   useEffect(() => {
-    let outdated = false;
-    new Set(rules?.map(({ ruleDetails }) => ruleDetails.condition || '')).forEach((condition) => {
-      if (condition && problems[condition] === undefined) {
+    rules?.forEach(({ ruleDetails: { condition } }) => {
+      if (condition && !asked.current.has(condition)) {
+        asked.current.add(condition);
         checkCondition(utils, project, condition)
-          .then((problem) => {
-            if (!outdated) {
-              setProblems((known) => ({ ...known, [condition]: problem }));
-            }
-          })
-          .catch(() => {});
+          .then((problem) => setProblems((known) => ({ ...known, [condition]: problem })))
+          .catch(() => asked.current.delete(condition));
       }
     });
-    return () => {
-      outdated = true;
-    };
   }, [rules]);
 
   const describeProblem = ({ ruleDetails: { condition = '' } }: Rule) =>
@@ -113,26 +124,62 @@ const ProjectSettings = ({
     });
   };
 
+  /**
+   * What is switched is shown at once, and then what ReportPortal has: a request of its own that was open meanwhile writes
+   * the rules back as they were.
+   */
+  const switchRule = async (id: number | undefined, change: (rule: Rule) => Rule) => {
+    setRules(await changeRule(utils, project, id, change));
+    await loadRules();
+  };
+
+  /** A condition that is not understood sends always, so a rule that has one by now is corrected first. */
+  const switchReport = async (id: number | undefined, isOn: boolean) => {
+    const current = isOn && findRule(await fetchRules(utils, project), id);
+    const condition = current && current.ruleDetails.condition;
+    const problem = condition && (await checkCondition(utils, project, condition));
+    if (problem) {
+      throw new Error(
+        `Auto-report is not switched on, the condition is not understood: ${problem}. Edit the rule to switch it on there and correct the condition`
+      );
+    }
+    await switchRule(id, (rule) => switchAutomatic(rule, isOn));
+  };
+
   /** Opens the form over the rules as they are now: a colleague may have edited them after the list was read. */
-  const open = (choose: (current: Rule[]) => Edited) =>
+  const open = (choose: (current: Rule[], found: Rule[]) => Edited) =>
     run(async () => {
-      const current = await fetchRules(utils, project);
+      const found = await fetchRules(utils, project);
+      const current = await withChats(found);
       setRules(current);
-      setEdited(choose(current));
+      setEdited(choose(current, found));
     });
 
-  /** A rule that has been changed since it was opened is replaced only when the user knows it and saves again. */
+  /**
+   * A rule that has been changed since it was opened is replaced only when the user knows it and saves again. That is
+   * looked at last, so that little can happen between it and the saving.
+   */
   const saveRule = async (rule: Rule) => {
-    if (edited && rule.id) {
-      const current = findRule(await fetchRules(utils, project), rule.id);
+    /** Two that were alike before may be saved: with another token, for one. */
+    const twin = findTwin(rules || [], rule);
+    if (twin && !(rule.id && findTwin([twin], edited?.rule || rule))) {
+      throw new Error(
+        `The rule “${twin.ruleName}” sends the same to this chat already: change the chat, the launches or the message`
+      );
+    }
+    const data = await hideSecrets(utils, project, rule);
+    if (edited?.read) {
+      const read = findRule(await fetchRules(utils, project), rule.id);
+      /** Saved again without a change, a chat is encrypted in another way. */
+      const [current] = isSameRule(read, edited.read) ? [edited.rule] : await withChats([read]);
       if (!isSameRule(current, edited.rule)) {
-        setEdited({ ...edited, rule: current });
+        setEdited({ ...edited, rule: current, read });
         throw new Error(
           'The rule has changed since you opened it. Save again to put yours in its place, or discard your changes and open the new one'
         );
       }
     }
-    await fetch(URLS.notification(project), { method: rule.id ? 'put' : 'post', data: rule });
+    await fetch(URLS.notification(project), { method: rule.id ? 'put' : 'post', data });
     setEdited(null);
     run(() => reloadRules('The rule is saved'));
   };
@@ -154,6 +201,7 @@ const ProjectSettings = ({
         tokenSource={edited.tokenSource}
         launchNames={launchNames}
         defectTypes={defectTypes}
+        isTelegramOn={isTelegramOn}
         onSave={saveRule}
         onClose={() => setEdited(null)}
       />
@@ -163,16 +211,20 @@ const ProjectSettings = ({
   const addRule = () =>
     open((current) => {
       const source = findTokenSource(current);
-      return { rule: createRule(source), tokenSource: source?.ruleName || '' };
+      return { rule: createRule(source), read: null, tokenSource: source?.ruleName || '' };
     });
 
   const editRule = (id: number | undefined) =>
-    open((current) => ({ rule: findRule(current, id), tokenSource: '' }));
+    open((current, found) => ({
+      rule: findRule(current, id),
+      read: findRule(found, id),
+      tokenSource: '',
+    }));
 
   const addCopy = (id: number | undefined) =>
     open((current) => {
       const source = findRule(current, id);
-      return { rule: copyRule(source), tokenSource: source.ruleName };
+      return { rule: copyRule(source), read: null, tokenSource: source.ruleName };
     });
 
   return (
@@ -182,9 +234,10 @@ const ProjectSettings = ({
           id="telegram-switch"
           type="checkbox"
           checked={isTelegramOn}
-          disabled={busy || !canEdit}
-          onChange={({ target }) =>
-            target.checked && !areAllOn ? setAsked(true) : switchTelegram(target.checked)
+          disabled={!canEdit}
+          aria-disabled={busy}
+          onChange={({ target: { checked } }) =>
+            !busy && (checked && !areAllOn ? setAsked(true) : switchTelegram(checked))
           }
         />
         <span className={common.label}>Send messages about launches to Telegram</span>
@@ -208,10 +261,17 @@ const ProjectSettings = ({
         </div>
       )}
       <p className={common.note}>
-        A message is sent when a launch is finished and its auto-analysis is over. A report can also
-        be sent by hand: from a rule here or from the list of launches.
+        A rule with Auto-report is sent when a launch is finished and its auto-analysis is over.
+        {canSend &&
+          ` Any rule can also be sent by hand${
+            canEdit ? ': from its form here or' : ''
+          } from the list of launches.`}
       </p>
-      {error && <p className={common.problem}>{error}</p>}
+      {error && (
+        <p role="alert" className={common.problem}>
+          {error}
+        </p>
+      )}
       {rules?.length === 0 && (
         <p>There are no rules yet: add one to choose a chat and a message.</p>
       )}
@@ -221,9 +281,11 @@ const ProjectSettings = ({
             type="checkbox"
             aria-label={`Rule ${rule.ruleName} is active`}
             checked={rule.enabled}
-            disabled={busy || !canEdit}
-            onChange={({ target }) =>
-              run(() => switchRule(utils, project, rule.id, target.checked).then(setRules))
+            disabled={!canEdit}
+            aria-disabled={busy}
+            onChange={({ target: { checked } }) =>
+              !busy &&
+              run(() => switchRule(rule.id, (current) => ({ ...current, enabled: checked })))
             }
           />
           <div className={styles.about}>
@@ -235,6 +297,20 @@ const ProjectSettings = ({
               </div>
             ))}
           </div>
+          <label className={styles.switch} htmlFor={`telegram-automatic-${rule.id}`}>
+            <input
+              id={`telegram-automatic-${rule.id}`}
+              type="checkbox"
+              aria-label={`Auto-report of the rule ${rule.ruleName}`}
+              checked={isAutomatic(rule.ruleDetails)}
+              disabled={!canEdit || !rule.enabled}
+              aria-disabled={busy}
+              onChange={({ target: { checked } }) =>
+                !busy && run(() => switchReport(rule.id, checked))
+              }
+            />
+            <span>Auto-report</span>
+          </label>
           {canEdit && deletedId !== rule.id && (
             <>
               <button

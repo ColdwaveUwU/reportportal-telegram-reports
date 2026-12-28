@@ -199,7 +199,7 @@ class TelegramSenderTest {
 
   private Optional<Failure> trySend(Map<String, Object> details) {
     String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/";
-    return new TelegramSender(null, client, url).send(
-        new TelegramMessage("nightly", 5L, RuleSettings.of(details), "text"));
+    return new TelegramSender(null, null, client, url).send(
+        new TelegramMessage(1L, 7L, "nightly", 5L, RuleSettings.of(details), "text"));
   }
 }

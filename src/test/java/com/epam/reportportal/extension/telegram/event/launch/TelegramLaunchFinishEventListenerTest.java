@@ -1,5 +1,6 @@
 package com.epam.reportportal.extension.telegram.event.launch;
 
+import static com.epam.reportportal.extension.telegram.TestSecrets.SECRETS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -13,6 +14,7 @@ import com.epam.reportportal.extension.telegram.analysis.AnalysisWaiter;
 import com.epam.reportportal.extension.telegram.analysis.AnalysisWaiter.Waiting;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison.FailedTest;
+import com.epam.reportportal.extension.telegram.rule.RuleSecrets;
 import com.epam.reportportal.extension.telegram.rule.SenderCaseMatcher;
 import com.epam.reportportal.extension.telegram.sender.MessageBuilder;
 import com.epam.reportportal.extension.telegram.sender.MessageQueue;
@@ -45,7 +47,9 @@ import java.util.Set;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.Test;
@@ -58,6 +62,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestTemplate;
 
 class TelegramLaunchFinishEventListenerTest {
@@ -74,6 +79,9 @@ class TelegramLaunchFinishEventListenerTest {
   private final Launch launch = launch();
   private boolean autoAnalysis;
   private String telegramSwitch = "true";
+  private boolean isTelegramBusy;
+  private boolean isLaunchDeleted;
+  private boolean isProjectDeleted;
   private int openTransactions;
   private String address;
   private List<String> comparedBy;
@@ -116,6 +124,83 @@ class TelegramLaunchFinishEventListenerTest {
     afterAnalysis.values().forEach(Runnable::run);
     executor.run();
     assertEquals(3, sent.size());
+  }
+
+  /**
+   * A rule saved before this could be chosen says nothing of it.
+   */
+  @Test
+  void leavesOutRulesSentOnlyByHand() {
+    SenderCase old = rule("old", "1", "old");
+    old.getRuleDetails().getOptions().remove("automatic");
+    finishLaunch(old, rule("by hand", "2", "by hand", Map.of("automatic", false)), rule("automatic", "3", "automatic"));
+    assertEquals(List.of("automatic"), sent.stream().map(body -> body.get("text")).toList());
+
+    autoAnalysis = true;
+    finishLaunch(old);
+    assertEquals(0, afterAnalysis.size(), "nothing is waited for");
+  }
+
+  /**
+   * As every other setting of a rule, it is what it is when the auto-analysis is over.
+   */
+  @Test
+  void sendsByRulesThatAreAutomaticAfterAnalysis() {
+    autoAnalysis = true;
+    finishLaunch(rule("first", "1", "first"), rule("second", "2", "second", Map.of("automatic", false)));
+    rules.clear();
+    rules.addAll(List.of(rule("first", "1", "first", Map.of("automatic", false)), rule("second", "2", "second")));
+    afterAnalysis.values().forEach(Runnable::run);
+    executor.run();
+
+    assertEquals(List.of("second"), sent.stream().map(body -> body.get("text")).toList());
+  }
+
+  /**
+   * Telegram may take a message only half an hour later: by then the user has switched the rule off or corrected the chat.
+   */
+  @Test
+  void sendsWaitingMessageAsItsRuleSaysByThen() {
+    isTelegramBusy = true;
+    finishLaunch(rule("changed", "1", "changed"), rule("by hand", "2", "by hand"), rule("off", "3", "off"),
+        rule("deleted", "4", "deleted"), rule("same", "5", "same"), rule("of others", "6", "of others"));
+    assertEquals(List.of(), sent);
+
+    isTelegramBusy = false;
+    SenderCase off = rule("off", "3", "off");
+    off.setEnabled(false);
+    SenderCase ofOthers = rule("of others", "6", "of others");
+    ofOthers.setLaunchNames(Set.of("Mobile Tests"));
+    rules.clear();
+    rules.addAll(List.of(rule("changed", "@new", "another text", Map.of("telegramOptions", Map.of("x", 1))),
+        rule("by hand", "2", "by hand", Map.of("automatic", false)), off, rule("same", "5", "same"), ofOthers));
+    executor.advance(Duration.ofMinutes(1));
+    assertEquals(Set.of("@new changed 1", "5 same null"), sent.stream()
+        .map(body -> body.get("chat_id") + " " + body.get("text") + " " + body.get("x")).collect(Collectors.toSet()));
+  }
+
+  @Test
+  void asksRuleOfWaitingMessageWhenItsLaunchIsDeleted() {
+    isTelegramBusy = true;
+    finishLaunch(rule("changed", "1", "changed"), rule("off", "2", "off"));
+    isTelegramBusy = false;
+    isLaunchDeleted = true;
+    SenderCase off = rule("off", "2", "off");
+    off.setEnabled(false);
+    rules.clear();
+    rules.addAll(List.of(rule("changed", "@new", "changed"), off));
+    executor.advance(Duration.ofMinutes(1));
+    assertEquals(List.of("@new"), sent.stream().map(body -> body.get("chat_id")).toList());
+  }
+
+  @Test
+  void dropsWaitingMessageOfDeletedProject() {
+    isTelegramBusy = true;
+    finishLaunch(rule("waits", "1", "waits"));
+    isTelegramBusy = false;
+    isProjectDeleted = true;
+    executor.advance(Duration.ofMinutes(1));
+    assertEquals(List.of(), sent);
   }
 
   @Test
@@ -320,6 +405,9 @@ class TelegramLaunchFinishEventListenerTest {
       public <T> ResponseEntity<T> postForEntity(String url, Object request, Class<T> type, Object... variables) {
         assertEquals(0, openTransactions, "the database is held while Telegram answers");
         Map<String, Object> body = ((HttpEntity<Map<String, Object>>) request).getBody();
+        if (isTelegramBusy) {
+          throw HttpServerErrorException.create(HttpStatus.BAD_GATEWAY, "Bad Gateway", null, null, null);
+        }
         if (String.valueOf(body.get("text")).startsWith("REJECT")) {
           throw HttpClientErrorException.create(HttpStatus.BAD_REQUEST, "Bad Request", null,
               "{\"description\":\"can't parse entities\"}".getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
@@ -339,7 +427,7 @@ class TelegramLaunchFinishEventListenerTest {
         new MessageBuilder(Path.of("src/main/resources/message-template/template.txt"), (launchId, keys) -> {
           comparedBy = keys;
           return comparison.get();
-        }, id -> Optional.empty()), telegram, "https://proxy.example/");
+        }, id -> Optional.empty()), SECRETS, telegram, "https://proxy.example/");
     TransactionOperations transaction = new TransactionOperations() {
       @Override
       public <T> T execute(TransactionCallback<T> action) {
@@ -351,10 +439,13 @@ class TelegramLaunchFinishEventListenerTest {
         }
       }
     };
-    new TelegramLaunchFinishEventListener(repository(ProjectRepository.class, project),
-        repository(LaunchRepository.class, launch), everyRule, sender,
-        new MessageQueue(sender::send, executor, executor::getTime), waiter(), transaction, executor)
-        .onApplicationEvent(new LaunchFinishedPluginEvent(73348L, 1L, LINK));
+    AtomicReference<TelegramLaunchFinishEventListener> listener = new AtomicReference<>();
+    listener.set(new TelegramLaunchFinishEventListener(repository(ProjectRepository.class,
+        () -> isProjectDeleted ? null : project),
+        repository(LaunchRepository.class, () -> isLaunchDeleted ? null : launch), everyRule, sender,
+        new MessageQueue(message -> listener.get().renew(message), sender::send, executor, executor::getTime), waiter(),
+        transaction, executor));
+    listener.get().onApplicationEvent(new LaunchFinishedPluginEvent(73348L, 1L, LINK));
     executor.run();
   }
 
@@ -378,9 +469,9 @@ class TelegramLaunchFinishEventListenerTest {
   }
 
   @SuppressWarnings("unchecked")
-  private static <T> T repository(Class<T> type, Object found) {
+  private static <T> T repository(Class<T> type, Supplier<Object> found) {
     return (T) Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
-        (proxy, method, arguments) -> "findById".equals(method.getName()) ? Optional.of(found) : null);
+        (proxy, method, arguments) -> "findById".equals(method.getName()) ? Optional.ofNullable(found.get()) : null);
   }
 
   private static ProjectAttribute enabled(String name, Project project) {
@@ -395,7 +486,9 @@ class TelegramLaunchFinishEventListenerTest {
 
   private SenderCase rule(String name, String chatId, String template, Map<String, Object> settings) {
     Map<String, Object> options = new HashMap<>(settings);
-    options.putAll(Map.of("chatId", chatId, "apiKey", "key"));
+    options.putIfAbsent("automatic", true);
+    options.putAll(Map.of("chatId", SECRETS.hide(1L, RuleSecrets.CHAT, chatId), "apiKey",
+        SECRETS.hide(1L, RuleSecrets.TOKEN, "key")));
     options.put("messageTemplate", template);
     SenderCase rule = new SenderCase();
     if (!names.contains(name)) {

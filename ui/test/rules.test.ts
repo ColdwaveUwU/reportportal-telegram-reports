@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { Rule } from '../src/components/common/types';
 import {
   CONDITIONS,
   copyRule,
@@ -7,6 +8,7 @@ import {
   describeRule,
   findMistakes,
   findTokenSource,
+  findTwin,
   formatOption,
   getAttributesFilter,
   isLaunchOfRule,
@@ -85,6 +87,12 @@ describe('a new rule', () => {
     expect(createRule().ruleDetails.apiKey).toBe('');
   });
 
+  it('does not report by itself, whatever it is made from', () => {
+    [createRule(), createRule(makeRule()), copyRule(makeRule())].forEach(({ ruleDetails }) =>
+      expect(ruleDetails.automatic).toBeUndefined()
+    );
+  });
+
   it('gets a name ReportPortal can keep when it is a copy', () => {
     expect(copyRule(makeRule())).toMatchObject({ ruleName: 'Nightly copy' });
     expect(copyRule(makeRule())).not.toHaveProperty('id');
@@ -93,7 +101,82 @@ describe('a new rule', () => {
   });
 });
 
+describe('findTwin', () => {
+  /** As service-api returns a rule: with fields the form does not have, in an order of its own. */
+  const fromServer = ({ ruleDetails, launchNames, attributes, ...rule }: Rule) =>
+    ({
+      ...Object.fromEntries(Object.entries(rule).reverse()),
+      recipients: [],
+      ruleDetails: Object.fromEntries(Object.entries(ruleDetails).reverse()),
+      attributes: [...attributes].reverse(),
+      launchNames: [...launchNames].reverse(),
+    } as unknown as Rule);
+
+  it('finds a rule of the server for one that is made in the form', () => {
+    const saved = fromServer({
+      ...createRule(),
+      id: 1,
+      ruleName: 'Saved',
+      ruleDetails: { chatId: '-1', apiKey: 'enc:one', messageTemplate: 'Hi' },
+    });
+    const made = createRule();
+    made.ruleDetails = {
+      ...made.ruleDetails,
+      chatId: '-1',
+      apiKey: '1:typed',
+      messageTemplate: 'Hi',
+    };
+    expect(findTwin([saved], made)).toBe(saved);
+    const { comparedBy, ...old } = saved.ruleDetails;
+    const compared = { ...made, ruleDetails: { ...made.ruleDetails, comparedBy: ['platform'] } };
+    expect(findTwin([{ ...saved, ruleDetails: old }], compared)).toBeTruthy();
+    expect(
+      findTwin([{ ...saved, ruleDetails: { ...old, comparedBy: ['branch'] } }], compared)
+    ).toBeUndefined();
+  });
+
+  const rule = makeRule({
+    id: 1,
+    launchNames: ['Web', 'Desktop'],
+    attributes: [LINUX, NIGHTLY],
+    details: { telegramOptions: { protect_content: true } },
+  });
+  /** As the form makes it: the same settings in another order, with some left empty. */
+  const { automatic, chatId, ...rest } = rule.ruleDetails;
+  const twin = {
+    ...rule,
+    id: 2,
+    ruleName: 'Another',
+    enabled: false,
+    launchNames: ['Desktop', 'Web'],
+    attributes: [NIGHTLY, LINUX],
+    ruleDetails: { ...rest, timeZone: undefined, chatId },
+  };
+
+  it('finds a rule that differs by the name and the switches alone, but not the rule itself', () => {
+    expect(findTwin([rule], twin)).toBe(rule);
+    expect(findTwin([rule], { ...rule, ruleName: 'Renamed' })).toBeUndefined();
+  });
+
+  it.each([
+    ['chat', { ruleDetails: { ...twin.ruleDetails, chatId: '-2002' } }],
+    ['message', { ruleDetails: { ...twin.ruleDetails, messageTemplate: 'Bye' } }],
+    ['condition', { ruleDetails: { ...twin.ruleDetails, condition: '{number} > 1' } }],
+    ['choice of ReportPortal', { sendCase: 'failed' }],
+    ['launches', { launchNames: ['Web'] }],
+    ['attributes', { attributes: [LINUX] }],
+    ['way to match them', { attributesOperator: 'OR' }],
+  ])('does not take a rule with another %s for the same', (name, changes) => {
+    expect(findTwin([rule], { ...twin, ...changes })).toBeUndefined();
+  });
+});
+
 describe('findMistakes', () => {
+  it('does not mind the condition of a rule that is sent only by hand', () => {
+    const rule = makeRule({ details: { automatic: undefined, condition: 'x' } });
+    expect(findMistakes(rule, 'x is unknown')).toEqual({});
+  });
+
   it('finds nothing in a good rule', () => {
     expect(findMistakes(makeRule(), '')).toEqual({});
     expect(findMistakes(makeRule({ details: { chatId: '@channel' } }), '')).toEqual({});
@@ -149,5 +232,7 @@ describe('the choices of ReportPortal', () => {
         describeCase
       )
     ).toBe('Web · {x} > 0');
+    const byHand = makeRule({ details: { automatic: undefined, condition: '{x} > 0' } });
+    expect(describeRule(byHand, describeCase)).toBe('All launches · Only by hand');
   });
 });

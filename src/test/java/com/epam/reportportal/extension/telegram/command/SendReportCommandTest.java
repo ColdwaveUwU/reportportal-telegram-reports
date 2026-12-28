@@ -1,11 +1,14 @@
 package com.epam.reportportal.extension.telegram.command;
 
+import static com.epam.reportportal.extension.telegram.TestSecrets.SECRETS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison.FailedTest;
+import com.epam.reportportal.extension.telegram.rule.RuleSecrets;
 import com.epam.reportportal.extension.telegram.rule.RuleSettings;
 import com.epam.reportportal.extension.telegram.rule.SenderCaseMatcher;
 import com.epam.reportportal.extension.telegram.sender.MessageBuilder;
@@ -64,6 +67,15 @@ class SendReportCommandTest {
   }
 
   @Test
+  void sendsByRuleWhetherItIsAutomaticOrNot() {
+    for (boolean automatic : new boolean[]{false, true}) {
+      settings.put("automatic", automatic);
+      assertEquals(List.of("desktop"), send(Map.of("launchId", 5)).get("sent"));
+      assertEquals(List.of("desktop"), send(Map.of("launchId", 5, "ruleId", 1)).get("sent"));
+    }
+  }
+
+  @Test
   void sendsGivenTextToChosenRule() {
     assertEquals(List.of("mobile"),
         send(Map.of("launchId", "5", "ruleId", 2, "text", "<b>Reviewed</b> {name}")).get("sent"));
@@ -71,13 +83,67 @@ class SendReportCommandTest {
   }
 
   @Test
-  void previewNamesChatsAndSendsNothing() {
-    assertEquals(Map.of("messages", List.of(
+  void previewNamesChatsToManagersAndSendsNothing() {
+    user = user(UserRole.USER, ProjectRole.PROJECT_MANAGER, 1L);
+
+    assertEquals(List.of(
             Map.of("rule", "desktop", "chat", "1", "message", "rule of Desktop", "problems", List.of()),
             Map.of("rule", "nothing to say", "chat", "@channel", "message", "", "problems",
-                List.of("the message is empty")))),
-        send(Map.of("launchId", 5, "preview", true)));
+                List.of("the message is empty"))), preview(Map.of("launchId", 5)));
     assertEquals(List.of(), sent);
+  }
+
+  /**
+   * A tool asks a member to confirm the message by what the preview says: a change of the chat has to be seen in it.
+   */
+  @Test
+  void previewShowsMembersOnlyThatChatIsChanged() {
+    settings.put("chatId", SECRETS.hide(1L, RuleSecrets.CHAT, "-100"));
+    Object mark = preview(Map.of("launchId", 5, "ruleId", 1)).get(0).get("chat");
+    assertTrue(String.valueOf(mark).matches("hidden [0-9a-f]{8}"), String.valueOf(mark));
+    assertEquals(mark, preview(Map.of("launchId", 5, "ruleId", 1)).get(0).get("chat"));
+
+    settings.put("chatId", SECRETS.hide(1L, RuleSecrets.CHAT, "-200"));
+    assertNotEquals(mark, preview(Map.of("launchId", 5, "ruleId", 1)).get(0).get("chat"));
+  }
+
+  /**
+   * As a rule added on the Notifications page of ReportPortal is.
+   */
+  @Test
+  void namesWhatRuleLacks() {
+    settings.putAll(Map.of("apiKey", "", "chatId", ""));
+    String token = "The rule has no bot token: set it in Project Settings - Telegram";
+    String chat = "The rule has no chat: set it in Project Settings - Telegram";
+
+    assertEquals(List.of(Map.of("rule", "desktop", "chat", "", "message", "rule of Desktop", "problems",
+        List.of(token, chat))), preview(Map.of("launchId", 5, "ruleId", 1)));
+    assertEquals(Map.of("desktop", token + "; " + chat), send(Map.of("launchId", 5, "ruleId", 1)).get("failed"));
+  }
+
+  @Test
+  void saysThatTokenCannotBeRead() {
+    settings.put("apiKey", SECRETS.hide(2L, RuleSecrets.TOKEN, "key"));
+    String reason = "The bot token of the rule cannot be read: enter it again in Project Settings - Telegram";
+
+    assertEquals(Map.of("sent", List.of(), "failed", Map.of("desktop", reason)),
+        send(Map.of("launchId", 5, "ruleId", 1)));
+    user = user(UserRole.USER, ProjectRole.PROJECT_MANAGER, 1L);
+    assertEquals(List.of(Map.of("rule", "desktop", "chat", "1", "message", "rule of Desktop", "problems",
+        List.of(reason))), preview(Map.of("launchId", 5, "ruleId", 1)));
+  }
+
+  @Test
+  void namesNewChatToManagersOnly() {
+    refusal = "{\"parameters\":{\"migrate_to_chat_id\":-1001234567890}}";
+    String answer = "Telegram answered 400 {\"parameters\":{\"migrate_to_chat_id\":%1$s}}: the group has a new id, set %1$s "
+        + "in the rule";
+    Map<ProjectRole, String> answers = Map.of(ProjectRole.PROJECT_MANAGER, answer.formatted("-1001234567890"),
+        ProjectRole.MEMBER, answer.formatted("***") + " (a manager of the project is told the id)");
+    answers.forEach((role, told) -> {
+      user = user(UserRole.USER, role, 1L);
+      assertEquals(Map.of("desktop", told), send(Map.of("launchId", 5, "ruleId", 1)).get("failed"));
+    });
   }
 
   @Test
@@ -164,6 +230,13 @@ class SendReportCommandTest {
     assertEquals(1, sent.size());
   }
 
+  @SuppressWarnings("unchecked")
+  private List<Map<String, Object>> preview(Map<String, Object> request) {
+    Map<String, Object> params = new HashMap<>(request);
+    params.put("preview", true);
+    return (List<Map<String, Object>>) send(params).get("messages");
+  }
+
   private Map<String, Object> send(Map<String, Object> request) {
     Project project = new Project(1L, "demo");
     SenderCase email = rule(4, "email", "4", Set.of(), true);
@@ -175,7 +248,7 @@ class SendReportCommandTest {
         rule(5, "nothing to say", "@channel", Set.of(), true))));
     MessageBuilder builder = new MessageBuilder(Path.of("src/main/resources/message-template/template.txt"),
         (id, attributes) -> Optional.ofNullable(comparisons.get(attributes)), id -> Optional.empty());
-    TelegramSender sender = new TelegramSender(builder, new RestTemplate(), "https://telegram.example") {
+    TelegramSender sender = new TelegramSender(builder, SECRETS, new RestTemplate(), "https://telegram.example") {
       @Override
       public void sendMessage(String apiKey, String chatId, String message, Map<String, Object> options) {
         assertEquals(0, openTransactions, "the database is held while Telegram answers");
@@ -194,7 +267,7 @@ class SendReportCommandTest {
     params.put("projectName", "demo");
     return new SendReportCommand(() -> repository(ProjectRepository.class, Map.of(1L, project)),
         () -> repository(LaunchRepository.class, Map.of(5L, launch(5L, 1L), 6L, launch(6L, 2L))),
-        () -> new SenderCaseMatcher(null), () -> builder, () -> sender, () -> user,
+        () -> new SenderCaseMatcher(null), () -> builder, () -> sender, () -> SECRETS, () -> user,
         new TransactionOperations() {
           @Override
           public <T> T execute(TransactionCallback<T> action) {
@@ -229,7 +302,8 @@ class SendReportCommandTest {
     rule.setSendCase(SendCase.MORE_50);
     rule.setLaunchNames(launchNames);
     rule.setRuleDetails(new SenderCaseOptions(new HashMap<>(
-        Map.of("chatId", chatId, "apiKey", "key", "condition", "{passingRate} < 1", "messageTemplate",
+        Map.of("chatId", SECRETS.hide(1L, RuleSecrets.CHAT, chatId), "apiKey", SECRETS.hide(1L, RuleSecrets.TOKEN, "key"),
+            "condition", "{passingRate} < 1", "messageTemplate",
             "nothing to say".equals(name) ? "{description}" : "rule of {name}"))));
     return rule;
   }

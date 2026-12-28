@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  changeRule,
   checkCondition,
   fetchRules,
   findAttributeKeys,
   findAttributeValues,
   sendReport,
-  switchRule,
 } from '../src/components/common/api';
-import { createReportPortal, makeRule } from './reportPortal';
+import { Rule } from '../src/components/common/types';
+import { createReportPortal, hide, makeRule } from './reportPortal';
 
 describe('fetchRules', () => {
   it('returns only the rules of Telegram', async () => {
@@ -65,20 +66,58 @@ describe('fetchRules', () => {
     expect(absent.ruleDetails).not.toHaveProperty('comparedBy');
     expect(absent.ruleDetails).not.toHaveProperty('condition');
   });
+
+  it('takes a rule for an automatic one only when the server does', async () => {
+    const values = [true, 'true', false, 'false', null, undefined, 1];
+    const { props } = createReportPortal({
+      rules: values.map((automatic, id) => makeRule({ id, details: { automatic } as any })),
+    });
+    const rules = await fetchRules(props.utils, 'demo');
+    expect(rules.map(({ ruleDetails }) => ruleDetails.automatic)).toEqual([
+      true,
+      true,
+      ...Array(5).fill(undefined),
+    ]);
+  });
 });
 
-describe('switchRule', () => {
-  it('sends the rule as the server has it now, with nothing but the switch changed', async () => {
-    const fresh = { ...makeRule(), ruleDetails: { chatId: 5, comparedBy: 'platform' } } as any;
+describe('changeRule', () => {
+  const switchOff = (rule: Rule) => ({ ...rule, enabled: false });
+
+  it('sends the rule as the server has it now, with nothing else changed', async () => {
+    const fresh = {
+      ...makeRule(),
+      ruleDetails: { chatId: hide(5), comparedBy: 'platform' },
+    } as any;
     const { props, getSent } = createReportPortal({ rules: [fresh] });
-    const rules = await switchRule(props.utils, 'demo', 1, false);
+    const rules = await changeRule(props.utils, 'demo', 1, switchOff);
     expect(getSent('put', 'notification')).toEqual([{ ...fresh, enabled: false }]);
-    expect(rules[0]).toMatchObject({ enabled: false, ruleDetails: { chatId: '5' } });
+    expect(getSent('put', 'hideSecrets')).toEqual([]);
+    expect(rules[0]).toMatchObject({ enabled: false, ruleDetails: { chatId: hide(5) } });
+  });
+
+  it('encrypts what the rule has as plain text, and does not ask about the rest', async () => {
+    const ruleDetails = { apiKey: hide('1:token'), chatId: 5, messageTemplate: 'x' };
+    const { props, getSent } = createReportPortal({
+      rules: [{ ...makeRule(), ruleDetails } as any],
+    });
+    await changeRule(props.utils, 'demo', 1, switchOff);
+    expect(getSent('put', 'hideSecrets')).toEqual([{ chatId: 5 }]);
+    expect(getSent('put', 'notification')).toEqual([
+      { ...makeRule(), enabled: false, ruleDetails: { ...ruleDetails, chatId: hide(5) } },
+    ]);
+  });
+
+  it('changes a rule that has no settings yet', async () => {
+    const empty = { ...makeRule(), ruleDetails: null } as any;
+    const { props, getSent } = createReportPortal({ rules: [empty] });
+    await changeRule(props.utils, 'demo', 1, switchOff);
+    expect(getSent('put', 'notification')).toEqual([{ ...empty, enabled: false }]);
   });
 
   it('refuses when the rule is deleted', async () => {
     const { props, getSent } = createReportPortal({ rules: [] });
-    await expect(switchRule(props.utils, 'demo', 1, false)).rejects.toThrow('no longer');
+    await expect(changeRule(props.utils, 'demo', 1, switchOff)).rejects.toThrow('no longer');
     expect(getSent('put', 'notification')).toEqual([]);
   });
 });

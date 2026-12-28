@@ -39,6 +39,7 @@ export const makeRule = (changes: Partial<Rule> & { details?: RuleDetails } = {}
       chatId: '-1001',
       apiKey: '1:token',
       messageTemplate: 'Hello',
+      automatic: true,
       comparedBy: [],
       ...details,
     },
@@ -73,9 +74,17 @@ interface State {
   values: LaunchValues;
   defectTypes: DefectTypes;
   pageSize: number;
+  /** Whether the rules were encrypted by another key. */
+  unreadable: boolean;
+  /** Chats that cannot be told by what they are encrypted to. */
+  chats: { [hidden: string]: string };
 }
 
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+
+/** Marks a value as the server does with an encrypted one; here it can still be read. */
+export const hide = (value: unknown) =>
+  String(value).startsWith('enc:') ? String(value) : `enc:${value}`;
 
 /** Answers as ReportPortal and the server of the plugin do, and keeps what it was asked for. */
 export const createReportPortal = (given: Partial<State> = {}) => {
@@ -92,6 +101,8 @@ export const createReportPortal = (given: Partial<State> = {}) => {
     values: { name: 'Desktop Tests' },
     defectTypes: {},
     pageSize: 30,
+    unreadable: false,
+    chats: {},
     ...given,
   };
   const requests: Request[] = [];
@@ -169,6 +180,19 @@ export const createReportPortal = (given: Partial<State> = {}) => {
         return state.attributeValues;
       case 'previewMessage':
         return preview(data);
+      case 'hideSecrets':
+        return Object.fromEntries(
+          Object.entries<string>(data).map(([name, value]) => [name, hide(value)])
+        );
+      case 'showChats':
+        return {
+          chats: Object.fromEntries(
+            data.chatIds.map((chat: string) => [
+              chat,
+              state.unreadable ? '' : state.chats[chat] || chat.slice(4),
+            ])
+          ),
+        };
       case 'sendReport':
         return {
           sent: state.rules

@@ -80,6 +80,59 @@ describe('a new rule', () => {
   });
 });
 
+describe('the auto-report', () => {
+  const WAITING = 'Send when auto-analysis is quiet for, minutes';
+
+  it('takes the settings of the time with it and brings them back', async () => {
+    const condition = '{number} > 1';
+    const portal = createReportPortal({ rules: [makeRule({ details: { condition } })] });
+    await openRule(portal);
+    const asked = portal.getSent('put', 'previewMessage').length;
+    await userEvent.click(getField('Auto-report'));
+    expect(screen.getByText(/^The message is sent only by hand/)).toBeTruthy();
+    ['When to send', 'Condition', WAITING].forEach((label) =>
+      expect(screen.queryByLabelText(label)).toBeNull()
+    );
+    expect(getButton('Send to the chat of the rule').disabled).toBe(false);
+    expect(portal.getSent('put', 'previewMessage')).toHaveLength(asked);
+
+    await userEvent.click(getField('Auto-report'));
+    expect(getField('Condition').value).toBe(condition);
+    expect(getField(WAITING)).toBeTruthy();
+    expect(getButton('Back to the rules')).toBeTruthy();
+
+    await userEvent.click(getField('Auto-report'));
+    const { ruleDetails } = await saveRule(portal);
+    expect(ruleDetails.condition).toBe(condition);
+    expect(ruleDetails).not.toHaveProperty('automatic');
+  });
+
+  it('promises nothing for a rule that is off', async () => {
+    await openRule(createReportPortal({ rules: [makeRule({ enabled: false })] }));
+    expect(screen.getByText(/^The rule is off/)).toBeTruthy();
+    expect(screen.queryByText(/^The message is sent when/)).toBeNull();
+  });
+
+  it('says that Telegram is off in the project', async () => {
+    const switches = { 'notifications.enabled': 'true', 'notifications.telegram.enabled': 'false' };
+    await openRule(createReportPortal({ switches }));
+    expect(screen.getByText(/^Nothing is sent by itself now/)).toBeTruthy();
+  });
+
+  it('does not keep a rule from being saved by a condition it has no use for', async () => {
+    const rule = makeRule({ details: { automatic: undefined, condition: 'broken' } });
+    const portal = createReportPortal({ rules: [rule] });
+    portal.control.holds = ({ url }) => url.endsWith('previewMessage');
+    await openSettings(portal);
+    await userEvent.click(getButton('Edit'));
+    await userEvent.type(getField('Name'), ' 2');
+    expect((await saveRule(portal)).ruleName).toBe('Nightly 2');
+    portal.release();
+    await waitFor(() => expect(portal.held).toHaveLength(0));
+    expect(screen.queryByText(/^The condition is not understood/)).toBeNull();
+  });
+});
+
 describe('when to send', () => {
   it('is named as in ReportPortal, and a choice not known here is kept', async () => {
     const portal = createReportPortal({ rules: [makeRule({ sendCase: 'more75' })] });

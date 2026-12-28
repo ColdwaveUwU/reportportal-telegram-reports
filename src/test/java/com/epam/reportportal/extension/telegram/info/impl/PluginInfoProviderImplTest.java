@@ -1,7 +1,6 @@
 package com.epam.reportportal.extension.telegram.info.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.epam.ta.reportportal.entity.enums.IntegrationGroupEnum;
@@ -10,7 +9,6 @@ import com.epam.ta.reportportal.entity.integration.IntegrationTypeDetails;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 class PluginInfoProviderImplTest {
@@ -41,24 +39,8 @@ class PluginInfoProviderImplTest {
    * ReportPortal shows the values of these fields in the list of the rules.
    */
   @Test
-  void showsNoTokenOnNotificationsPage() {
-    assertEquals(List.of("chatId", "condition"), getRuleFields().stream().map(field -> field.get("name")).toList());
-  }
-
-  /**
-   * The flag makes {@code \s} take a non-breaking space, as it does in the browser, where the pattern is used.
-   */
-  @Test
-  void takesTheSameChatsAsTheTab() {
-    Pattern chat = Pattern.compile(String.valueOf(((Map<?, ?>) getRuleFields().get(0).get("validation")).get("regex")),
-        Pattern.UNICODE_CHARACTER_CLASS);
-    for (String right : List.of("-1001234567890", "42", "@reports", " @reports ")) {
-      assertTrue(chat.matcher(right).find(), right);
-    }
-    for (String wrong : List.of("", "undefined", "reports", "@", "-100 1", "\u00a0-1001234567890",
-        "https://t.me/reports")) {
-      assertFalse(chat.matcher(wrong).find(), wrong);
-    }
+  void showsNoTokenAndNoChatOnNotificationsPage() {
+    assertEquals(List.of("condition"), getRuleFields().stream().map(field -> field.get("name")).toList());
   }
 
   @SuppressWarnings("unchecked")

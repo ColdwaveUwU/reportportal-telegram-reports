@@ -44,6 +44,7 @@
       <li><a href="#fields">Fill in the fields</a></li>
       <li><a href="#preview">Check the preview and save</a></li>
       <li><a href="#more">More settings</a></li>
+      <li><a href="#secrets">Who can see the token and the chat</a></li>
     </ul>
   </li>
   <li><a href="#templates">Write the message</a>
@@ -104,6 +105,7 @@
       <li><a href="#fields">Fill in the fields</a></li>
       <li><a href="#preview">Check the preview and save</a></li>
       <li><a href="#more">More settings</a></li>
+      <li><a href="#secrets">Who can see the token and the chat</a></li>
     </ul>
   </li>
   <li><a href="#templates">Write the message</a>
@@ -135,7 +137,7 @@
 </details>
 
 <h2 id="about"><a href="#about">What the plugin does</a></h2>
-<p>When a launch is finished, the plugin sends its results to the chats you choose. Compared with the official Telegram plugin, it adds:</p>
+<p>The plugin sends the results of a launch to the chats you choose: by hand, or by itself when the launch is finished. Compared with the official Telegram plugin, it adds:</p>
 <ul>
   <li><b>A message template in every rule</b>, with a live preview on a real launch.</li>
   <li><b>Your own condition for sending</b>, such as <code>{passingRate} &lt; 95 or {newFailures} &gt; 0</code>.</li>
@@ -199,11 +201,11 @@ cd reportportal-telegram-reports
   <li>Click <b>Upload</b>, choose the <code>.jar</code> file and confirm.</li>
   <li>Check that <b>Telegram Reports</b> is in the list, among <b>Notifications</b>, and is switched on.</li>
 </ol>
-<p>The plugin has the same ID as the official one, <code>telegram</code>. It takes the place of the official plugin and keeps the rules you already have.</p>
+<p>The plugin has the same ID as the official one, <code>telegram</code>. It takes the place of the official plugin and keeps the rules you already have. They send nothing by themselves until you switch on their <a href="#fields">Auto-report</a>.</p>
 
 <h3 id="update"><a href="#update">Update or remove it</a></h3>
-<p>ReportPortal does not accept a file with the version that is already installed. To install the same version again, open the plugin in <b>Administrate → Plugins</b>, uninstall it and upload the new file. A file with another version can be uploaded at once.</p>
-<p>The rules belong to the project, not to the plugin, so they stay when it is removed.</p>
+<p>ReportPortal does not accept a file with the version that is already installed. To install the same version again, open the plugin in <b>Administrate → Plugins</b>, uninstall it and upload the new file. If service-api runs on several servers, wait half a minute in between, or some of them keep the old build. A file with another version can be uploaded at once. After the upload reload the pages of ReportPortal that were open before: they keep the old form, which saves a token as plain text.</p>
+<p>The rules belong to the project, not to the plugin, so they stay when it is removed. In the rules made before <a href="#fields">Auto-report</a> appeared it is off: switch it on where reports have to come by themselves.</p>
 
 <h2 id="setup"><a href="#setup">Set up a rule</a></h2>
 <p>A rule says which launches to report, to which chat, when and with what message. A project can have several rules.</p>
@@ -212,19 +214,20 @@ cd reportportal-telegram-reports
   <li>Make sure <b>Send messages about launches to Telegram</b> is ticked. In a new project it is. If all the notifications of the project are switched off, the tab asks first: <b>Switch all on</b> brings back the others too, such as e-mail.</li>
   <li>Click <b>Add a rule</b>.</li>
 </ol>
-<p><b>Project Settings → Notifications</b> has a Telegram block too, with the same switch and the same rules, but without the bot token, the message and the preview. A rule added there has no token and sends nothing until you enter one on the Telegram tab. In a project created after the plugin was installed, that page may show the switch off although messages are sent.</p>
+<p><b>Project Settings → Notifications</b> has a Telegram block too, with the same switch and the same rules, but without the chat, the bot token, <b>Auto-report</b>, the message and the preview. A rule added there has no chat and no token and sends nothing until you enter them on the Telegram tab. Until you have finished it, ReportPortal refuses there a second rule that differs from it by the name alone. A duplicate made there sends to the same chat at once if its original has <b>Auto-report</b> on. In a project created after the plugin was installed, that page may show the switch off although messages are sent.</p>
 <figure>
-  <img src="images/rules.en.png" width="836" height="396" loading="lazy" alt="The Telegram tab: the main checkbox, three rules with Edit, Copy and Delete, and the Add a rule button">
-  <figcaption>The Telegram tab. The checkbox on the left of a rule switches only that rule.</figcaption>
+  <img src="images/rules.en.png" width="836" height="396" loading="lazy" alt="The Telegram tab: the main checkbox, three rules with the Auto-report checkbox and Edit, Copy and Delete, and the Add a rule button">
+  <figcaption>The Telegram tab. The checkbox on the left switches the whole rule, <b>Auto-report</b> only the sending after launches.</figcaption>
 </figure>
 
 <h3 id="fields"><a href="#fields">Fill in the fields</a></h3>
 <table class="fields">
 <thead><tr><th scope="col">Field</th><th scope="col">What to enter</th></tr></thead>
 <tbody>
-  <tr><td><b>Name</b></td><td>Up to 55 characters, not the same as in another Telegram rule of the project. Two rules cannot differ by the name alone, so change something else in a copy too.</td></tr>
+  <tr><td><b>Name</b></td><td>Up to 55 characters, not the same as in another Telegram rule of the project.</td></tr>
   <tr><td><b>Chat</b></td><td><a href="#chat-id">The chat ID</a>: a number or <code>@channel</code>.</td></tr>
-  <tr><td><b>Bot token</b></td><td>The token from BotFather. A new rule takes it from the first rule that has one, and names that rule under the field.</td></tr>
+  <tr><td><b>Bot token</b></td><td>The token from BotFather. A new rule takes it from the first rule that has one, and names that rule under the field. A saved token is <a href="#secrets">not shown again</a>: a new one can only take its place.</td></tr>
+  <tr><td><b>Auto-report</b></td><td>With this on, the message is sent by itself when a launch is finished and its auto-analysis is over. At first it is off: the rule is sent only <a href="#by-hand">by hand</a>, and <b>When to send</b> and the wait for auto-analysis are hidden. Every rule that has it on and fits a launch sends a message, so switch it on only where you need it. It can be switched in the list of rules too.</td></tr>
   <tr><td><b>When to send</b></td><td><b>Always</b>, one of the choices of ReportPortal by the number of defects, or <b>By a condition of my own</b>. See <a href="#conditions">the conditions</a>.</td></tr>
   <tr><td><b>Launches</b></td><td>Names of launches, each added with Enter. Names must match exactly. Empty means all launches.</td></tr>
   <tr><td><b>Launch attributes</b></td><td>A key and a value, such as <code>platform</code> and <code>linux</code>; Enter adds the pair. Without a key, any attribute with this value fits. The match is exact too. With several attributes, choose whether the launch must have all of them or any.</td></tr>
@@ -233,7 +236,7 @@ cd reportportal-telegram-reports
 </tbody>
 </table>
 <figure>
-  <img src="images/rule.en.png" width="544" height="753" loading="lazy" alt="The upper half of the rule form, from the name to the launch attributes">
+  <img src="images/rule.en.png" width="544" height="797" loading="lazy" alt="The upper half of the rule form, from the name to the launch attributes">
   <figcaption>The upper half of a rule. The line under the condition says whether the launch of the preview meets it.</figcaption>
 </figure>
 
@@ -243,7 +246,7 @@ cd reportportal-telegram-reports
   <li>Click <b>Create</b>. Later changes to the rule are saved with <b>Save</b>.</li>
   <li>Open the rule again with <b>Edit</b> and click <b>Send to the chat of the rule</b>. The message of the chosen launch should appear in the chat at once.</li>
 </ol>
-<p>If it does, the rule is ready: the next launch that fits it will be reported by itself. If not, see <a href="#problems">what to check</a>.</p>
+<p>If it does, the rule is ready: with <b>Auto-report</b> on, the next launch that fits it will be reported by itself. If not, see <a href="#problems">what to check</a>.</p>
 <figure>
   <img src="images/preview.en.png" width="544" height="423" loading="lazy" alt="The preview of a message for the launch Desktop Tests #35 and the Send to the chat of the rule button">
   <figcaption>The preview beside the form.</figcaption>
@@ -263,6 +266,10 @@ cd reportportal-telegram-reports
   <li><b>One line of {newFailures.list}.</b> How a test looks in the list of new failures: HTML with <code>{name}</code> and <code>{link}</code>.</li>
   <li><b>Options of Telegram.</b> Any fields of <a href="https://core.telegram.org/bots/api#sendmessage">sendMessage</a>: <code>disable_notification:true</code> sends without a sound, <code>message_thread_id:12</code> sends to a topic of the group, <code>link_preview_options:{"is_disabled":true}</code> hides the link preview.</li>
 </ul>
+
+<h3 id="secrets"><a href="#secrets">Who can see the token and the chat</a></h3>
+<p>ReportPortal gives the rules to every user of the project, so the plugin keeps the bot token and the chat in them encrypted. A saved token is shown to nobody. The chat is shown to project managers and administrators.</p>
+<p>If you had the official plugin or a version of this one without encryption, the rules are encrypted within a minute after the new one starts. Until then every user of the project could read the token, so send <code>/revoke</code> to BotFather and enter the new token in the rules. If you go back to an earlier version, enter the tokens and the chats again, since it cannot read the encrypted ones. It does not know <b>Auto-report</b> either: every enabled rule sends by itself there.</p>
 
 <h2 id="templates"><a href="#templates">Write the message</a></h2>
 <p>A template is ordinary text with values of the launch in braces. The values have the names ReportPortal itself uses.</p>
@@ -459,7 +466,7 @@ Nightly run on the release branch
 ⬛ TO INVESTIGATE GROUP: 4</div></div></div>
 
 <h2 id="conditions"><a href="#conditions">Choose when to send</a></h2>
-<p>The field <b>When to send</b> has the choices of ReportPortal, in the language of its interface:</p>
+<p>The field <b>When to send</b> appears when <a href="#fields">Auto-report</a> is on. It has the choices of ReportPortal, in the language of its interface:</p>
 <ul>
   <li><b>Always</b></li>
   <li><b>&gt; 10%, &gt; 20% or &gt; 50% of items have issues</b>: this part of the tests has defects</li>
@@ -511,7 +518,7 @@ Nightly run on the release branch
 
 <h3 id="not-sent"><a href="#not-sent">It is not sent by itself</a></h3>
 <ol>
-  <li><b>The checkboxes.</b> Both <b>Send messages about launches to Telegram</b> and the checkbox of the rule have to be ticked, and the plugin has to be switched on in <b>Administrate → Plugins</b>. Switching off all the notifications of the project stops Telegram too.</li>
+  <li><b>The checkboxes.</b> <b>Send messages about launches to Telegram</b>, the checkbox of the rule and its <b>Auto-report</b> have to be ticked, and the plugin has to be switched on in <b>Administrate → Plugins</b>. Switching off all the notifications of the project stops Telegram too.</li>
   <li><b>The launch.</b> Its name and attributes have to match the rule exactly, letter case included. <code>*</code> does not work in these fields, only in conditions. Launches in Debug mode are not reported.</li>
   <li><b>The condition.</b> Choose this launch in the preview of the rule; an older one is behind <b>Show older launches</b>. The line under a condition of your own says whether it is met now. If the rule has a choice of ReportPortal, switch to <b>By a condition of my own</b>: the choice is written as a condition and checked. Then click <b>Discard changes</b>.</li>
   <li><b>The message.</b> If everything in it is hidden, there is nothing to send.</li>
@@ -526,16 +533,17 @@ Nightly run on the release branch
   <tr><td><code>401 Unauthorized</code><br><code>404 Not Found</code></td><td>The bot token is wrong or revoked. Copy it from BotFather again.</td></tr>
   <tr><td><code>400 chat not found</code></td><td>Check the <a href="#chat-id">chat ID</a>, its minus sign and <code>-100</code>, and that the bot is in the chat. In a private chat, press Start.</td></tr>
   <tr><td><code>403 bot was kicked</code><br><code>403 bot is not a member</code></td><td>Add the bot to the chat again. In a channel it has to be an administrator.</td></tr>
-  <tr><td><code>400 group chat was upgraded to a supergroup chat</code></td><td>The group has a new ID. The end of the answer names it: put it in the rule.</td></tr>
+  <tr><td><code>400 group chat was upgraded to a supergroup chat</code></td><td>The group has a new ID. The end of the answer names it: put it in the rule. A member of the project is not told the ID; a manager who sends the report sees it.</td></tr>
   <tr><td><code>400 can't parse entities</code></td><td>There is a mistake in the HTML of the template. See <a href="#html">the tags and characters</a>.</td></tr>
   <tr><td><code>429 Too Many Requests</code></td><td>Telegram asks to wait and says how many seconds. An automatic message waits and is sent again by itself.</td></tr>
   <tr><td><code>Telegram is not reached</code></td><td>The ReportPortal server has no connection to Telegram. Open the access or set up <a href="#proxy">a proxy</a>.</td></tr>
   <tr><td><code>Telegram has not answered</code></td><td>The message may be in the chat already. Look there before you send it again.</td></tr>
-  <tr><td><code>The rule has no bot token</code></td><td>A rule added on the Notifications page has no token. Open it on the Telegram tab and enter one.</td></tr>
+  <tr><td><code>The rule has no bot token</code><br><code>The rule has no chat</code></td><td>A rule added on the Notifications page has neither. Open it on the Telegram tab and enter both.</td></tr>
+  <tr><td><code>The bot token of the rule cannot be read</code><br><code>The chat of the rule cannot be read</code></td><td>The key that ReportPortal encrypts with has changed. Enter the token and the chat again.</td></tr>
   <tr><td><b>Cannot be sent: …</b> in the preview</td><td>The plugin names what is wrong: an unknown value, a tag that is not closed, a time zone that does not exist. The button does not work until you correct it. The automatic message is not held back: an unknown value comes to the chat as written, in braces, a wrong setting gives way to its default, and a broken tag is refused by Telegram.<br><code>the message is empty</code> is no mistake if the template has nothing to say about this launch.</td></tr>
 </tbody>
 </table>
-<p>If the plugin tried to send a message by itself and failed, the reason is in the log of service-api, in a line <code>The message of rule … is not sent</code> or <code>… is not built</code>. A line with <code>is not sent yet</code> is no failure so far: while Telegram is busy, broken or not reached, the plugin tries again for up to 30 minutes. If there is no such line, it did not try: go through <a href="#not-sent">the list above</a>.</p>
+<p>If the plugin tried to send a message by itself and failed, the reason is in the log of service-api, in a line <code>The message of rule … is not sent</code> or <code>… is not built</code>. A line with <code>is not sent yet</code> is no failure so far: while Telegram is busy, broken or not reached, the plugin tries again for up to 30 minutes. To stop it, switch off the rule or its <b>Auto-report</b>. If there is no such line, it did not try: go through <a href="#not-sent">the list above</a>.</p>
 
 <h3 id="proxy"><a href="#proxy">If the server cannot reach Telegram</a></h3>
 <p>Set the environment variable <code>TELEGRAM_API_URL</code> of service-api to the address of a server that passes requests on to <code>https://api.telegram.org</code>, or of your own <a href="https://github.com/tdlib/telegram-bot-api">Bot API server</a>. In Docker Compose:</p>
