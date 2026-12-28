@@ -118,9 +118,10 @@ The plugin is `build/libs/*-all.jar`: Administrate - Plugins - Upload. ReportPor
 `version` of the installed one: raise it in `gradle.properties` or remove the installed plugin first, the rules stay in the
 project.
 
-A push to `main` builds the plugin on GitHub, and a new `version` is published to GitHub Packages as
-`io.github.coldwaveuwu:reportportal-telegram-reports`. Its jar is the same plugin file, without `-all` in the name:
-download it under "Assets" on the page of the package. Gradle, Maven and `curl` need a personal access token.
+A push to `main` builds the plugin on GitHub and publishes it to GitHub Packages as
+`io.github.coldwaveuwu:reportportal-telegram-reports`, in place of the old build of the same `version`. Its jar is the same
+plugin file, without `-all` in the name: download it under "Assets" on the page of the package. Gradle, Maven and `curl`
+need a personal access token.
 
 `./gradlew -q previewMessage` shows the messages of the templates in `src/test/resources/preview` without ReportPortal. A
 folder `preview` of your own with a `launch.properties` and templates, which Git ignores, is taken in its place.
