@@ -2,7 +2,7 @@ import { findAttributeKeys } from '../common/api';
 import common from '../common/common.scss';
 import { ExtensionProps, RuleDefaults, RuleDetails } from '../common/types';
 import { ChipsInput } from './chipsInput';
-import { formatOption, parseOption } from './rules';
+import { formatOption, isAutomatic, parseOption } from './rules';
 import styles from './settings.scss';
 
 const NO_VALUES: string[] = [];
@@ -102,10 +102,12 @@ export const MoreSettings = ({
           onChange={(keys) => onChange({ comparedBy: keys })}
         />
       </div>
-      <div className={styles.pair}>
-        {minutes('analysisQuietMinutes', 'Send when auto-analysis is quiet for, minutes', 0.5)}
-        {minutes('analysisLimitMinutes', 'Wait for it at most, minutes', 1)}
-      </div>
+      {isAutomatic(details) && (
+        <div className={styles.pair}>
+          {minutes('analysisQuietMinutes', 'Send when auto-analysis is quiet for, minutes', 0.5)}
+          {minutes('analysisLimitMinutes', 'Wait for it at most, minutes', 1)}
+        </div>
+      )}
       <div className={styles.pair}>
         {text('timeZone', 'Time zone of dates', 'Such as Europe/Moscow or +03:00')}
         {text('language', 'Language of months and days', 'Such as en or ru')}

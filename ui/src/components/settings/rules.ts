@@ -1,4 +1,5 @@
-import { Attribute, ExtensionProps, Launch, Rule } from '../common/types';
+import { Attribute, ExtensionProps, Launch, Rule, RuleDetails } from '../common/types';
+import { isHidden } from '../common/utils';
 
 /** The longest name ReportPortal keeps. */
 export const NAME_LIMIT = 55;
@@ -54,7 +55,11 @@ export const findRule = (rules: Rule[], id: number | undefined) => {
 };
 
 /** A rule without the order of its names and attributes, which the server does not keep. */
-const toText = ({ launchNames, attributes, ...rule }: Rule) =>
+const toText = ({
+  launchNames,
+  attributes,
+  ...rule
+}: Partial<Rule> & Pick<Rule, 'launchNames' | 'attributes'>) =>
   JSON.stringify([
     rule,
     [...launchNames].sort(),
@@ -63,6 +68,46 @@ const toText = ({ launchNames, attributes, ...rule }: Rule) =>
 
 /** Whether a rule is as it was when the server gave it before. */
 export const isSameRule = (rule: Rule, before: Rule) => toText(rule) === toText(before);
+
+/**
+ * What a rule sends, where, about which launches and when. Not how it is named, whether it is on and which bot it has: the
+ * token is encrypted, each time in another way.
+ */
+const describeSending = ({
+  launchNames,
+  attributes,
+  attributesOperator,
+  sendCase,
+  ruleDetails,
+}: Rule) => {
+  const { automatic, apiKey, comparedBy, ...details } = ruleDetails;
+  const known = Object.entries(details).filter(([, value]) => value !== undefined && value !== '');
+  const launches = toText({ launchNames, attributes });
+  return JSON.stringify([launches, attributesOperator, sendCase, known.sort()]);
+};
+
+/** One that says nothing of the comparison has the default of the server, which the form writes in its copy. */
+const isComparedAlike = ({ ruleDetails: one }: Rule, { ruleDetails: other }: Rule) =>
+  !one.comparedBy ||
+  !other.comparedBy ||
+  JSON.stringify(one.comparedBy) === JSON.stringify(other.comparedBy);
+
+/** Another rule that does the same. ReportPortal looks for one too, but cannot see through the encrypted chats. */
+export const findTwin = (rules: Rule[], rule: Rule) =>
+  rules.find(
+    (other) =>
+      other.id !== rule.id &&
+      describeSending(other) === describeSending(rule) &&
+      isComparedAlike(other, rule)
+  );
+
+/** Whether a rule reports finished launches by itself: only when the user has switched that on. */
+export const isAutomatic = ({ automatic }: RuleDetails) => automatic === true;
+
+export const switchAutomatic = (rule: Rule, isOn: boolean): Rule => ({
+  ...rule,
+  ruleDetails: { ...rule.ruleDetails, automatic: isOn || undefined },
+});
 
 /** The rule a new one takes the bot from: mostly there is one bot in a project. */
 export const findTokenSource = (rules: Rule[]) =>
@@ -90,8 +135,9 @@ export const createRule = (source?: Rule): Rule => {
   };
 };
 
+/** A copy does not report by itself, as any new rule: a launch would bring the same message twice. */
 export const copyRule = ({ id, ...rule }: Rule): Rule => ({
-  ...rule,
+  ...switchAutomatic(rule, false),
   ruleName:
     Array.from(rule.ruleName)
       .slice(0, NAME_LIMIT - COPY.length)
@@ -160,7 +206,7 @@ export const describeRule = (
   [
     launchNames.length ? launchNames.join(', ') : 'All launches',
     attributes.map(formatAttribute).join(attributesOperator === 'OR' ? ' or ' : ', '),
-    ruleDetails.condition || describeCase(sendCase),
+    isAutomatic(ruleDetails) ? ruleDetails.condition || describeCase(sendCase) : 'Only by hand',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -176,8 +222,11 @@ export const findMistakes = (
   } else if (Array.from(ruleName.trim()).length > NAME_LIMIT) {
     mistakes.ruleName = `The name is longer than ${NAME_LIMIT} characters`;
   }
-  if (!/^(-?\d+|@\w+)$/.test((ruleDetails.chatId || '').trim())) {
-    mistakes.chatId = 'The chat is a number, such as -1001234567890, or @channel';
+  const chat = (ruleDetails.chatId || '').trim();
+  if (!isHidden(chat) && !/^(-?\d+|@\w+)$/.test(chat)) {
+    mistakes.chatId = `${
+      chat ? 'The chat is' : 'Enter the chat:'
+    } a number, such as -1001234567890, or @channel`;
   }
   if (!(ruleDetails.apiKey || '').trim()) {
     mistakes.apiKey = 'The bot token is needed to send';
@@ -185,7 +234,7 @@ export const findMistakes = (
   if (attributes.some(({ value }) => !value)) {
     mistakes.attributes = 'An attribute needs a value';
   }
-  if (ruleDetails.condition && conditionProblem) {
+  if (isAutomatic(ruleDetails) && ruleDetails.condition && conditionProblem) {
     mistakes.condition = conditionProblem;
   }
   return mistakes;

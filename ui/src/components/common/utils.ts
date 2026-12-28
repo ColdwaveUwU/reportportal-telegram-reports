@@ -1,3 +1,6 @@
+/** Whether the server has encrypted a value: ReportPortal gives the rules to every user of the project. */
+export const isHidden = (value = '') => value.startsWith('enc:');
+
 export const describeError = (error: unknown) =>
   (error as { message?: string })?.message || 'The request failed';
 

@@ -13,11 +13,18 @@ import {
   RuleDefaults,
   RuleDetails,
 } from '../common/types';
-import { describeError } from '../common/utils';
+import { describeError, isHidden } from '../common/utils';
 import { AttributesInput, EMPTY_DRAFT } from './attributesInput';
 import { ChipsInput } from './chipsInput';
 import { MoreSettings } from './moreSettings';
-import { CONDITIONS, findMistakes, NAME_LIMIT, SEND_CASES, useSendCases } from './rules';
+import {
+  CONDITIONS,
+  findMistakes,
+  isAutomatic,
+  NAME_LIMIT,
+  SEND_CASES,
+  useSendCases,
+} from './rules';
 import styles from './settings.scss';
 
 const OWN_CONDITION = 'condition';
@@ -31,7 +38,7 @@ interface ConditionCheck {
 }
 
 /** What a message is sent with besides its text and the time to send it. */
-const getDelivery = ({ messageTemplate, condition, ...delivery }: RuleDetails) =>
+const getDelivery = ({ messageTemplate, automatic, condition, ...delivery }: RuleDetails) =>
   JSON.stringify(delivery);
 
 /**
@@ -49,6 +56,8 @@ interface RuleEditorProps {
   tokenSource: string;
   launchNames: string[];
   defectTypes: DefectTypes;
+  /** Whether the project sends anything by itself. */
+  isTelegramOn: boolean;
   onSave: (rule: Rule) => Promise<void>;
   onClose: () => void;
 }
@@ -62,12 +71,14 @@ export const RuleEditor = ({
   tokenSource,
   launchNames,
   defectTypes,
+  isTelegramOn,
   onSave,
   onClose,
 }: RuleEditorProps) => {
-  const { useEffect, useMemo, useState } = lib.React;
+  const { useEffect, useMemo, useRef, useState } = lib.React;
   const describeCase = useSendCases(lib);
   const [rule, setRule] = useState(saved);
+  const opened = useRef(saved);
   const [isTried, setTried] = useState(false);
   const [isTokenShown, setTokenShown] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -80,9 +91,12 @@ export const RuleEditor = ({
   const [draft, setDraft] = useState(EMPTY_DRAFT);
   const [isSaveAsked, setSaveAsked] = useState(false);
 
-  const { messageTemplate: template = '', condition } = rule.ruleDetails;
+  const { messageTemplate: template = '', condition, apiKey = '' } = rule.ruleDetails;
+  const isReporting = isAutomatic(rule.ruleDetails);
+  /** A saved token is never shown, and it stays until another one is typed. */
+  const savedToken = isHidden(saved.ruleDetails.apiKey) ? saved.ruleDetails.apiKey : '';
   const checked = condition?.trim() && check?.condition === condition ? check : null;
-  const isBeingChecked = Boolean(condition?.trim() && !checked);
+  const isBeingChecked = Boolean(isReporting && condition?.trim() && !checked);
   const conditionProblem = checked?.preview?.conditionProblem || '';
   const attributeKeys = useMemo(
     () =>
@@ -116,6 +130,18 @@ export const RuleEditor = ({
     const isOwn = sendCase === OWN_CONDITION;
     changeDetails({ condition: isOwn ? CONDITIONS[rule.sendCase] || '' : undefined });
     change({ sendCase: isOwn ? 'always' : sendCase });
+  };
+
+  const describeSending = () => {
+    if (!isReporting) {
+      return 'The message is sent only by hand. Switch this on to send it after launches too.';
+    }
+    if (!isTelegramOn) {
+      return 'Nothing is sent by itself now: “Send messages about launches to Telegram” above the list of rules is off.';
+    }
+    return rule.enabled
+      ? 'The message is sent when a launch is finished and its auto-analysis is over.'
+      : 'The rule is off: switch it on in the list of rules, and the message is sent after launches.';
   };
 
   const describeCondition = () => {
@@ -155,7 +181,7 @@ export const RuleEditor = ({
       ruleDetails: {
         ...rule.ruleDetails,
         chatId: rule.ruleDetails.chatId?.trim(),
-        apiKey: rule.ruleDetails.apiKey?.trim(),
+        apiKey: apiKey.trim(),
         comparedBy,
       },
     }).catch((reason) => {
@@ -163,6 +189,26 @@ export const RuleEditor = ({
       setBusy(false);
     });
   };
+
+  /**
+   * The rule of a colleague may take the place of the opened one. What cannot be seen here is that of the new one then:
+   * whether it is on, and a token nobody has typed.
+   */
+  useEffect(() => {
+    const before = opened.current.ruleDetails.apiKey;
+    opened.current = saved;
+    setRule((current) => {
+      const { apiKey: typed } = current.ruleDetails;
+      return {
+        ...current,
+        enabled: saved.enabled,
+        ruleDetails: {
+          ...current.ruleDetails,
+          apiKey: typed === before ? saved.ruleDetails.apiKey : typed,
+        },
+      };
+    });
+  }, [saved]);
 
   /** A text left in a field is added when the field loses the focus, so the rule is saved after that is drawn. */
   useEffect(() => {
@@ -206,40 +252,57 @@ export const RuleEditor = ({
                 className={common.input}
                 type={isTokenShown ? 'text' : 'password'}
                 autoComplete="new-password"
-                value={rule.ruleDetails.apiKey || ''}
-                onChange={({ target }) => changeDetails({ apiKey: target.value })}
+                value={isHidden(apiKey) ? '' : apiKey}
+                placeholder={savedToken && 'Saved; type to replace it'}
+                onChange={({ target }) => changeDetails({ apiKey: target.value || savedToken })}
               />
             </label>
-            <button
-              type="button"
-              className={common.link}
-              onClick={() => setTokenShown(!isTokenShown)}
-            >
-              {isTokenShown ? 'Hide' : 'Show'}
-            </button>
-            {tokenSource && rule.ruleDetails.apiKey === saved.ruleDetails.apiKey && (
+            {!isHidden(apiKey) && (
+              <button
+                type="button"
+                className={common.link}
+                onClick={() => setTokenShown(!isTokenShown)}
+              >
+                {isTokenShown ? 'Hide' : 'Show'}
+              </button>
+            )}
+            {tokenSource && apiKey && apiKey === saved.ruleDetails.apiKey && (
               <p className={common.note}>Taken from the rule “{tokenSource}”</p>
             )}
             {mistakes.apiKey && <span className={common.problem}>{mistakes.apiKey}</span>}
           </div>
         </div>
-        <label className={common.field} htmlFor="telegram-case">
-          <span className={common.label}>When to send</span>
-          <select
-            id="telegram-case"
-            className={common.input}
-            value={condition === undefined ? rule.sendCase : OWN_CONDITION}
-            onChange={({ target }) => changeCase(target.value)}
-          >
-            {sendCases.map((value) => (
-              <option key={value} value={value}>
-                {describeCase(value)}
-              </option>
-            ))}
-            <option value={OWN_CONDITION}>By a condition of my own</option>
-          </select>
-        </label>
-        {condition !== undefined && (
+        <div className={common.field}>
+          <label className={styles.switch} htmlFor="telegram-automatic">
+            <input
+              id="telegram-automatic"
+              type="checkbox"
+              checked={isReporting}
+              onChange={({ target }) => changeDetails({ automatic: target.checked || undefined })}
+            />
+            <span className={common.label}>Auto-report</span>
+          </label>
+          <p className={common.note}>{describeSending()}</p>
+        </div>
+        {isReporting && (
+          <label className={common.field} htmlFor="telegram-case">
+            <span className={common.label}>When to send</span>
+            <select
+              id="telegram-case"
+              className={common.input}
+              value={condition === undefined ? rule.sendCase : OWN_CONDITION}
+              onChange={({ target }) => changeCase(target.value)}
+            >
+              {sendCases.map((value) => (
+                <option key={value} value={value}>
+                  {describeCase(value)}
+                </option>
+              ))}
+              <option value={OWN_CONDITION}>By a condition of my own</option>
+            </select>
+          </label>
+        )}
+        {isReporting && condition !== undefined && (
           <KeyedText
             lib={lib}
             id="telegram-condition"
@@ -341,7 +404,11 @@ export const RuleEditor = ({
           onChange={changeDetails}
         />
         {mistakes.condition && <p className={common.problem}>The condition is not understood</p>}
-        {error && <p className={common.problem}>{error}</p>}
+        {error && (
+          <p role="alert" className={common.problem}>
+            {error}
+          </p>
+        )}
         <button
           type="button"
           className={`${common.button} ${common.primary}`}

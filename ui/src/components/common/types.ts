@@ -8,6 +8,8 @@ export interface RuleDetails {
   chatId?: string;
   apiKey?: string;
   messageTemplate?: string;
+  /** True in a rule that reports finished launches by itself; without it a rule is sent only by hand. */
+  automatic?: boolean;
   /** Absent in a rule sent by a choice of ReportPortal, the sendCase. */
   condition?: string;
   /** Keys of attributes; one with a question mark at the end is preferred, not required. */
