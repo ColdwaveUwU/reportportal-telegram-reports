@@ -2,13 +2,13 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { getReplySamples, getSamples } from '../src/components/common/samples';
+import { getReplySamples, getSamples } from '../src/components/settings/form/samples';
 
 const FOLDER = '../src/main/resources/message-template';
 const DEFAULT = readFileSync(`${FOLDER}/template.txt`, 'utf8');
 const DEFAULT_REPLY = readFileSync(`${FOLDER}/reply.txt`, 'utf8');
 
-/** What a text has besides its words: the lines, the values, the tags and the icons. */
+/** The structure of a text without its words: the lines, keys, tags and icons. */
 const getShape = (text: string) =>
   text.split('\n').map((line) => line.match(/\{[^}]*\}|<[^>]*>|\p{Extended_Pictographic}/gu));
 

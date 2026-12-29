@@ -1,0 +1,100 @@
+import type { ReactNode } from 'react';
+
+import common from '../../common/common.scss';
+import { Portal } from '../../types';
+import { getMistakeId } from '../../utils';
+import controls from './controls.scss';
+import { KeyList } from './keyList';
+import { Sample, SampleButtons } from './sampleButtons';
+import { useInsertion } from './useInsertion';
+import { TextKeys, useKeyList } from './useKeyList';
+
+interface KeyedTextProps {
+  lib: Portal['lib'];
+  id: string;
+  label: string;
+  text: string;
+  placeholder: string;
+  className: string;
+  keys: TextKeys;
+  /**
+   * Whether the list is always visible. Otherwise it is visible only while the user types a key.
+   */
+  isListed?: boolean;
+  /** The caller must show it in an element with the id from getMistakeId. */
+  mistake?: string;
+  /** Ready texts that the user can insert. */
+  samples?: Sample[];
+  onChange: (text: string) => void;
+  /** Shown between the field and the list. */
+  children: ReactNode;
+}
+
+const NO_SAMPLES: Sample[] = [];
+
+/**
+ * A text field where the user can insert values of a launch, such as {name}. A click on a value
+ * inserts it at the cursor. The user can also type "{" and a part of a name. The list then shows
+ * only matching values, and Enter inserts the first one.
+ */
+export const KeyedText = ({
+  lib,
+  id,
+  label,
+  text,
+  placeholder,
+  className,
+  keys,
+  isListed = false,
+  mistake = '',
+  samples = NO_SAMPLES,
+  onChange,
+  children,
+}: KeyedTextProps) => {
+  const { field, onFocus, insert, fill } = useInsertion(lib, text, onChange);
+  const { groups, first, missing, take, close, follow, onKeyDown, onBlur } = useKeyList(
+    lib,
+    field,
+    { keys, isListed, insert }
+  );
+
+  return (
+    <>
+      <label className={common.field} htmlFor={id}>
+        <span className={common.label}>{label}</span>
+        <textarea
+          id={id}
+          ref={field}
+          className={`${common.input} ${controls.code} ${className}`}
+          value={text}
+          placeholder={placeholder}
+          spellCheck={false}
+          aria-invalid={Boolean(mistake)}
+          aria-describedby={getMistakeId(id, mistake)}
+          onChange={({ target }) => {
+            onChange(target.value);
+            follow(target);
+          }}
+          onFocus={onFocus}
+          onSelect={({ currentTarget }) => follow(currentTarget)}
+          onBlur={onBlur}
+          onKeyDown={onKeyDown}
+        />
+      </label>
+      {samples.length > 0 && (
+        <SampleButtons
+          lib={lib}
+          template={text}
+          samples={samples}
+          onChange={(sample) => {
+            fill(sample);
+            close();
+          }}
+        />
+      )}
+      {children}
+      {groups.length > 0 && <KeyList groups={groups} first={first} onChoose={take} />}
+      {missing && <p className={controls.hint}>No value has “{missing}” in its name</p>}
+    </>
+  );
+};

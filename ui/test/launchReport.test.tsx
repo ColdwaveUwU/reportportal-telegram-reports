@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { LaunchReport } from '../src/components/launchReport';
 import { createReportPortal, makeLaunch, makeRule } from './reportPortal';
@@ -22,7 +22,7 @@ const open = async (portal: ReturnType<typeof createReportPortal>) => {
 };
 
 describe('the window of a launch', () => {
-  it('chooses the rule that fits by the name, the attributes and the switch (1)', async () => {
+  it('chooses the rule that fits by the name, the attributes and the switch', async () => {
     const portal = createReportPortal({
       rules: [
         makeRule({ id: 1, ruleName: 'Prod', attributes: PROD }),
@@ -64,7 +64,7 @@ describe('the window of a launch', () => {
     expect(screen.queryByText('The reply after the triage')).toBeNull();
   });
 
-  it('chooses nothing when no rule fits, so nothing can be sent by a slip (1)', async () => {
+  it('chooses nothing when no rule fits, so nothing can be sent by a slip', async () => {
     const portal = createReportPortal({ rules: [makeRule({ attributes: PROD })] });
     const choice = await open(portal);
     expect(choice.value).toBe('');
@@ -74,7 +74,7 @@ describe('the window of a launch', () => {
     expect(await screen.findByRole('button', { name: SEND })).toBeTruthy();
   });
 
-  it('does not send by another rule until its message is shown (4)', async () => {
+  it('does not send by another rule until its message is shown', async () => {
     const portal = createReportPortal({
       rules: [
         makeRule({ id: 1, ruleName: 'First', details: { messageTemplate: 'One' } }),
@@ -107,7 +107,7 @@ describe('the window of a launch', () => {
     ['MEMBER', false, 1],
     ['PROJECT_MANAGER', false, 1],
     ['CUSTOMER', true, 1],
-  ])('is offered to a %s (administrator: %s) as the server allows (10)', (role, isAdmin, count) => {
+  ])('is offered to a %s (administrator: %s) as the server allows', (role, isAdmin, count) => {
     const { lib, selectors, actions, utils } = createReportPortal({ role, isAdmin }).props;
     render(
       <LaunchReport lib={lib} selectors={selectors} actions={actions} utils={utils} item={LAUNCH} />
@@ -119,5 +119,114 @@ describe('the window of a launch', () => {
     await open(createReportPortal());
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('tells why there are no rules and keeps its clicks from the list of launches', async () => {
+    const portal = createReportPortal();
+    portal.control.fails = () => 'No connection';
+    const onRow = vi.fn();
+    const { lib, selectors, actions, utils } = portal.props;
+    render(
+      // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- a fake row of the list of launches
+      <div onClick={onRow}>
+        <LaunchReport
+          lib={lib}
+          selectors={selectors}
+          actions={actions}
+          utils={utils}
+          item={LAUNCH}
+        />
+      </div>
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Send to Telegram' }));
+    onRow.mockClear();
+    await userEvent.click(await screen.findByText('No connection'));
+    expect(onRow).not.toHaveBeenCalled();
+  });
+
+  it('asks for the rules every time it is opened, and never before', async () => {
+    const portal = createReportPortal();
+    const { lib, selectors, actions, utils } = portal.props;
+    render(
+      <LaunchReport lib={lib} selectors={selectors} actions={actions} utils={utils} item={LAUNCH} />
+    );
+    /** Every launch in the list has this button, so it must make no requests before a click. */
+    expect(portal.requests).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Send to Telegram' }));
+    await screen.findByRole('option', { name: 'Nightly' });
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    portal.state.rules = [makeRule({ ruleName: 'Renamed' })];
+    await userEvent.click(screen.getByRole('button', { name: 'Send to Telegram' }));
+    expect(await screen.findByRole('option', { name: 'Renamed' })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: 'Nightly' })).toBeNull();
+  });
+
+  it('starts anew when it is opened again', async () => {
+    const portal = createReportPortal();
+    portal.control.fails = () => 'No connection';
+    const choice = await open(portal);
+    expect(await screen.findByText('No connection')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    const openHeld = async () => {
+      portal.control.holds = ({ url }) => url.endsWith('settings/notification');
+      await userEvent.click(screen.getByRole('button', { name: 'Send to Telegram' }));
+      return screen.getByLabelText<HTMLSelectElement>('Notification rule');
+    };
+    expect(choice.isConnected).toBe(false);
+    portal.control.fails = () => '';
+    expect((await openHeld()).textContent).toBe('Loading...');
+    expect(screen.queryByText('No connection')).toBeNull();
+    await act(async () => portal.release());
+    expect(await screen.findByText(/^Hello/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    const again = await openHeld();
+    expect(again.textContent).toBe('Loading...');
+    expect(again.value).toBe('');
+    expect(screen.queryByText(/^Hello/)).toBeNull();
+    portal.release();
+  });
+
+  it('has the rules of the project that is open now', async () => {
+    const portal = createReportPortal();
+    const { lib, selectors, actions, utils } = portal.props;
+    const draw = () => (
+      <LaunchReport lib={lib} selectors={selectors} actions={actions} utils={utils} item={LAUNCH} />
+    );
+    const { rerender } = render(draw());
+    await userEvent.click(screen.getByRole('button', { name: 'Send to Telegram' }));
+    await screen.findByRole('option', { name: 'Nightly' });
+    portal.state.project = 'other';
+    portal.state.rules = [makeRule({ ruleName: 'Theirs' })];
+    rerender(draw());
+    expect(await screen.findByRole('option', { name: 'Theirs' })).toBeTruthy();
+  });
+
+  it('tells of a sending only under the rule that has sent it', async () => {
+    const rules = [
+      makeRule(),
+      makeRule({ id: 2, ruleName: 'Same text', details: { chatId: '-1002' } }),
+    ];
+    const choice = await open(createReportPortal({ rules }));
+    await userEvent.click(await screen.findByRole('button', { name: SEND }));
+    await screen.findByRole('status');
+    await userEvent.selectOptions(choice, 'Same text');
+    expect(screen.queryByRole('status')).toBeNull();
+    await userEvent.selectOptions(choice, 'Nightly');
+    expect((await screen.findByRole('status')).textContent).toContain('"Nightly"');
+  });
+
+  it('asks anew for another rule, even when it sends the same text', async () => {
+    const details = { triage: true, triageReply: 'Done' };
+    const rules = [makeRule({ details }), makeRule({ id: 2, ruleName: 'Same text', details })];
+    const portal = createReportPortal({ rules });
+    portal.control.fails = ({ url }) => (url.endsWith('previewMessage') ? 'No connection' : '');
+    const choice = await open(portal);
+    /** One error for the message and one for the reply. */
+    await waitFor(() => expect(screen.getAllByText('No connection')).toHaveLength(2));
+    portal.control.fails = () => '';
+    await userEvent.selectOptions(choice, 'Same text');
+    expect(await screen.findByText(/^Hello/)).toBeTruthy();
+    expect(await screen.findByText(/^Done/)).toBeTruthy();
+    expect(screen.queryByText('No connection')).toBeNull();
   });
 });

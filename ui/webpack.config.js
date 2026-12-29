@@ -4,7 +4,6 @@ const CopyPlugin = require('copy-webpack-plugin');
 const ModuleFederationPlugin = require('webpack/lib/container/ModuleFederationPlugin');
 const pjson = require('./package.json');
 const ESLintWebpackPlugin = require('eslint-webpack-plugin');
-const ForkTsCheckerWebpackPlugin = require('fork-ts-checker-webpack-plugin');
 const pluginName = pjson.name;
 
 const config = {
@@ -23,7 +22,7 @@ const config = {
         exclude: /node_modules/,
       },
       {
-        test: /\.(sa|sc)ss$/,
+        test: /\.scss$/,
         exclude: /node_modules/,
         use: [
           'style-loader',
@@ -36,37 +35,17 @@ const config = {
             },
           },
           'sass-loader',
-          {
-            loader: 'sass-resources-loader',
-            options: {
-              resources: path.resolve(__dirname, './src/common/css/**/*.scss'),
-            },
-          },
         ],
-      },
-      {
-        test: /\.svg$/,
-        loader: 'svg-inline-loader',
       },
     ],
   },
   resolve: {
-    extensions: ['.ts', '.tsx', '.js', '.sass', '.scss', '.css'],
-    alias: {
-      components: path.resolve(__dirname, 'src/components'),
-      constants: path.resolve(__dirname, 'src/constants'),
-      icons: path.resolve(__dirname, 'src/icons'),
-      hooks: path.resolve(__dirname, 'src/hooks'),
-      utils: path.resolve(__dirname, 'src/utils'),
-      analyticsEvents: path.resolve(__dirname, 'src/analyticsEvents'),
-    },
+    extensions: ['.ts', '.tsx', '.js'],
   },
-  externals: ['redux'],
   plugins: [
-    new ForkTsCheckerWebpackPlugin(),
     new ESLintWebpackPlugin({
       context: './src',
-      extensions: ['.scss', '.css', '.ts', '.tsx'],
+      extensions: ['.ts', '.tsx'],
       threads: true,
     }),
     new ModuleFederationPlugin({
@@ -83,30 +62,6 @@ const config = {
         'react-dom': {
           singleton: true,
           requiredVersion: pjson.dependencies['react-dom'],
-        },
-        'react-redux': {
-          singleton: true,
-          requiredVersion: pjson.dependencies['react-redux'],
-        },
-        'redux-form': {
-          singleton: true,
-          requiredVersion: pjson.dependencies['redux-form'],
-        },
-        moment: {
-          singleton: true,
-          requiredVersion: pjson.dependencies['moment'],
-        },
-        'react-tracking': {
-          singleton: true,
-          requiredVersion: pjson.dependencies['react-tracking'],
-        },
-        'html-react-parser': {
-          singleton: true,
-          requiredVersion: pjson.dependencies['html-react-parser'],
-        },
-        classnames: {
-          singleton: true,
-          requiredVersion: pjson.dependencies['classnames'],
         },
       },
       exposes: {

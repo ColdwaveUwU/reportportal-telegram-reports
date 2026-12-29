@@ -16,7 +16,10 @@ interface Plugin {
 const EMAIL: Plugin = { type: 1, name: 'email', enabled: true };
 const TELEGRAM: Plugin = { type: 7, name: 'telegram', enabled: true };
 
-/** A page with the store of ReportPortal: "updatePluginSuccess" puts a plugin in place of the one with the same type. */
+/**
+ * A page with a copy of the ReportPortal store. "updatePluginSuccess" replaces the plugin of the
+ * same type.
+ */
 const Page = ({ loaded, sent }: { loaded: unknown; sent: unknown[] }) => {
   const [store, setStore] = useState({ loaded, state: loaded });
   const state = store.loaded === loaded ? store.state : loaded;

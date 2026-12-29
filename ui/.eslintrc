@@ -9,7 +9,6 @@
     "ecmaFeatures": {
       "jsx": true
     },
-    "extraFileExtensions": [".scss", ".css"],
     "ecmaVersion": 2018,
     "sourceType": "module",
     "project": "./tsconfig.eslint.json"
@@ -22,7 +21,7 @@
     "simple-import-sort",
     "prettier"
   ],
-  "extends": ["airbnb", "airbnb-typescript/base", "plugin:react/recommended", "prettier"],
+  "extends": ["airbnb", "airbnb-typescript/base", "plugin:react/recommended", "plugin:react-hooks/recommended", "prettier"],
   "root": true,
   "rules": {
     "import/prefer-default-export": "off",
@@ -38,8 +37,108 @@
     ],
     "simple-import-sort/imports": "error",
     "simple-import-sort/exports": "error",
-    "react/prop-types": "off"
+    "react/prop-types": "off",
+    "react-hooks/exhaustive-deps": "error",
+    /* Default values of properties are set in the arguments of a component. */
+    "react/require-default-props": ["error", { "functions": "defaultArguments" }]
   },
+  /* The borders between folders, the hooks and "fetch". CONTRIBUTING.md describes them. */
+  "overrides": [
+    {
+      "files": ["src/**"],
+      "rules": {
+        "@typescript-eslint/no-restricted-imports": ["error", {
+          "paths": [{
+            "name": "react",
+            "message": "React comes from ReportPortal: take the hooks from lib.React. Only 'import type' is allowed.",
+            "allowTypeImports": true
+          }]
+        }]
+      }
+    },
+    {
+      "files": ["src/**"],
+      "excludedFiles": ["src/components/common/api.ts"],
+      "rules": {
+        /* The first four are the bans of airbnb, which this list replaces. */
+        "no-restricted-syntax": [
+          "error",
+          "ForInStatement",
+          "ForOfStatement",
+          "LabeledStatement",
+          "WithStatement",
+          {
+            "selector": ":matches(CallExpression[callee.name='fetch'], MemberExpression[property.name='fetch'], ObjectPattern > Property[key.name='fetch'])",
+            "message": "All requests are in common/api.ts: add yours there."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/components/rules/**"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "paths": [{ "name": "react", "message": "The rules are plain functions." }],
+          "patterns": [
+            { "group": ["../*"], "message": "The rules know no other folder." }
+          ]
+        }]
+      }
+    },
+    {
+      "files": ["src/components/common/**"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [
+            { "group": ["**/settings", "**/settings/**", "**/launchReport", "**/launchReport/**", "**/pluginAuthor", "**/pluginAuthor/**"], "message": "What is common does not know who uses it." }
+          ]
+        }]
+      }
+    },
+    {
+      "files": ["src/components/settings/**"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [
+            { "group": ["**/launchReport", "**/launchReport/**", "**/pluginAuthor", "**/pluginAuthor/**"], "message": "The tab does not know the other parts of the page. Move what they share to common." }
+          ]
+        }]
+      }
+    },
+    /* For its files, this list replaces the one of "settings". */
+    {
+      "files": ["src/components/settings/controls/**"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [
+            { "group": ["../[a-zA-Z]*", "!../shared.scss"], "message": "A control does not know the tab or the form it stands in." },
+            { "group": ["**/rules", "**/rules/**"], "message": "A control knows nothing about rules." },
+            { "group": ["**/settings", "**/settings/**", "**/launchReport", "**/launchReport/**", "**/pluginAuthor", "**/pluginAuthor/**"], "message": "A control does not know who uses it." }
+          ]
+        }]
+      }
+    },
+    {
+      "files": ["src/components/launchReport/**"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [
+            { "group": ["**/settings", "**/settings/**", "**/pluginAuthor", "**/pluginAuthor/**"], "message": "The window of a launch does not know the tab. Move what they share to common." }
+          ]
+        }]
+      }
+    },
+    {
+      "files": ["src/components/pluginAuthor/**"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [
+            { "group": ["**/settings", "**/settings/**", "**/launchReport", "**/launchReport/**"], "message": "The name of the author does not know the other parts of the page." }
+          ]
+        }]
+      }
+    }
+  ],
   "settings": {
     "import/resolver": {
       "webpack": {

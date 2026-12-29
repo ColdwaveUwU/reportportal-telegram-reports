@@ -2,14 +2,30 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getButton, getField, openRule, openSettings, saveRule } from './renderSettings';
-import { createReportPortal, makeRule, SERVER_TEMPLATE } from './reportPortal';
+import { SEARCH_DELAY } from '../src/components/settings/controls/hintedInput';
+import {
+  findField,
+  getButton,
+  getField,
+  leaveWindow,
+  openRule,
+  openSettings,
+  pressWhileComposing,
+  RULES,
+  saveRule,
+  setText,
+  waitOut,
+} from './renderSettings';
+import {
+  createReportPortal,
+  makeLaunch,
+  makeRule,
+  Request,
+  SERVER_DEFAULTS,
+  SERVER_TEMPLATE,
+} from './reportPortal';
 
-const RULES = 'settings/notification';
 const SEND = 'Send to the chat of the rule';
-
-const setText = (label: string, value: string) =>
-  fireEvent.change(getField(label), { target: { value } });
 
 const getOptions = (label: string) =>
   Array.from(getField(label).list?.querySelectorAll('option') || [], ({ value }) => value);
@@ -17,7 +33,7 @@ const getOptions = (label: string) =>
 describe('launch attributes', () => {
   const ODD = [{ value: 'https://ci/42' }, { key: 'a:b', value: 'c' }];
 
-  it('stay as they are when another is added or removed (2)', async () => {
+  it('stay as they are when another is added or removed', async () => {
     const portal = createReportPortal({
       rules: [makeRule({ attributes: [...ODD, { key: 'x', value: 'y' }] })],
     });
@@ -63,6 +79,18 @@ describe('launch attributes', () => {
   });
 });
 
+describe('the search of values', () => {
+  it('is not begun for a field that is left at once', async () => {
+    const portal = createReportPortal();
+    await openRule(portal);
+    getField('Launch attributes: key').focus();
+    setText('Launch attributes: key', 'os');
+    getField('Name').focus();
+    await waitOut(SEARCH_DELAY);
+    expect(portal.requests.some(({ url }) => url.includes('attribute/keys'))).toBe(false);
+  });
+});
+
 describe('the values of an attribute', () => {
   it('are not offered for another key', async () => {
     const portal = createReportPortal({ attributeValues: ['linux', 'mac'] });
@@ -78,7 +106,7 @@ describe('the values of an attribute', () => {
 });
 
 describe('a text left in a field', () => {
-  it('is saved by one click, and nothing moves before the click is over (17)', async () => {
+  it('is saved by one click, and nothing moves before the click is over', async () => {
     const portal = createReportPortal();
     await openRule(portal);
     await userEvent.type(getField('Launches'), 'Web');
@@ -90,10 +118,333 @@ describe('a text left in a field', () => {
       expect(portal.getSent('put', RULES)).toMatchObject([{ launchNames: ['Web'] }])
     );
   });
+
+  it.each([
+    ['Launches', 'Web', { launchNames: ['Web'] }],
+    ['Value', 'dev', { attributes: [{ value: 'dev' }] }],
+    ['Compare with the previous launch of the same', 'os', { ruleDetails: { comparedBy: ['os'] } }],
+    ['Options of Telegram', 'a:1', { ruleDetails: { telegramOptions: { a: 1 } } }],
+  ])('is a change of the rule: %s', async (label, text, saved) => {
+    const portal = createReportPortal();
+    await openRule(portal);
+    setText(label, text);
+    expect(getButton('Discard changes')).toBeTruthy();
+    /** fireEvent does not move the focus, so the field has not added its text yet. */
+    fireEvent.click(getButton('Save'));
+    await waitFor(() => expect(portal.getSent('put', RULES)).toMatchObject([saved]));
+  });
+
+  it('is added to what the server compares by when the rule says nothing of that', async () => {
+    const portal = createReportPortal({
+      rules: [makeRule({ details: { comparedBy: undefined } })],
+    });
+    await openRule(portal);
+    setText('Compare with the previous launch of the same', 'os');
+    fireEvent.click(getButton('Save'));
+    await waitFor(() =>
+      expect(portal.getSent('put', RULES)).toMatchObject([
+        { ruleDetails: { comparedBy: [...SERVER_DEFAULTS.comparedBy, 'os'] } },
+      ])
+    );
+  });
+
+  it('is a change even when it is a key alone', async () => {
+    await openRule(createReportPortal());
+    setText('Launch attributes: key', 'os');
+    expect(getButton('Discard changes')).toBeTruthy();
+  });
+
+  it('is not added when the user only looks into another window', async () => {
+    await openRule(createReportPortal());
+    await userEvent.type(getField('Launches'), 'Desk');
+    leaveWindow(getField('Launches'));
+    expect(getField('Launches').value).toBe('Desk');
+    await userEvent.type(getField('Value'), 'de');
+    leaveWindow(getField('Value'));
+    expect(getField('Value').value).toBe('de');
+  });
+
+  it('is not added by Enter while a word is being composed', async () => {
+    await openRule(createReportPortal());
+    await userEvent.type(getField('Launches'), 'にほ');
+    pressWhileComposing(getField('Launches'), 'Enter');
+    expect(getField('Launches').value).toBe('にほ');
+  });
+});
+
+describe('the form while the rule is being saved', () => {
+  it('takes nothing, keeps the focus and is open again when the rule is refused', async () => {
+    const portal = createReportPortal();
+    await openRule(portal);
+    setText('Name', 'First');
+    const isSaving = ({ method, url }: Request) => method === 'put' && url.endsWith(RULES);
+    portal.control.holds = isSaving;
+    portal.control.fails = (request) => (isSaving(request) ? 'Refused' : '');
+    await userEvent.click(getButton('Save'));
+    await waitFor(() => expect(portal.held).toHaveLength(1));
+    await userEvent.type(getField('Name'), ' and more');
+    expect(getField('Name').value).toBe('First');
+    expect(document.activeElement).toBe(getButton('Save'));
+    /** In a browser, a disabled button would lose the focus. */
+    expect(getButton('Save').disabled).toBe(false);
+    expect(getButton('Save').getAttribute('aria-disabled')).toBe('true');
+    portal.control.holds = () => false;
+    portal.release();
+    expect((await screen.findByRole('alert')).textContent).toBe('Refused');
+    await userEvent.type(getField('Name'), ' and more');
+    expect(getField('Name').value).toBe('First and more');
+  });
+
+  it('saves it once by two quick presses', async () => {
+    const portal = createReportPortal();
+    await openRule(portal);
+    setText('Name', 'Other');
+    await userEvent.dblClick(getButton('Save'));
+    await screen.findByText('Other');
+    expect(portal.getSent('put', RULES)).toHaveLength(1);
+  });
+
+  it('creates it once, however long the server answers', async () => {
+    const portal = createReportPortal({ rules: [] });
+    await openSettings(portal);
+    await userEvent.click(getButton('Add a rule'));
+    await findField('Name');
+    setText('Name', 'New');
+    setText('Chat', '-1005');
+    setText('Bot token', '1:new');
+    portal.control.holds = ({ method }) => method === 'post';
+    await userEvent.click(getButton('Create'));
+    await waitFor(() => expect(portal.held).toHaveLength(1));
+    await userEvent.click(getButton('Create'));
+    expect(getButton('Discard changes').disabled).toBe(true);
+    portal.release();
+    await screen.findByText('New');
+    expect(portal.getSent('post', RULES)).toHaveLength(1);
+  });
+});
+
+it('the form is a group of fields named by the rule', async () => {
+  await openRule(createReportPortal());
+  expect(screen.getByRole('group', { name: 'Nightly' }).contains(getField('Name'))).toBe(true);
+});
+
+describe('a mistake in the form', () => {
+  /** The fields in the order of the form, each with its mistake and a correct value. */
+  const FIELDS = [
+    ['Name', 'Name the rule', 'Nightly'],
+    ['Chat', 'The chat is a number, such as -1001234567890, or @channel', '-1001'],
+    ['Bot token', 'The bot token is needed to send', '1:token'],
+    ['Condition', 'Not understood: broken is unknown', '1 > 0'],
+    ['Value', 'Type a value for the key, or clear the key', 'linux'],
+  ];
+
+  it.each(FIELDS)(
+    'leads to %s when that is the first, and is told with it',
+    async (label, mistake) => {
+      const details = { chatId: 'abc', apiKey: '', condition: 'broken' };
+      await openRule(createReportPortal({ rules: [makeRule({ details })] }));
+      setText('Name', ' ');
+      setText('Launch attributes: key', 'os');
+      const number = FIELDS.findIndex(([name]) => name === label);
+      FIELDS.slice(0, number).forEach(([name, , right]) => setText(name, right));
+      await waitFor(() => expect(getButton('Save').disabled).toBe(false));
+      await userEvent.click(getButton('Save'));
+      const field = getField(label);
+      expect(document.activeElement).toBe(field);
+      expect(field.getAttribute('aria-invalid')).toBe('true');
+      const text = document.getElementById(field.getAttribute('aria-describedby') || '');
+      expect(text?.textContent).toBe(mistake);
+      setText(label, FIELDS[number][2]);
+      await waitFor(() => expect(field.getAttribute('aria-invalid')).toBe('false'));
+      expect(field.hasAttribute('aria-describedby')).toBe(false);
+    }
+  );
+
+  it('is not the own name of the rule in other letters', async () => {
+    const portal = createReportPortal();
+    await openRule(portal);
+    setText('Name', 'NIGHTLY');
+    expect(await saveRule(portal)).toMatchObject({ ruleName: 'NIGHTLY' });
+  });
+
+  it('is not a name that was like another one before', async () => {
+    const other = makeRule({ id: 2, ruleName: 'nightly', details: { chatId: '-1002' } });
+    const portal = createReportPortal({ rules: [makeRule(), other] });
+    await openRule(portal);
+    setText('Chat', '-1003');
+    expect(await saveRule(portal)).toMatchObject({ ruleName: 'Nightly' });
+  });
+
+  it('is a name that another rule has', async () => {
+    const weekly = makeRule({ id: 2, ruleName: 'Weekly', details: { chatId: '-1002' } });
+    const portal = createReportPortal({ rules: [makeRule(), weekly] });
+    await openRule(portal);
+    setText('Name', ' weekly');
+    await userEvent.click(getButton('Save'));
+    expect(screen.getByText('Another rule has this name')).toBeTruthy();
+    expect(document.activeElement).toBe(getField('Name'));
+    expect(portal.getSent('put', RULES)).toEqual([]);
+    setText('Name', 'Monthly');
+    expect(await saveRule(portal)).toMatchObject({ ruleName: 'Monthly' });
+  });
+});
+
+describe('the parts of the form', () => {
+  it('tell of a mistake in the condition beside the button too', async () => {
+    await openRule(createReportPortal({ rules: [makeRule({ details: { condition: 'broken' } })] }));
+    await waitFor(() => expect(getButton('Save').disabled).toBe(false));
+    expect(screen.queryByText('The condition is not understood')).toBeNull();
+    await userEvent.click(getButton('Save'));
+    expect(screen.getByText('The condition is not understood')).toBeTruthy();
+  });
+
+  it('stay in place while a button that leaves the form is pressed', async () => {
+    await openRule(createReportPortal());
+    await userEvent.type(getField('Launches'), 'Web');
+    const user = userEvent.setup();
+    await user.pointer({ keys: '[MouseLeft>]', target: getButton('Discard changes') });
+    expect(screen.queryByRole('button', { name: 'Web ×' })).toBeNull();
+    await user.pointer({ keys: '[/MouseLeft]', target: getButton('Discard changes') });
+    expect(await screen.findByRole('button', { name: 'Add a rule' })).toBeTruthy();
+  });
+
+  it('show a typed token only when asked', async () => {
+    await openRule(createReportPortal());
+    expect(getField('Bot token').type).toBe('password');
+    await userEvent.click(getButton('Show'));
+    expect(getField('Bot token').type).toBe('text');
+    await userEvent.click(getButton('Hide'));
+    expect(getField('Bot token').type).toBe('password');
+  });
+
+  it('ask how attributes are matched only when there are several', async () => {
+    await openRule(createReportPortal({ rules: [makeRule({ attributes: [{ value: 'dev' }] })] }));
+    expect(screen.queryByLabelText('How attributes are matched')).toBeNull();
+    await userEvent.type(getField('Value'), 'prod{Enter}');
+    expect(getField('How attributes are matched')).toBeTruthy();
+  });
+
+  it('wait for the comparison of the server where the rule has none of its own', async () => {
+    const values = { 'attributes.a': '1', 'attributes.platform': 'mac' };
+    const rules = [makeRule({ details: { comparedBy: undefined } })];
+    const portal = createReportPortal({ rules, values });
+    portal.control.holds = ({ url }) => url.endsWith('previewMessage');
+    await openSettings(portal);
+    await userEvent.click(getButton('Edit'));
+    await findField('Name');
+    const compared = getField('Compare with the previous launch of the same');
+    expect(compared.disabled).toBe(true);
+    await waitFor(() => expect(portal.held).not.toHaveLength(0));
+    portal.control.holds = () => false;
+    portal.release();
+    await waitFor(() => expect(compared.disabled).toBe(false));
+    await userEvent.click(getButton('Short'));
+    expect(getField('Message template').value.split('\n')[1]).toBe('[{attributes.platform?}]');
+  });
+});
+
+describe('an offered value', () => {
+  it('is taken at once from the list, but not when it is only typed', async () => {
+    await openRule(createReportPortal({ launchNames: ['Web', 'Web 2'] }));
+    await userEvent.type(getField('Launches'), 'Web');
+    expect(screen.queryByRole('button', { name: 'Web ×' })).toBeNull();
+    /** This is how Chrome reports a value picked from the list: without inputType. */
+    setText('Launches', 'Web 2');
+    expect(getButton('Web 2 ×')).toBeTruthy();
+    expect(getField('Launches').value).toBe('');
+  });
+
+  /** This is how Firefox and Safari report a value picked from the list. */
+  it('is taken when the browser says that it has replaced the text', async () => {
+    await openRule(createReportPortal({ launchNames: ['Web'] }));
+    const target = { value: 'Web' };
+    fireEvent.input(getField('Launches'), { target, inputType: 'insertText' });
+    expect(screen.queryByRole('button', { name: 'Web ×' })).toBeNull();
+    setText('Launches', '');
+    fireEvent.input(getField('Launches'), { target, inputType: 'insertReplacementText' });
+    expect(getButton('Web ×')).toBeTruthy();
+  });
+
+  it('is searched for anew when only the key is another', async () => {
+    const portal = createReportPortal({ attributeValues: ['linux'] });
+    await openRule(portal);
+    setText('Launch attributes: key', 'os');
+    await userEvent.type(getField('Value'), 'li');
+    const getSearches = () =>
+      portal.requests.filter(({ url }) => url.includes('attribute/values')).map(({ url }) => url);
+    await waitFor(() => expect(getSearches()).toHaveLength(1));
+    setText('Launch attributes: key', 'platform');
+    await waitFor(() => expect(getSearches()).toHaveLength(2));
+    expect(getSearches()[1]).toContain('filter.eq.attributeKey=platform');
+  });
+});
+
+describe('what the form saves', () => {
+  it('has no name of a launch and no attribute twice', async () => {
+    const portal = createReportPortal();
+    await openRule(portal);
+    await userEvent.type(getField('Launches'), 'Web{Enter}Web{Enter}');
+    await userEvent.type(getField('Value'), 'dev{Enter}');
+    await userEvent.type(getField('Value'), 'dev{Enter}');
+    expect(await saveRule(portal)).toMatchObject({
+      launchNames: ['Web'],
+      attributes: [{ value: 'dev' }],
+    });
+  });
+
+  it('has the options, the way attributes are matched, a trimmed name and no negative time', async () => {
+    const attributes = [{ value: 'dev' }, { value: 'prod' }];
+    const portal = createReportPortal({ rules: [makeRule({ attributes })] });
+    await openRule(portal);
+    await userEvent.type(getField('Options of Telegram'), 'message_thread_id:12{Enter}');
+    await userEvent.selectOptions(getField('How attributes are matched'), 'OR');
+    setText('Name', '  Evening ');
+    setText('Wait for it at most, minutes', '-5');
+    expect(await saveRule(portal)).toMatchObject({
+      ruleName: 'Evening',
+      attributesOperator: 'OR',
+      ruleDetails: { telegramOptions: { message_thread_id: 12 }, analysisLimitMinutes: 0 },
+    });
+  });
+
+  it('has names of any kind as they are', async () => {
+    const name = `${'long_'.repeat(50)}🚀<b>&"'`;
+    const ruleName = '🟢'.repeat(55);
+    const portal = createReportPortal({
+      rules: [makeRule({ ruleName, launchNames: [name] })],
+      launches: [makeLaunch(1, { name })],
+    });
+    await openRule(portal);
+    expect(screen.getByRole('option', { name: `${name} #1` })).toBeTruthy();
+    /** ReportPortal does not store longer names. */
+    expect(getField('Name').maxLength).toBe(55);
+    setText('Chat', '-1002');
+    expect(await saveRule(portal)).toMatchObject({ ruleName, launchNames: [name] });
+  });
+
+  it('is nothing when the changes are discarded', async () => {
+    const portal = createReportPortal();
+    await openRule(portal);
+    setText('Name', 'Other');
+    await userEvent.click(getButton('Discard changes'));
+    expect(await screen.findByText('Nightly')).toBeTruthy();
+    expect(portal.getSent('put', RULES)).toEqual([]);
+  });
+});
+
+describe('the condition', () => {
+  it.each([
+    [true, 'The launch of the preview meets it.'],
+    [false, 'The launch of the preview does not meet it.'],
+  ])('is told to be met: %s', async (isDue, text) => {
+    const rules = [makeRule({ details: { condition: '1 > 0' } })];
+    await openRule(createReportPortal({ rules, preview: { isDue } }));
+    expect(screen.getByText(text)).toBeTruthy();
+  });
 });
 
 describe('the message', () => {
-  it('is sent only as it is shown (4)', async () => {
+  it('is sent only as it is shown', async () => {
     const portal = createReportPortal();
     await openRule(portal);
     await screen.findByText('Hello / launch 35');
@@ -135,7 +486,7 @@ describe('the message', () => {
     expect(screen.getByText('Two / launch 35')).toBeTruthy();
   });
 
-  it('gets a value at its end until the user has chosen a place (5)', async () => {
+  it('gets a value at its end until the user has chosen a place', async () => {
     await openRule(createReportPortal());
     const template = getField('Message template');
     template.setSelectionRange(0, 0);
@@ -143,7 +494,7 @@ describe('the message', () => {
     expect(template.value).toBe('Hello{name}');
   });
 
-  it('gets a value where the user has put the cursor (5)', async () => {
+  it('gets a value where the user has put the cursor', async () => {
     await openRule(createReportPortal());
     const template = getField('Message template');
     await userEvent.click(template);

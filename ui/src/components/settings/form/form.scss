@@ -1,0 +1,88 @@
+.editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 32px;
+}
+
+.column {
+  flex: 1 1 100%;
+  min-width: 0;
+  max-width: 640px;
+}
+
+.fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* The menus of ReportPortal take 409px. From this width on, the form and the preview fit side by
+   side. */
+@media (min-width: 1280px) {
+  .column {
+    flex-basis: 340px;
+  }
+
+  .preview {
+    position: sticky;
+    /* The settings page of ReportPortal has a sticky header of 90px. */
+    top: 114px;
+    box-sizing: border-box;
+    /* A long message scrolls inside the preview, so the button under it is always reachable. */
+    max-height: calc(100vh - 170px);
+    /* Leaves room for the focus outline, which would be cut off. The margin keeps the preview
+       aligned with the form. */
+    margin: -1px;
+    padding: 1px;
+    overflow-y: auto;
+  }
+}
+
+.title {
+  scroll-margin-top: 114px;
+  /* Only the code moves the focus here, when the form opens. */
+  outline: none;
+  margin: 0 0 16px;
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 26px;
+  overflow-wrap: anywhere;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.operator {
+  margin-top: 8px;
+}
+
+.condition {
+  min-height: 72px;
+}
+
+.template {
+  min-height: 260px;
+}
+
+.reply {
+  min-height: 200px;
+}
+
+.more {
+  margin-bottom: 16px;
+
+  > summary {
+    margin-bottom: 12px;
+    color: #00829b;
+    cursor: pointer;
+  }
+}
+
+.key {
+  color: #6b7280;
+}

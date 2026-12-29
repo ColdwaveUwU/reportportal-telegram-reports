@@ -1,7 +1,3 @@
-node_modules/*
+# Modified: part of reportportal-telegram-reports, based on plugin-telegram 1.1.0 by EPAM Systems.
 build
-package.json
-package-lock.json
 *.js
-src/**/*.scss
-src/**/*.css
