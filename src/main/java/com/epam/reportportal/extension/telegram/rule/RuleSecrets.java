@@ -1,59 +1,53 @@
 package com.epam.reportportal.extension.telegram.rule;
 
-import com.epam.reportportal.extension.telegram.utils.MemoizingSupplier;
+import static com.epam.reportportal.extension.telegram.rule.RuleDetails.CHAT;
+import static com.epam.reportportal.extension.telegram.rule.RuleDetails.TOKEN;
+
+import com.epam.reportportal.extension.telegram.rule.RuleSettings.Address;
+import com.google.common.base.Suppliers;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 import javax.crypto.spec.SecretKeySpec;
-import javax.sql.DataSource;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.jasypt.encryption.StringEncryptor;
 import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.security.crypto.encrypt.AesBytesEncryptor;
 import org.springframework.security.crypto.encrypt.AesBytesEncryptor.CipherAlgorithm;
 import org.springframework.security.crypto.encrypt.BytesEncryptor;
 import org.springframework.security.crypto.keygen.KeyGenerators;
 
 /**
- * Hides the bot token and the chat of a rule. ReportPortal gives the details of a rule to every user of the project, so
- * these two are kept encrypted. An encrypted value is good only for the field and the project it was made for. Otherwise a
- * token put in the place of a chat would be shown as a chat is, and a bot would send for another project.
+ * Encrypts and decrypts the bot token and the chat of a rule. ReportPortal gives the details of a rule to every user of the
+ * project, so these two values are stored encrypted.
  *
- * <p>The encryptor of ReportPortal is only the source of the key. It does not notice that a value has been changed, and by
- * the answers to changed values one could find out what is in them.
+ * <p>An encrypted value is valid only for its field and its project. Otherwise a user could put an encrypted token into the
+ * chat field and read it there, or use the bot of another project.
+ *
+ * <p>The encryptor of ReportPortal is only a source of the key. It does not detect a changed value, so an attacker could
+ * learn the text from its answers to changed values.
  */
 public class RuleSecrets {
 
-  public static final String TOKEN = "apiKey";
-  public static final String CHAT = "chatId";
-
-  private static final String MARK = "enc:";
+  static final String MARK = "enc:";
 
   private static final int IV_LENGTH = 16;
 
   /**
-   * How many constants are tried for a key: about one of 256 gives it.
+   * How many constants to try for the key. About one of 256 constants works.
    */
   private static final int CONSTANTS = 10_000;
 
   private static final Map<String, String> NAMES = Map.of(TOKEN, "bot token", CHAT, "chat");
 
-  private static final String VALUE = "rule_details #>> ARRAY['options', CAST(:field AS text)]";
-  private static final String PLAIN = "SELECT id, project_id, " + VALUE + " AS value FROM sender_case "
-      + "WHERE rule_type = 'telegram' AND " + VALUE + " <> '' AND " + VALUE + " NOT LIKE :hidden";
-  private static final String HIDE = "UPDATE sender_case SET rule_details = jsonb_set(rule_details, "
-      + "ARRAY['options', CAST(:field AS text)], to_jsonb(CAST(:hidden AS text))) WHERE id = :id AND " + VALUE + " = :value";
-
   private final Supplier<BytesEncryptor> encryptor;
 
   /**
-   * The value was encrypted by another key, or for another project or field, or it has been changed. Which of these, is not
-   * told.
+   * The value cannot be decrypted: it has another key, belongs to another project or field, or was changed. The error does
+   * not say which of these is true.
    */
   public static class UnreadableException extends RuntimeException {
 
@@ -63,16 +57,16 @@ public class RuleSecrets {
   }
 
   /**
-   * @param source the encryptor ReportPortal has for the passwords of its integrations
+   * @param source the encryptor that ReportPortal uses for the passwords of integrations
    */
   public RuleSecrets(StringEncryptor source) {
-    encryptor = new MemoizingSupplier<>(() -> new AesBytesEncryptor(new SecretKeySpec(createKey(source), "AES"),
+    encryptor = Suppliers.memoize(() -> new AesBytesEncryptor(new SecretKeySpec(createKey(source), "AES"),
         KeyGenerators.secureRandom(IV_LENGTH), CipherAlgorithm.GCM));
   }
 
   /**
-   * ReportPortal gives its encryptor and not the key, so the key here is made of what this encryptor reads in a constant. It
-   * refuses the constants that do not end as an encrypted text does.
+   * Makes a key from the encryptor of ReportPortal, which does not give its own key. The encryptor decrypts a constant, and
+   * the result is the source of the key. It refuses most constants, because their padding is wrong.
    */
   private static byte[] createKey(StringEncryptor source) {
     for (int number = 0; number < CONSTANTS; number++) {
@@ -85,7 +79,8 @@ public class RuleSecrets {
   }
 
   /**
-   * @return only the letters every version of Java reads in the same way, as the text is a random one
+   * @return only the ASCII characters: the decrypted text is random, and versions of Java may read other letters in
+   *     different ways
    */
   private static Optional<String> read(StringEncryptor source, String constant) {
     try {
@@ -96,33 +91,33 @@ public class RuleSecrets {
   }
 
   /**
-   * @param field {@link #TOKEN} or {@link #CHAT}
-   * @return the encrypted value; one that is encrypted already stays
-   * @throws UnreadableException when it is encrypted, but not for this place
+   * @param field {@link RuleDetails#TOKEN} or {@link RuleDetails#CHAT}
+   * @return the encrypted value; an already encrypted value stays the same
+   * @throws UnreadableException when the value is encrypted for another field, project or key
    */
-  public String hide(Long projectId, String field, String value) {
+  public String encrypt(Long projectId, String field, String value) {
     String text = value.strip();
     if (text.isEmpty()) {
       return "";
     }
-    if (isHidden(text)) {
-      show(projectId, field, text);
+    if (isEncrypted(text)) {
+      decrypt(projectId, field, text);
       return text;
     }
-    byte[] hidden = encryptor.get().encrypt((getPlace(projectId, field) + text).getBytes(StandardCharsets.UTF_8));
-    return MARK + Base64.getEncoder().encodeToString(hidden);
+    byte[] encrypted = encryptor.get().encrypt((getPlace(projectId, field) + text).getBytes(StandardCharsets.UTF_8));
+    return MARK + Base64.getEncoder().encodeToString(encrypted);
   }
 
   /**
-   * @return the value itself; one that is not encrypted stays, so a rule made through the API works as well
-   * @throws UnreadableException when it is not encrypted for this place
+   * @return the decrypted value; a plain value stays the same, so a rule created through the API works too
+   * @throws UnreadableException when the value is encrypted for another field, project or key
    */
-  public String show(Long projectId, String field, String value) {
-    if (!isHidden(value)) {
+  public String decrypt(Long projectId, String field, String value) {
+    if (!isEncrypted(value)) {
       return value;
     }
     String place = getPlace(projectId, field);
-    String text = decrypt(StringUtils.removeStart(value, MARK));
+    String text = decode(StringUtils.removeStart(value, MARK));
     if (!text.startsWith(place)) {
       throw new UnreadableException(field);
     }
@@ -130,36 +125,14 @@ public class RuleSecrets {
   }
 
   /**
-   * @return the settings to send by; they are not to be logged or given away
+   * @return the decrypted address; never log it or show it to a user
    */
-  public RuleSettings show(Long projectId, RuleSettings settings) {
-    String token = show(projectId, TOKEN, settings.apiKey());
-    return settings.withAddress(show(projectId, CHAT, settings.chatId()), token);
+  public Address decrypt(Long projectId, Address address) {
+    String token = decrypt(projectId, TOKEN, address.token());
+    return new Address(decrypt(projectId, CHAT, address.chat()), token);
   }
 
-  /**
-   * Encrypts what is in the rules as plain text: those saved by an earlier version or through the API. Several servers may
-   * do it at once, and a rule that is changed meanwhile is not touched.
-   *
-   * @return how many values were plain text
-   */
-  public int hideInSavedRules(DataSource dataSource) {
-    NamedParameterJdbcTemplate database = new NamedParameterJdbcTemplate(dataSource);
-    int hidden = 0;
-    for (String field : List.of(TOKEN, CHAT)) {
-      List<SavedValue> plain = database.query(PLAIN, Map.of("field", field, "hidden", MARK + "%"), (row, index) ->
-          new SavedValue(row.getLong("id"), row.getLong("project_id"), row.getString("value")));
-      for (SavedValue saved : plain) {
-        if (!isHidden(saved.value().strip())) {
-          hidden += database.update(HIDE, Map.of("field", field, "id", saved.ruleId(), "value", saved.value(),
-              "hidden", hide(saved.projectId(), field, saved.value())));
-        }
-      }
-    }
-    return hidden;
-  }
-
-  private static boolean isHidden(String value) {
+  static boolean isEncrypted(String value) {
     return value.startsWith(MARK);
   }
 
@@ -167,16 +140,12 @@ public class RuleSecrets {
     return field + " " + projectId + " ";
   }
 
-  private String decrypt(String text) {
+  private String decode(String text) {
     BytesEncryptor current = encryptor.get();
     try {
       return new String(current.decrypt(Base64.getDecoder().decode(text)), StandardCharsets.UTF_8);
     } catch (RuntimeException e) {
       return "";
     }
-  }
-
-  private record SavedValue(long ruleId, long projectId, String value) {
-
   }
 }

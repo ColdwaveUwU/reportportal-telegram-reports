@@ -26,6 +26,15 @@ class MessageStyleTest {
     assertEquals(MessageStyle.DEFAULT, new MessageStyle(style.zone(), style.language(), style.failureLine(), List.of()));
   }
 
+  /**
+   * An address without its end does not work.
+   */
+  @Test
+  void doesNotCutLongLink() {
+    String link = "https://rp.example/" + "p".repeat(3000);
+    assertEquals("• <a href=\"" + link + "\">login</a>", MessageStyle.DEFAULT.writeFailure("login", link));
+  }
+
   @Test
   void refusesLineThatWouldSpoilEveryMessage() {
     Stream.of("{name|dd}", "{name|0}", "x".repeat(1001), "a < {name}", "</b>{name}", "{#name}{name}")

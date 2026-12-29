@@ -1,78 +1,54 @@
 package com.epam.reportportal.extension.telegram.rule;
 
 import static com.epam.reportportal.extension.telegram.TestSecrets.SECRETS;
+import static com.epam.reportportal.extension.telegram.TestWaiting.waitFor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
-import com.epam.reportportal.extension.telegram.TestDatabase;
-import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
-import java.io.IOException;
+import com.epam.reportportal.extension.telegram.DatabaseFixture;
+import com.epam.reportportal.extension.telegram.TestLog;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Supplier;
-import javax.sql.DataSource;
 import org.jasypt.encryption.StringEncryptor;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.slf4j.LoggerFactory;
-import org.springframework.jdbc.core.JdbcTemplate;
 
-class SecretsWatchTest {
-
-  private static final Logger LOGGER = (Logger) LoggerFactory.getLogger(SecretsWatch.class);
-
-  private static EmbeddedPostgres postgres;
-  private static DataSource source;
-  private static JdbcTemplate database;
+class SecretsWatchTest extends DatabaseFixture {
 
   private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor();
-  private final ListAppender<ILoggingEvent> log = new ListAppender<>();
-
-  @BeforeAll
-  static void startDatabase() throws IOException {
-    postgres = TestDatabase.start();
-    source = postgres.getPostgresDatabase();
-    database = new JdbcTemplate(source);
-  }
-
-  @AfterAll
-  static void stopDatabase() throws IOException {
-    postgres.close();
-  }
+  private final TestLog log = new TestLog(SecretsWatch.class);
 
   @BeforeEach
   void createTable() {
     database.execute("DROP TABLE IF EXISTS sender_case; CREATE TABLE sender_case (id BIGINT PRIMARY KEY, "
         + "project_id BIGINT, rule_type VARCHAR(55), rule_details JSONB)");
-    LOGGER.addAppender(log);
-    log.start();
   }
 
   /**
-   * A round that is under way would encrypt the rules of the next test.
+   * A running round could encrypt the rules of the next test.
    */
   @AfterEach
   void stop() throws InterruptedException {
     executor.shutdownNow();
     assertTrue(executor.awaitTermination(20, TimeUnit.SECONDS));
-    LOGGER.detachAppender(log);
+    log.close();
   }
 
   @Test
   void hidesTokensAndChatsOfSavedRules() {
-    String foreign = SECRETS.hide(3L, RuleSecrets.TOKEN, "3:key");
+    String foreign = SECRETS.encrypt(3L, RuleDetails.TOKEN, "3:key");
     database.update("""
         INSERT INTO sender_case VALUES
           (1, 1, 'telegram', '{"options": {"apiKey": "1:key", "chatId": -100, "messageTemplate": "a b", "comparedBy": []}}'),
@@ -81,15 +57,15 @@ class SecretsWatchTest {
           (4, 2, 'telegram', NULL),
           (5, 1, 'slack', '{"options": {"apiKey": "plain"}}')""", foreign);
 
-    assertEquals(2, SECRETS.hideInSavedRules(source));
+    assertEquals(2, new SavedSecrets(SECRETS, source).encrypt());
     List<String> once = database.queryForList("SELECT rule_details::text FROM sender_case ORDER BY id", String.class);
-    assertEquals(0, SECRETS.hideInSavedRules(source));
+    assertEquals(0, new SavedSecrets(SECRETS, source).encrypt());
     assertEquals(once, database.queryForList("SELECT rule_details::text FROM sender_case ORDER BY id", String.class));
 
     assertTrue(getOption(1, "apiKey").startsWith("enc:"));
-    assertEquals("1:key", SECRETS.show(1L, RuleSecrets.TOKEN, getOption(1, "apiKey")));
+    assertEquals("1:key", SECRETS.decrypt(1L, RuleDetails.TOKEN, getOption(1, "apiKey")));
     assertTrue(getOption(1, "chatId").startsWith("enc:"));
-    assertEquals("-100", SECRETS.show(1L, RuleSecrets.CHAT, getOption(1, "chatId")));
+    assertEquals("-100", SECRETS.decrypt(1L, RuleDetails.CHAT, getOption(1, "chatId")));
     assertEquals("a b[]", getOption(1, "messageTemplate") + getOption(1, "comparedBy"));
     assertEquals(foreign, getOption(2, "apiKey"));
     assertNull(getOption(2, "chatId"));
@@ -112,50 +88,109 @@ class SecretsWatchTest {
         return text;
       }
     };
-    assertEquals(0, new RuleSecrets(slow).hideInSavedRules(source));
+    assertEquals(0, new SavedSecrets(new RuleSecrets(slow), source).encrypt());
     assertEquals("1:new", getOption(1, "apiKey"));
   }
 
   /**
-   * ReportPortal writes the rules of a project back as they were when it read them.
+   * The transaction of the user is still open when the plugin gets to the same rule.
+   */
+  @Test
+  void keepsWhatUserSavesMeanwhile() throws Exception {
+    saveToken("1:old");
+    assertEquals(1, hideWhileUserSaves("1:old", "new text"));
+    assertEquals("new text", getOption(1, "messageTemplate"));
+    assertEquals("1:old", SECRETS.decrypt(1L, RuleDetails.TOKEN, getOption(1, "apiKey")));
+
+    saveToken("1:old");
+    assertEquals(0, hideWhileUserSaves("1:new", "new text"));
+    assertEquals("1:new", getOption(1, "apiKey"));
+  }
+
+  private int hideWhileUserSaves(String token, String text) throws Exception {
+    try (Connection user = source.getConnection(); PreparedStatement saving = user.prepareStatement(
+        "UPDATE sender_case SET rule_details = jsonb_build_object('options', jsonb_build_object('apiKey', CAST(? AS TEXT), "
+            + "'messageTemplate', CAST(? AS TEXT)))")) {
+      user.setAutoCommit(false);
+      saving.setString(1, token);
+      saving.setString(2, text);
+      saving.executeUpdate();
+      Future<Integer> hidden = executor.submit(() -> new SavedSecrets(SECRETS, source).encrypt());
+      assertTrue(waitFor(() -> database.queryForObject("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted)",
+          Boolean.class)));
+      user.commit();
+      return hidden.get(20, TimeUnit.SECONDS);
+    }
+  }
+
+  @Test
+  void hidesOnceWhenSeveralServersDo() throws Exception {
+    database.update("INSERT INTO sender_case SELECT id, 1, 'telegram', jsonb_build_object('options', "
+        + "jsonb_build_object('apiKey', id || ':key')) FROM generate_series(1, 50) id");
+    ExecutorService servers = Executors.newFixedThreadPool(3);
+    try {
+      int hidden = 0;
+      Callable<Integer> hiding = () -> new SavedSecrets(SECRETS, source).encrypt();
+      for (Future<Integer> server : servers.invokeAll(List.of(hiding, hiding, hiding))) {
+        hidden += server.get();
+      }
+      assertEquals(50, hidden);
+    } finally {
+      servers.shutdownNow();
+    }
+    for (int id = 1; id <= 50; id++) {
+      assertEquals(id + ":key", SECRETS.decrypt(1L, RuleDetails.TOKEN, getOption(id, "apiKey")));
+    }
+  }
+
+  @Test
+  void hidesTokenBesideRulesThatCannotBeRead() {
+    saveToken("1:key");
+    database.update("""
+        INSERT INTO sender_case VALUES
+          (2, 1, 'telegram', '{"options": {"apiKey": "enc:damaged"}}'),
+          (3, 1, 'telegram', '{"options": {"apiKey": " enc:damaged "}}'),
+          (4, 1, 'telegram', '{"options": []}'), (5, 1, 'telegram', '[]')""");
+    assertEquals(1, new SavedSecrets(SECRETS, source).encrypt());
+    assertEquals("1:key", SECRETS.decrypt(1L, RuleDetails.TOKEN, getOption(1, "apiKey")));
+    assertEquals("enc:damaged", getOption(2, "apiKey"));
+    assertEquals(0, new SavedSecrets(SECRETS, source).encrypt());
+  }
+
+  /**
+   * ReportPortal writes the rules of a project back in the state it has read them.
    */
   @Test
   void hidesAgainWhatIsWrittenBack() throws InterruptedException {
     saveToken("1:key");
-    watch(() -> SECRETS);
-    waitUntil(() -> getOption(1, "apiKey").startsWith("enc:"));
+    watch(new SavedSecrets(SECRETS, source));
+    assertTrue(waitFor(() -> getOption(1, "apiKey").startsWith("enc:")));
     saveToken("1:key");
-    waitUntil(() -> getOption(1, "apiKey").startsWith("enc:"));
-    assertEquals("1:key", SECRETS.show(1L, RuleSecrets.TOKEN, getOption(1, "apiKey")));
+    assertTrue(waitFor(() -> getOption(1, "apiKey").startsWith("enc:")));
+    assertEquals("1:key", SECRETS.decrypt(1L, RuleDetails.TOKEN, getOption(1, "apiKey")));
   }
 
   @Test
   void goesOnAfterFailuresAndNamesThemOnce() throws InterruptedException {
     saveToken("1:key");
     AtomicInteger tries = new AtomicInteger();
-    watch(() -> {
-      switch (tries.incrementAndGet()) {
-        case 1, 2 -> throw new IllegalStateException("no key yet");
-        case 3, 4 -> throw new NoClassDefFoundError("only this time");
-        default -> {
-          return SECRETS;
-        }
+    watch(new SavedSecrets(SECRETS, source) {
+      @Override
+      public int encrypt() {
+        return switch (tries.incrementAndGet()) {
+          case 1, 2 -> throw new IllegalStateException("no key yet");
+          case 3, 4 -> throw new NoClassDefFoundError("only this time");
+          default -> super.encrypt();
+        };
       }
     });
-    waitUntil(() -> getOption(1, "apiKey").startsWith("enc:"));
-    assertEquals(1, log.list.stream().filter(event -> event.getLevel() == Level.ERROR).count());
-    assertTrue(log.list.stream().noneMatch(event -> event.getFormattedMessage().contains("1:key")));
+    assertTrue(waitFor(() -> getOption(1, "apiKey").startsWith("enc:")));
+    assertEquals(1, log.getMessages(Level.ERROR).size());
+    assertTrue(log.getMessages().stream().noneMatch(line -> line.contains("1:key")));
   }
 
-  private void watch(Supplier<RuleSecrets> secrets) {
-    new SecretsWatch(secrets, source).start(executor, Duration.ofMillis(10));
-  }
-
-  private static void waitUntil(Supplier<Boolean> condition) throws InterruptedException {
-    for (int time = 0; time < 1000 && !condition.get(); time++) {
-      Thread.sleep(10);
-    }
-    assertTrue(condition.get());
+  private void watch(SavedSecrets saved) {
+    new SecretsWatch(saved).start(executor, Duration.ofMillis(10));
   }
 
   private static void saveToken(String token) {

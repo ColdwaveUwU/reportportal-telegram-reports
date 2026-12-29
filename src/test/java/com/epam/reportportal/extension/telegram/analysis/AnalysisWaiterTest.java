@@ -2,49 +2,45 @@ package com.epam.reportportal.extension.telegram.analysis;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.epam.reportportal.extension.telegram.DatabaseFixture;
 import com.epam.reportportal.extension.telegram.ManualExecutor;
-import com.epam.reportportal.extension.telegram.TestDatabase;
-import com.epam.reportportal.extension.telegram.analysis.AnalysisWaiter.Waiting;
-import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
-import java.io.IOException;
+import com.epam.reportportal.extension.telegram.TestLog;
+import com.epam.reportportal.extension.telegram.analysis.AnalysisMarks.Marks;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.postgresql.ds.PGSimpleDataSource;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.dao.DataAccessResourceFailureException;
 
-class AnalysisWaiterTest {
+class AnalysisWaiterTest extends DatabaseFixture {
 
   private static final Duration POLL = Duration.ofSeconds(15);
+  private static final Runnable FOUND = () -> { };
+  private static final Runnable LOST = () -> {
+    throw new DataAccessResourceFailureException("no database");
+  };
   private static final int TO_INVESTIGATE = 1;
   private static final int PRODUCT_BUG = 2;
 
-  private static EmbeddedPostgres postgres;
-  private static JdbcTemplate database;
-
   private final ManualExecutor executor = new ManualExecutor();
-  private final AnalysisWaiter waiter = new AnalysisWaiter(postgres.getPostgresDatabase(), executor, POLL,
-      executor::getTime);
+  /** Runs before the marks are read. */
+  private Runnable look = FOUND;
+  private final AnalysisWaiter waiter = new AnalysisWaiter(new AnalysisMarks(source) {
+    @Override
+    Marks read(Long launchId) {
+      look.run();
+      return super.read(launchId);
+    }
+  }, executor, POLL, executor::getTime, new StoppedLaunches());
   private final List<String> done = new ArrayList<>();
 
   @BeforeAll
-  static void start() throws IOException {
-    postgres = TestDatabase.start();
-    new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(postgres.getPostgresDatabase());
-    database = new JdbcTemplate(postgres.getPostgresDatabase());
-  }
-
-  @AfterAll
-  static void stop() throws IOException {
-    postgres.close();
+  static void createTables() {
+    createTablesOfLaunches();
   }
 
   @BeforeEach
@@ -87,17 +83,120 @@ class AnalysisWaiterTest {
   }
 
   @Test
-  void runsAtLimitAndWithoutDatabase() {
+  void runsAtLimit() {
     failedTest(1, TO_INVESTIGATE);
     wait("done", 60, 5);
     assertDone(4);
     assertDone(1, "done");
+  }
 
-    PGSimpleDataSource unreachable = new PGSimpleDataSource();
-    unreachable.setPortNumbers(new int[]{1});
-    new AnalysisWaiter(unreachable, executor, POLL, executor::getTime)
-        .runAfterAnalysis(1L, Map.of(waiting(3, 30), () -> done.add("without database")));
-    assertDone(0, "done", "without database");
+  /**
+   * Without the database the message could not be built either.
+   */
+  @Test
+  void waitsForDatabaseThatIsLost() {
+    failedTest(1, TO_INVESTIGATE);
+    look = LOST;
+    wait("done", 3, 30);
+    assertDone(5);
+    look = FOUND;
+    assertDone(3);
+    assertDone(1, "done");
+  }
+
+  @Test
+  void goesOnAfterOneLookFails() {
+    failedTest(1, TO_INVESTIGATE);
+    wait("done", 3, 30);
+    assertDone(1);
+    look = LOST;
+    executor.advance(POLL);
+    look = FOUND;
+    assertDone(1);
+    database.update("UPDATE issue SET issue_type = ?", PRODUCT_BUG);
+    assertDone(1, "done");
+  }
+
+  /**
+   * Nothing can be marked while the database is down, so this time does not count.
+   */
+  @Test
+  void doesNotTakeLostDatabaseForEndOfAnalysis() {
+    failedTest(1, TO_INVESTIGATE);
+    wait("done", 3, 30);
+    assertDone(1);
+    look = LOST;
+    assertDone(10);
+    look = FOUND;
+    assertDone(1);
+    assertDone(2, "done");
+  }
+
+  @Test
+  void runsAtLimitWithoutDatabaseAndWarnsOnce() {
+    look = LOST;
+    try (TestLog log = new TestLog(AnalysisWaiter.class)) {
+      wait("done", 3, 30);
+      assertDone(29);
+      assertDone(1, "done");
+      assertEquals(List.of("The analysis of launch 1 cannot be seen now, it is looked at again every 15 s"),
+          log.getMessages());
+    }
+  }
+
+  @Test
+  void tellsOfLaunchOnceHoweverManyWaitsItHas() {
+    look = LOST;
+    try (TestLog log = new TestLog(AnalysisWaiter.class, StoppedLaunches.class)) {
+      waiter.runAfterAnalysis(1L, Map.of(waiting(3, 30), () -> { }, waiting(5, 30), () -> { }));
+      assertDone(1);
+      assertEquals(1, log.getMessages().size());
+      waiter.close();
+      assertEquals("The messages of launch 1 are not sent: the plugin is stopped", log.getMessages().get(1));
+      assertEquals(2, log.getMessages().size());
+    }
+  }
+
+  @Test
+  void goesOnAfterErrorOfJava() {
+    failedTest(1, PRODUCT_BUG);
+    look = () -> {
+      throw new NoClassDefFoundError("only this time");
+    };
+    wait("done", 3, 30);
+    assertDone(1);
+    look = FOUND;
+    assertDone(1, "done");
+  }
+
+  @Test
+  void saysNothingOfLaunchThatIsNotWaitedForAnyMore() {
+    look = () -> {
+      waiter.runAfterAnalysis(1L, Map.of());
+      LOST.run();
+    };
+    try (TestLog log = new TestLog(AnalysisWaiter.class)) {
+      wait("done", 3, 30);
+      assertDone(60);
+      assertEquals(List.of(), log.getMessages());
+    }
+  }
+
+  /**
+   * This time is too long for a number of nanoseconds.
+   */
+  @Test
+  void waitsForAges() {
+    Duration ages = Duration.ofSeconds(Long.MAX_VALUE);
+    failedTest(1, TO_INVESTIGATE);
+    try (TestLog log = new TestLog(AnalysisWaiter.class)) {
+      waiter.runAfterAnalysis(1L, Map.of(new Waiting(ages, Duration.ofMinutes(30)), () -> done.add("at limit"),
+          new Waiting(Duration.ofMinutes(3), ages), () -> done.add("after quiet")));
+      assertDone(2);
+      assertDone(27, "after quiet");
+      assertDone(1, "after quiet", "at limit");
+      assertEquals(List.of(), log.getMessages());
+    }
   }
 
   @Test
@@ -142,7 +241,7 @@ class AnalysisWaiterTest {
   }
 
   /**
-   * @param expected what is done after so many minutes more, in any order
+   * @param expected the names of the finished actions in any order
    */
   private void assertDone(int minutes, String... expected) {
     executor.advance(Duration.ofMinutes(minutes));

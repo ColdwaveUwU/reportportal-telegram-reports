@@ -1,20 +1,20 @@
+/*
+ * Modified: part of reportportal-telegram-reports, based on plugin-telegram 1.1.0 by EPAM Systems.
+ */
 package com.epam.reportportal.extension.telegram;
 
 import org.pf4j.Plugin;
 import org.pf4j.PluginWrapper;
 
 /**
+ * PF4J needs this class with this constructor to load the plugin file. The plugin itself starts in
+ * {@link TelegramPluginExtension}.
+ *
  * @author Andrei Piankouski
  */
 public class TelegramPlugin extends Plugin {
-    /**
-     * Constructor to be used by plugin manager for plugin instantiation.
-     * Your plugins have to provide constructor with this exact signature to
-     * be successfully loaded by manager.
-     *
-     * @param wrapper - A wrapper over plugin instance.
-     */
-    public TelegramPlugin(PluginWrapper wrapper) {
-        super(wrapper);
-    }
+
+  public TelegramPlugin(PluginWrapper wrapper) {
+    super(wrapper);
+  }
 }

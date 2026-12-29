@@ -1,5 +1,6 @@
 package com.epam.reportportal.extension.telegram.sender;
 
+import com.epam.reportportal.extension.telegram.utils.Repeats;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.HashMap;
@@ -14,35 +15,28 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Sends the messages nobody waits for, and sends again those Telegram could not take. The messages of one chat go one
- * by one in the order they came in, so the later ones wait for a repeated one; the chats do not wait for each other.
+ * Sends automatic messages one after another and retries the failed ones. Messages of one chat keep their order, so a retry
+ * holds back the later messages of the chat. Different chats do not wait for each other.
  */
 public class MessageQueue {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(MessageQueue.class);
-
-  private static final Duration FIRST_PAUSE = Duration.ofSeconds(5);
-  private static final Duration LONGEST_PAUSE = Duration.ofMinutes(5);
-  /**
-   * How old a message may get: later on its launch is no news.
-   */
-  private static final Duration LIMIT = Duration.ofMinutes(30);
 
   private final Function<TelegramMessage, Optional<TelegramMessage>> renewal;
   private final Function<TelegramMessage, Optional<Failure>> sender;
   private final ScheduledExecutorService executor;
   private final LongSupplier time;
   /**
-   * The first message of a chat is the one that is being sent or waits to be sent again.
+   * The first message of every chat is being sent or waits for a retry.
    */
   private final Map<String, Queue<Entry>> chats = new HashMap<>();
   private boolean closed;
 
   /**
-   * @param renewal what a message is when its turn comes, which may be long after it was built; empty when its rule does
-   *                not send it any more
-   * @param sender  sends a message once and tells why it is not sent
-   * @param time    nanoseconds, as those of {@link System#nanoTime()}
+   * @param renewal gives the current version of a message when its turn comes: the message may be old by then. It returns
+   *                empty when the message must not be sent any more, and logs the reason
+   * @param sender  sends a message once and returns the failure, if any
+   * @param time    gives nanoseconds, like {@link System#nanoTime()}
    */
   public MessageQueue(Function<TelegramMessage, Optional<TelegramMessage>> renewal,
       Function<TelegramMessage, Optional<Failure>> sender, ScheduledExecutorService executor, LongSupplier time) {
@@ -57,7 +51,7 @@ public class MessageQueue {
       logStopped(message);
       return;
     }
-    String chat = message.settings().chatId();
+    String chat = message.settings().address().chat();
     Queue<Entry> messages = chats.computeIfAbsent(chat, key -> new ArrayDeque<>());
     messages.add(new Entry(message, time.getAsLong()));
     if (messages.size() == 1) {
@@ -66,7 +60,7 @@ public class MessageQueue {
   }
 
   /**
-   * Gives up all that is not sent yet. A message on its way to Telegram may still get there.
+   * Gives up the messages that are not sent yet. A message that is on its way to Telegram may still arrive.
    */
   public synchronized void close() {
     closed = true;
@@ -106,28 +100,36 @@ public class MessageQueue {
   }
 
   /**
-   * Nothing may be thrown from here: the message would stay the first one of its chat for good and hold up all the next.
+   * Catches any error, otherwise the message would stay first in its chat and block all the next ones.
+   *
+   * <p>After the plugin is stopped an error is expected. ReportPortal has closed the plugin file, so classes that are not
+   * loaded yet cannot be found.
    */
   private Optional<Failure> sendOnce(TelegramMessage message) {
     try {
       return renew(message).flatMap(sender);
     } catch (RuntimeException | Error e) {
-      LOGGER.error("The message of {} is not sent", message, e);
+      if (isClosed()) {
+        LOGGER.warn("The plugin is stopped before the answer about the message of {}: the message may be in the chat",
+            message);
+      } else {
+        LOGGER.error("The message of {} is not sent", message, e);
+      }
       return Optional.empty();
     }
   }
 
+  private synchronized boolean isClosed() {
+    return closed;
+  }
+
   /**
-   * A message of a rule that cannot be read now is sent as it was built. One that goes to another chat by now does not wait
-   * for the messages of that chat.
+   * When the rule cannot be read now, the message is sent as it was built. The rule may have another chat now. Such a
+   * message does not wait for the queue of the new chat.
    */
   private Optional<TelegramMessage> renew(TelegramMessage message) {
     try {
-      Optional<TelegramMessage> renewed = renewal.apply(message);
-      if (renewed.isEmpty()) {
-        LOGGER.info("The message of {} is not sent: the rule has been changed and does not send it any more", message);
-      }
-      return renewed;
+      return renewal.apply(message);
     } catch (RuntimeException e) {
       LOGGER.warn("The rule of the message of {} is not read again", message, e);
       return Optional.of(message);
@@ -145,19 +147,15 @@ public class MessageQueue {
   }
 
   /**
-   * @return how long to wait before the message is sent again, empty when it is given up
+   * @return the pause before the retry, empty when there are no more retries
    */
   private Optional<Duration> getPause(Entry entry, Failure failure) {
     if (!failure.isWorthRepeating()) {
       return Optional.empty();
     }
-    Duration pause = failure.pause();
-    if (pause.isZero()) {
-      pause = FIRST_PAUSE.multipliedBy(1L << Math.min(entry.attempts - 1, 10));
-      pause = pause.compareTo(LONGEST_PAUSE) > 0 ? LONGEST_PAUSE : pause;
-    }
     Duration age = Duration.ofNanos(time.getAsLong() - entry.added);
-    return pause.compareTo(LIMIT.minus(age)) > 0 ? Optional.empty() : Optional.of(pause);
+    return failure.pause().isZero() ? Repeats.findPause(entry.attempts, age)
+        : Repeats.keepWithinLimit(failure.pause(), age);
   }
 
   private static void logStopped(TelegramMessage message) {

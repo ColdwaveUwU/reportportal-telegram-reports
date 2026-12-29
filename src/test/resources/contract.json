@@ -1,0 +1,519 @@
+{
+  "plugin": "telegram",
+  "projectSwitch": "notifications.telegram.enabled",
+  "encryptedMark": "enc:",
+  "commands": [
+    "previewMessage",
+    "sendReport",
+    "sendReply",
+    "hideSecrets",
+    "showChats"
+  ],
+  "ruleSettings": [
+    "chatId",
+    "apiKey",
+    "messageTemplate",
+    "automatic",
+    "condition",
+    "comparedBy",
+    "analysisQuietMinutes",
+    "analysisLimitMinutes",
+    "timeZone",
+    "language",
+    "failureLine",
+    "telegramOptions",
+    "triage",
+    "triageText",
+    "triageReply"
+  ],
+  "previewAnswer": [
+    "message",
+    "length",
+    "limit",
+    "problems",
+    "notes",
+    "isDue",
+    "conditionProblem",
+    "values",
+    "settings",
+    "defaultTemplate",
+    "defaultReply"
+  ],
+  "previewSettings": [
+    "comparedBy",
+    "analysisQuietMinutes",
+    "analysisLimitMinutes",
+    "timeZone",
+    "language",
+    "failureLine"
+  ],
+  "launchOfRule": [
+    {
+      "name": "a rule without names and attributes is for any launch",
+      "rule": {
+        "launchNames": [],
+        "attributes": [],
+        "attributesOperator": "AND"
+      },
+      "launch": {
+        "name": "Desktop",
+        "attributes": []
+      },
+      "fits": true
+    },
+    {
+      "name": "one of the names is enough",
+      "rule": {
+        "launchNames": [
+          "Web",
+          "Desktop"
+        ],
+        "attributes": [],
+        "attributesOperator": "AND"
+      },
+      "launch": {
+        "name": "Desktop",
+        "attributes": []
+      },
+      "fits": true
+    },
+    {
+      "name": "another name",
+      "rule": {
+        "launchNames": [
+          "Web"
+        ],
+        "attributes": [],
+        "attributesOperator": "AND"
+      },
+      "launch": {
+        "name": "Desktop",
+        "attributes": []
+      },
+      "fits": false
+    },
+    {
+      "name": "the case of the letters matters",
+      "rule": {
+        "launchNames": [
+          "desktop"
+        ],
+        "attributes": [],
+        "attributesOperator": "AND"
+      },
+      "launch": {
+        "name": "Desktop",
+        "attributes": []
+      },
+      "fits": false
+    },
+    {
+      "name": "all of the attributes",
+      "rule": {
+        "launchNames": [],
+        "attributes": [
+          {
+            "key": "branch",
+            "value": "main"
+          },
+          {
+            "key": "platform",
+            "value": "linux"
+          }
+        ],
+        "attributesOperator": "AND"
+      },
+      "launch": {
+        "name": "Desktop",
+        "attributes": [
+          {
+            "key": "branch",
+            "value": "main"
+          },
+          {
+            "key": "platform",
+            "value": "linux"
+          },
+          {
+            "key": null,
+            "value": "nightly"
+          }
+        ]
+      },
+      "fits": true
+    },
+    {
+      "name": "one of all is missing",
+      "rule": {
+        "launchNames": [],
+        "attributes": [
+          {
+            "key": "branch",
+            "value": "main"
+          },
+          {
+            "key": "platform",
+            "value": "windows"
+          }
+        ],
+        "attributesOperator": "AND"
+      },
+      "launch": {
+        "name": "Desktop",
+        "attributes": [
+          {
+            "key": "branch",
+            "value": "main"
+          },
+          {
+            "key": "platform",
+            "value": "linux"
+          },
+          {
+            "key": null,
+            "value": "nightly"
+          }
+        ]
+      },
+      "fits": false
+    },
+    {
+      "name": "any of the attributes",
+      "rule": {
+        "launchNames": [],
+        "attributes": [
+          {
+            "key": "branch",
+            "value": "dev"
+          },
+          {
+            "key": "platform",
+            "value": "linux"
+          }
+        ],
+        "attributesOperator": "OR"
+      },
+      "launch": {
+        "name": "Desktop",
+        "attributes": [
+          {
+            "key": "branch",
+            "value": "main"
+          },
+          {
+            "key": "platform",
+            "value": "linux"
+          },
+          {
+            "key": null,
+            "value": "nightly"
+          }
+        ]
+      },
+      "fits": true
+    },
+    {
+      "name": "none of any",
+      "rule": {
+        "launchNames": [],
+        "attributes": [
+          {
+            "key": "branch",
+            "value": "dev"
+          },
+          {
+            "key": "platform",
+            "value": "windows"
+          }
+        ],
+        "attributesOperator": "OR"
+      },
+      "launch": {
+        "name": "Desktop",
+        "attributes": [
+          {
+            "key": "branch",
+            "value": "main"
+          },
+          {
+            "key": "platform",
+            "value": "linux"
+          },
+          {
+            "key": null,
+            "value": "nightly"
+          }
+        ]
+      },
+      "fits": false
+    },
+    {
+      "name": "the same value under another key",
+      "rule": {
+        "launchNames": [],
+        "attributes": [
+          {
+            "key": "tag",
+            "value": "main"
+          }
+        ],
+        "attributesOperator": "AND"
+      },
+      "launch": {
+        "name": "Desktop",
+        "attributes": [
+          {
+            "key": "branch",
+            "value": "main"
+          },
+          {
+            "key": "platform",
+            "value": "linux"
+          },
+          {
+            "key": null,
+            "value": "nightly"
+          }
+        ]
+      },
+      "fits": false
+    },
+    {
+      "name": "the case of the letters of a value matters",
+      "rule": {
+        "launchNames": [],
+        "attributes": [
+          {
+            "key": "branch",
+            "value": "Main"
+          }
+        ],
+        "attributesOperator": "AND"
+      },
+      "launch": {
+        "name": "Desktop",
+        "attributes": [
+          {
+            "key": "branch",
+            "value": "main"
+          },
+          {
+            "key": "platform",
+            "value": "linux"
+          },
+          {
+            "key": null,
+            "value": "nightly"
+          }
+        ]
+      },
+      "fits": false
+    },
+    {
+      "name": "the case of the letters of a key matters",
+      "rule": {
+        "launchNames": [],
+        "attributes": [
+          {
+            "key": "Branch",
+            "value": "main"
+          }
+        ],
+        "attributesOperator": "AND"
+      },
+      "launch": {
+        "name": "Desktop",
+        "attributes": [
+          {
+            "key": "branch",
+            "value": "main"
+          },
+          {
+            "key": "platform",
+            "value": "linux"
+          },
+          {
+            "key": null,
+            "value": "nightly"
+          }
+        ]
+      },
+      "fits": false
+    },
+    {
+      "name": "a value without a key is looked for under every key",
+      "rule": {
+        "launchNames": [],
+        "attributes": [
+          {
+            "key": null,
+            "value": "main"
+          }
+        ],
+        "attributesOperator": "AND"
+      },
+      "launch": {
+        "name": "Desktop",
+        "attributes": [
+          {
+            "key": "branch",
+            "value": "main"
+          },
+          {
+            "key": "platform",
+            "value": "linux"
+          },
+          {
+            "key": null,
+            "value": "nightly"
+          }
+        ]
+      },
+      "fits": true
+    },
+    {
+      "name": "an empty key is no key",
+      "rule": {
+        "launchNames": [],
+        "attributes": [
+          {
+            "key": "",
+            "value": "main"
+          }
+        ],
+        "attributesOperator": "AND"
+      },
+      "launch": {
+        "name": "Desktop",
+        "attributes": [
+          {
+            "key": "branch",
+            "value": "main"
+          },
+          {
+            "key": "platform",
+            "value": "linux"
+          },
+          {
+            "key": null,
+            "value": "nightly"
+          }
+        ]
+      },
+      "fits": true
+    },
+    {
+      "name": "a value without a key of a launch without one",
+      "rule": {
+        "launchNames": [],
+        "attributes": [
+          {
+            "key": null,
+            "value": "nightly"
+          }
+        ],
+        "attributesOperator": "AND"
+      },
+      "launch": {
+        "name": "Desktop",
+        "attributes": [
+          {
+            "key": "branch",
+            "value": "main"
+          },
+          {
+            "key": "platform",
+            "value": "linux"
+          },
+          {
+            "key": null,
+            "value": "nightly"
+          }
+        ]
+      },
+      "fits": true
+    },
+    {
+      "name": "a key of the rule and none of the launch",
+      "rule": {
+        "launchNames": [],
+        "attributes": [
+          {
+            "key": "tag",
+            "value": "nightly"
+          }
+        ],
+        "attributesOperator": "AND"
+      },
+      "launch": {
+        "name": "Desktop",
+        "attributes": [
+          {
+            "key": "branch",
+            "value": "main"
+          },
+          {
+            "key": "platform",
+            "value": "linux"
+          },
+          {
+            "key": null,
+            "value": "nightly"
+          }
+        ]
+      },
+      "fits": false
+    },
+    {
+      "name": "a launch without attributes",
+      "rule": {
+        "launchNames": [],
+        "attributes": [
+          {
+            "key": "branch",
+            "value": "main"
+          }
+        ],
+        "attributesOperator": "AND"
+      },
+      "launch": {
+        "name": "Desktop",
+        "attributes": []
+      },
+      "fits": false
+    },
+    {
+      "name": "the name fits and the attributes do not",
+      "rule": {
+        "launchNames": [
+          "Desktop"
+        ],
+        "attributes": [
+          {
+            "key": "branch",
+            "value": "dev"
+          }
+        ],
+        "attributesOperator": "AND"
+      },
+      "launch": {
+        "name": "Desktop",
+        "attributes": [
+          {
+            "key": "branch",
+            "value": "main"
+          },
+          {
+            "key": "platform",
+            "value": "linux"
+          },
+          {
+            "key": null,
+            "value": "nightly"
+          }
+        ]
+      },
+      "fits": false
+    }
+  ]
+}

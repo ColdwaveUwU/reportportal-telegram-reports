@@ -4,12 +4,12 @@
 package com.epam.reportportal.extension.telegram.event.plugin;
 
 import com.epam.reportportal.extension.event.PluginEvent;
-import com.epam.reportportal.extension.telegram.info.PluginInfoProvider;
+import com.epam.reportportal.extension.telegram.info.PluginInfo;
 import com.epam.ta.reportportal.dao.IntegrationTypeRepository;
 import org.springframework.context.ApplicationListener;
 
 /**
- * Saves what ReportPortal shows about the plugin when the plugin is loaded.
+ * Saves the description of the plugin in ReportPortal when the plugin is loaded.
  *
  * @author Andrei Piankouski
  */
@@ -17,22 +17,19 @@ public class PluginEventListener implements ApplicationListener<PluginEvent> {
 
   private static final String LOAD_KEY = "load";
 
-  private final String pluginId;
   private final IntegrationTypeRepository integrationTypeRepository;
-  private final PluginInfoProvider pluginInfoProvider;
+  private final PluginInfo info;
 
-  public PluginEventListener(String pluginId, IntegrationTypeRepository integrationTypeRepository,
-      PluginInfoProvider pluginInfoProvider) {
-    this.pluginId = pluginId;
+  public PluginEventListener(IntegrationTypeRepository integrationTypeRepository, PluginInfo info) {
     this.integrationTypeRepository = integrationTypeRepository;
-    this.pluginInfoProvider = pluginInfoProvider;
+    this.info = info;
   }
 
   @Override
   public void onApplicationEvent(PluginEvent event) {
-    if (pluginId.equals(event.getPluginId()) && LOAD_KEY.equals(event.getType())) {
-      integrationTypeRepository.findByName(pluginId)
-          .ifPresent(type -> integrationTypeRepository.save(pluginInfoProvider.provide(type)));
+    if (PluginInfo.ID.equals(event.getPluginId()) && LOAD_KEY.equals(event.getType())) {
+      integrationTypeRepository.findByName(PluginInfo.ID)
+          .ifPresent(type -> integrationTypeRepository.save(info.describe(type)));
     }
   }
 }

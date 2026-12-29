@@ -1,10 +1,8 @@
 package com.epam.reportportal.extension.telegram.sender;
 
-import com.epam.reportportal.extension.telegram.rule.RuleSettings;
-import com.epam.reportportal.extension.telegram.utils.MemoizingSupplier;
+import com.epam.reportportal.extension.telegram.rule.RuleSettings.Address;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Supplier;
 import javax.sql.DataSource;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -14,16 +12,21 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.support.TransactionOperations;
 
 /**
- * Remembers which message of a chat tells of a launch by a rule, so that it can be replied to. ReportPortal has no place
- * for that, so there is a small table for it in the same database, made when the first such message is sent.
+ * Stores the ids of the sent messages, so that a reply can find its message later. ReportPortal has no place for them, so
+ * the plugin has a small table in the same database. The table is created when the first message that may get a reply is
+ * sent.
+ *
+ * <p>A command stores the ids in the transaction of ReportPortal, so other transactions see them only after the command
+ * ends. A reply sent before that comes as an ordinary message. A command that fails stores nothing, because ReportPortal
+ * rolls the transaction back.
  */
 public class SentMessages {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(SentMessages.class);
 
   /**
-   * One server makes the table while the others wait. It refers to no table of ReportPortal: that would hold up the launches
-   * now, and the changes ReportPortal makes to its tables later.
+   * The lock lets one server create the table while the others wait. The table has no foreign keys to the tables of
+   * ReportPortal. They would lock these tables now and get in the way of the migrations of ReportPortal later.
    */
   private static final String PREPARE = """
       DO $$
@@ -41,58 +44,75 @@ public class SentMessages {
           END IF;
       END
       $$""";
+  /**
+   * A command stores its ids at the end. By then the queue may have stored a later message of the same chat, so an id may
+   * only grow within one chat.
+   */
   private static final String REMEMBER = "INSERT INTO telegram_message (launch_id, rule_id, chat, message_id) "
       + "VALUES (:launch, :rule, :chat, :message) ON CONFLICT (launch_id, rule_id) DO UPDATE "
-      + "SET chat = EXCLUDED.chat, message_id = EXCLUDED.message_id, sent_at = now()";
+      + "SET chat = EXCLUDED.chat, message_id = EXCLUDED.message_id, sent_at = now() "
+      + "WHERE telegram_message.chat <> EXCLUDED.chat OR telegram_message.message_id < EXCLUDED.message_id";
   /**
-   * Launches are deleted, and the messages about them go only by their age.
+   * Messages of deleted launches are not removed at once. They are removed when they are 90 days old.
    */
   private static final String IS_OLD = "sent_at < now() - INTERVAL '90 days'";
-  private static final String FORGET = "DELETE FROM telegram_message WHERE " + IS_OLD;
+  /**
+   * Skips the rows that another transaction is deleting now.
+   */
+  private static final String FORGET = "DELETE FROM telegram_message WHERE (launch_id, rule_id) IN (SELECT launch_id, "
+      + "rule_id FROM telegram_message WHERE " + IS_OLD + " FOR UPDATE SKIP LOCKED)";
+  private static final String IS_READY = "SELECT to_regclass('telegram_message') IS NOT NULL";
   private static final String FIND = "SELECT message_id FROM telegram_message "
       + "WHERE launch_id = :launch AND rule_id = :rule AND chat = :chat AND NOT " + IS_OLD;
 
-  private final Supplier<NamedParameterJdbcTemplate> database;
+  private final NamedParameterJdbcTemplate database;
   private final TransactionOperations transaction;
 
   /**
-   * @param transaction one of its own: an error in it must not spoil the one ReportPortal runs a command in
+   * @param transaction runs a part of the current transaction. An error must not spoil the transaction of ReportPortal, and
+   *                    a separate transaction would need a second connection
    */
   public SentMessages(DataSource dataSource, TransactionOperations transaction) {
     this.transaction = transaction;
-    database = new MemoizingSupplier<>(() -> {
-      NamedParameterJdbcTemplate prepared = new NamedParameterJdbcTemplate(dataSource);
-      transaction.executeWithoutResult(status -> prepared.getJdbcOperations().execute(PREPARE));
-      return prepared;
-    });
+    this.database = new NamedParameterJdbcTemplate(dataSource);
   }
 
   /**
-   * The message is in the chat already, so an error is no more than a line in the log.
+   * The messages are already in the chats, so an error only adds one line to the log for each message.
    *
-   * @param id of the message in its chat
+   * @param sent the ids of the messages, in the order of the rules. The same order in every transaction prevents deadlocks
    */
-  public void remember(TelegramMessage message, long id) {
+  public void remember(Map<TelegramMessage, Long> sent) {
+    if (sent.isEmpty()) {
+      return;
+    }
     try {
-      NamedParameterJdbcTemplate prepared = database.get();
       transaction.executeWithoutResult(status -> {
-        prepared.update(REMEMBER, Map.of("launch", message.launchId(), "rule", message.ruleId(), "chat",
-            getChat(message.settings()), "message", id));
-        prepared.getJdbcOperations().update(FORGET);
+        /* Run this every time: a rollback of an earlier transaction may have removed the table. */
+        database.getJdbcOperations().execute(PREPARE);
+        sent.forEach((message, id) -> database.update(REMEMBER, Map.of("launch", message.launch().id(), "rule",
+            message.ruleId(), "chat", getChat(message), "message", id)));
+        database.getJdbcOperations().update(FORGET);
       });
     } catch (RuntimeException e) {
-      LOGGER.warn("The message of {} is sent, but cannot be replied to later", message, e);
+      sent.keySet().forEach(message -> LOGGER.warn("The message of {} is sent, but cannot be replied to later", message, e));
     }
   }
 
   /**
-   * @return the id of the last message the rule has sent about the launch to the chat it has now
+   * Does not create the table: other transactions would have to wait for the end of this one.
+   *
+   * @return the id of the last message about the launch in the current chat of the rule
    */
   public Optional<Long> find(TelegramMessage message) {
     try {
-      NamedParameterJdbcTemplate prepared = database.get();
-      return transaction.execute(status -> prepared.queryForList(FIND, Map.of("launch", message.launchId(), "rule",
-          message.ruleId(), "chat", getChat(message.settings())), Long.class).stream().findFirst());
+      return transaction.execute(status -> {
+        if (!Boolean.TRUE.equals(database.getJdbcOperations().queryForObject(IS_READY, Boolean.class))) {
+          return Optional.empty();
+        }
+        return database.queryForList(FIND, Map.of("launch", message.launch().id(), "rule", message.ruleId(), "chat",
+            getChat(message)), Long.class).stream().findFirst();
+      });
     } catch (RuntimeException e) {
       LOGGER.warn("The message of {} to reply to is not found", message, e);
       return Optional.empty();
@@ -100,9 +120,11 @@ public class SentMessages {
   }
 
   /**
-   * The id of a message is good for one chat and one bot, which stays the same with a new token. Neither is kept as it is.
+   * The id of a message is valid for one chat and one bot. The first part of a token is the id of the bot, and it stays the
+   * same in a new token. The table stores only a hash of both.
    */
-  private static String getChat(RuleSettings settings) {
-    return DigestUtils.sha256Hex(StringUtils.substringBefore(settings.apiKey(), ":") + " " + settings.chatId());
+  private static String getChat(TelegramMessage message) {
+    Address address = message.settings().address();
+    return DigestUtils.sha256Hex(StringUtils.substringBefore(address.token(), ":") + " " + address.chat());
   }
 }

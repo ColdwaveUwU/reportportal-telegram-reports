@@ -1,104 +1,98 @@
 package com.epam.reportportal.extension.telegram.rule;
 
-import com.epam.reportportal.extension.telegram.analysis.AnalysisWaiter.Waiting;
+import com.epam.reportportal.extension.telegram.analysis.Waiting;
 import com.epam.reportportal.extension.telegram.template.MessageStyle;
-import com.epam.ta.reportportal.entity.project.email.SenderCase;
-import com.epam.ta.reportportal.entity.project.email.SenderCaseOptions;
-import java.time.Duration;
-import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.math.NumberUtils;
 
 /**
- * What a rule has for the plugin alone. ReportPortal keeps it in the details of the rule as it is, so the rules saved
- * before a setting appeared get its default.
+ * The settings of a rule that only this plugin uses. {@link RuleDetails} reads them.
  *
- * @param chatId      encrypted, as the token of the bot in {@code apiKey}, until {@link RuleSecrets} shows them
- * @param isAutomatic whether a finished launch is reported by itself: only when the rule says so. Any can be sent by hand
- * @param condition   see {@link Condition}; it takes the place of the choice of ReportPortal, which works without one
- * @param comparedBy  the attributes the previous launch has the same values of; one with {@code ?} is preferred only.
- *                    Without any the launches are compared by their name
- * @param waiting     how long the auto-analysis is waited for
- * @param style       how the values of the message are written: {@code timeZone}, {@code language}, {@code failureLine}
- * @param triage      what the message has for those who look into the failures of the launch
- * @param options     any other fields of the method sendMessage of Telegram
+ * @param address    where to send
+ * @param autoReport when to send automatically
+ * @param content    what to send
+ * @param options    additional fields for the {@code sendMessage} method of Telegram
  */
-public record RuleSettings(String chatId, String apiKey, String template, boolean isAutomatic, String condition,
-                           List<String> comparedBy, Waiting waiting, MessageStyle style, Triage triage,
-                           Map<String, Object> options) {
+public record RuleSettings(Address address, AutoReport autoReport, Content content, Map<String, Object> options) {
+
+  public RuleSettings withAddress(Address another) {
+    return new RuleSettings(another, autoReport, content, options);
+  }
 
   /**
-   * For the rules saved before the attributes could be chosen: the page of the plugin saves the choice, an empty one too.
-   */
-  private static final List<String> COMPARED_BY_OF_OLD_RULE = List.of("platform", "provider", "version?");
-  private static final double QUIET_MINUTES = 3;
-  private static final double LIMIT_MINUTES = 30;
-
-  /**
-   * The failures of a launch are looked into after its message, and a reply to that message tells when it is done.
+   * The chat and the bot of a rule. Both values are encrypted in a saved rule, see {@link RuleSecrets}.
    *
-   * @param isOn  whether the rule has it: without it the texts are of no use
-   * @param text  what the message ends with to be copied, such as a command for the one who does the triage; may be empty
+   * @param chat  the id of a chat or {@code @channel}
+   * @param token the token of the bot
+   */
+  public record Address(String chat, String token) {
+
+    private static final String GAP = "The rule has no %s: set it in Project Settings - Telegram";
+
+    /**
+     * @return what is missing to send a message; empty when nothing is missing
+     */
+    public List<String> findGaps() {
+      List<String> gaps = new ArrayList<>();
+      if (token.isEmpty()) {
+        gaps.add(GAP.formatted("bot token"));
+      }
+      if (chat.isEmpty()) {
+        gaps.add(GAP.formatted("chat"));
+      }
+      return gaps;
+    }
+  }
+
+  /**
+   * When a rule sends automatically.
+   *
+   * @param isOn      whether it does; a user can send by any rule by hand
+   * @param condition a text for {@code Condition}. Without it the plugin uses the "In case" setting of ReportPortal, see
+   *                  {@link SendCases}
+   */
+  public record AutoReport(boolean isOn, String condition, Waiting waiting) {
+
+  }
+
+  /**
+   * What the messages of a rule say.
+   *
+   * @param template   empty for the default one
+   * @param comparedBy the attributes that must have the same values in the previous launch. An attribute with {@code ?} is
+   *                   only preferred. Without attributes the launches are compared by name
+   * @param style      how to write the values
+   * @param triage     additions for the people who investigate the failures
+   */
+  public record Content(String template, List<String> comparedBy, MessageStyle style, Triage triage) {
+
+    /**
+     * @param another a new template; a blank one is ignored
+     */
+    public Content withTemplate(String another) {
+      return StringUtils.isBlank(another) ? this : new Content(another, comparedBy, style, triage);
+    }
+
+    /**
+     * Uses the text as the whole message. The triage is switched off, so no text for copying is added.
+     */
+    public Content withWholeText(String text) {
+      return new Content(text, comparedBy, style, Triage.OFF);
+    }
+  }
+
+  /**
+   * Support for the triage: people investigate the failures after the message comes, and a reply to the message tells that
+   * they have finished.
+   *
+   * @param isOn  when false, the texts are empty
+   * @param text  added to the end of the message for copying, such as a command; may be empty
    * @param reply the template of the reply, empty for the default one
    */
   public record Triage(boolean isOn, String text, String reply) {
 
-    private static final Triage NONE = new Triage(false, "", "");
-
-    private static Triage of(Map<String, Object> details) {
-      return "true".equals(getText(details, "triage"))
-          ? new Triage(true, getText(details, "triageText"), getText(details, "triageReply")) : NONE;
-    }
-  }
-
-  public static RuleSettings of(SenderCase rule) {
-    return of(Optional.ofNullable(rule.getRuleDetails()).map(SenderCaseOptions::getOptions).orElse(Map.of()));
-  }
-
-  public static RuleSettings of(Map<String, Object> details) {
-    Map<String, Object> options = new LinkedHashMap<>();
-    if (details.get("telegramOptions") instanceof Map<?, ?> given) {
-      given.forEach((name, value) -> options.put(String.valueOf(name), value));
-    }
-    return new RuleSettings(getText(details, "chatId"), getText(details, "apiKey"), getText(details, "messageTemplate"),
-        "true".equals(getText(details, "automatic")), getText(details, "condition"),
-        details.get("comparedBy") instanceof List<?> keys ? keys.stream().map(String::valueOf).toList()
-            : COMPARED_BY_OF_OLD_RULE,
-        new Waiting(getMinutes(details, "analysisQuietMinutes", QUIET_MINUTES),
-            getMinutes(details, "analysisLimitMinutes", LIMIT_MINUTES)),
-        MessageStyle.of(getText(details, "timeZone"), getText(details, "language"),
-            Objects.toString(details.get("failureLine"), "")), Triage.of(details), options);
-  }
-
-  /**
-   * @param text a template in place of the one of the rule, which stays when the text is blank
-   */
-  public RuleSettings withTemplate(String text) {
-    return StringUtils.isBlank(text) ? this
-        : new RuleSettings(chatId, apiKey, text, isAutomatic, condition, comparedBy, waiting, style, triage, options);
-  }
-
-  /**
-   * @param text the template of a whole message, a reply for one: it is sent as it is, with nothing to copy at the end
-   */
-  public RuleSettings withText(String text) {
-    return new RuleSettings(chatId, apiKey, text, isAutomatic, condition, comparedBy, waiting, style, Triage.NONE, options);
-  }
-
-  RuleSettings withAddress(String chatId, String apiKey) {
-    return new RuleSettings(chatId, apiKey, template, isAutomatic, condition, comparedBy, waiting, style, triage, options);
-  }
-
-  private static String getText(Map<String, Object> details, String name) {
-    String text = Objects.toString(details.get(name), "");
-    return "messageTemplate".equals(name) ? text : text.strip();
-  }
-
-  private static Duration getMinutes(Map<String, Object> details, String name, double byDefault) {
-    return Duration.ofSeconds(Math.round(60 * NumberUtils.toDouble(String.valueOf(details.get(name)), byDefault)));
+    static final Triage OFF = new Triage(false, "", "");
   }
 }

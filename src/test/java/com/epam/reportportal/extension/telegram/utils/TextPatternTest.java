@@ -1,11 +1,10 @@
 package com.epam.reportportal.extension.telegram.utils;
 
+import static com.epam.reportportal.extension.telegram.TestSpeed.runQuickly;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.time.Duration;
 import java.util.Random;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -36,8 +35,7 @@ class TextPatternTest {
 
   @Test
   void takesNoLongerWithManyStars() {
-    assertFalse(assertTimeoutPreemptively(Duration.ofSeconds(5),
-        () -> TextPattern.matches("*a".repeat(50) + "*b", "a".repeat(5_000))));
+    assertFalse(runQuickly("many stars", () -> TextPattern.matches("*a".repeat(50) + "*b", "a".repeat(5_000))));
   }
 
   private static String getText(Random random, String letters, int limit) {

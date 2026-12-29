@@ -1,27 +1,20 @@
 package com.epam.reportportal.extension.telegram.command;
 
-import com.epam.reportportal.extension.CommonPluginCommand;
+import com.epam.reportportal.extension.telegram.rule.RuleDetails;
 import com.epam.reportportal.extension.telegram.rule.RuleSecrets;
 import com.epam.reportportal.extension.telegram.rule.RuleSecrets.UnreadableException;
-import com.epam.ta.reportportal.commons.ReportPortalUser;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 
 /**
- * Shows the chats of the rules to those who may change them. A saved bot token is shown to nobody.
+ * Decrypts the chats of the rules for the users who may change the rules. The plugin never shows a saved bot token.
  */
-public class ShowChatsCommand implements CommonPluginCommand<Map<String, Object>> {
+public class ShowChatsCommand extends SecretsCommand {
 
   public static final String NAME = "showChats";
 
-  private final Supplier<RuleSecrets> secrets;
-  private final Supplier<ReportPortalUser> currentUser;
-
-  public ShowChatsCommand(Supplier<RuleSecrets> secrets, Supplier<ReportPortalUser> currentUser) {
-    this.secrets = secrets;
-    this.currentUser = currentUser;
+  public ShowChatsCommand(RuleSecrets secrets, Rights rights) {
+    super(secrets, rights);
   }
 
   @Override
@@ -30,23 +23,19 @@ public class ShowChatsCommand implements CommonPluginCommand<Map<String, Object>
   }
 
   /**
-   * @param params {@code chatIds} - the chats as the rules have them; the project is put by ReportPortal
-   * @return {@code chats} - what they are, by the same values; one that cannot be read is empty
+   * @param params {@code chatIds} - the chats as they are saved in the rules
+   * @return {@code chats} - the decrypted chats by the saved values; empty for a chat that cannot be decrypted
    */
   @Override
-  public Map<String, Object> executeCommand(Map<String, Object> params) {
-    Long projectId = (Long) params.get("projectId");
-    Rights.checkMayChangeRules(currentUser.get(), projectId);
+  Map<String, Object> execute(CommandParams params) {
     Map<String, String> chats = new HashMap<>();
-    if (params.get("chatIds") instanceof List<?> saved) {
-      saved.stream().map(String::valueOf).forEach(chat -> chats.put(chat, read(projectId, chat)));
-    }
+    params.getChats().forEach(chat -> chats.put(chat, read(params.getProjectId(), chat)));
     return Map.of("chats", chats);
   }
 
   private String read(Long projectId, String chat) {
     try {
-      return secrets.get().show(projectId, RuleSecrets.CHAT, chat);
+      return secrets.decrypt(projectId, RuleDetails.CHAT, chat);
     } catch (UnreadableException e) {
       return "";
     }

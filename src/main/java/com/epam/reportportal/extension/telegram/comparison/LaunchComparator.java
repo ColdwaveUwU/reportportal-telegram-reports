@@ -1,21 +1,22 @@
 package com.epam.reportportal.extension.telegram.comparison;
 
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison.FailedTest;
+import com.epam.reportportal.extension.telegram.utils.Savepoints;
 import com.epam.ta.reportportal.entity.launch.Launch;
-import java.sql.Savepoint;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import javax.sql.DataSource;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 /**
- * Compares a launch with the previous finished one of the same project, name and chosen attributes. Tests are matched by
- * their unique id. An interrupted test counts as failed, as it does in the statistics of ReportPortal.
+ * Compares a launch with the previous finished launch of the same project, name and chosen attributes.
+ *
+ * <p>Tests are matched by their unique id. A test repeated in a launch counts once. An interrupted test counts as failed, as
+ * in the statistics of ReportPortal.
  */
 public class LaunchComparator {
 
@@ -41,9 +42,15 @@ public class LaunchComparator {
   private static final String FAILED_IN = "EXISTS (SELECT 1 FROM " + String.format(TEST, "f")
       + "WHERE f.unique_id = t.unique_id AND f.launch_id = %s AND fr.status IN ('FAILED', 'INTERRUPTED'))";
 
-  private static final String NEW_FAILED = "SELECT t.name, t.path::text AS path FROM " + String.format(TEST, "t")
+  /**
+   * For a repeated test the query takes the last failure. The unique id may be empty: such tests are all different.
+   */
+  private static final String NEW_FAILED = "SELECT name, path::text AS path FROM (SELECT DISTINCT ON (t.unique_id, single) "
+      + "CASE WHEN t.unique_id IS NULL THEN t.item_id END AS single, t.item_id, t.name, t.path FROM "
+      + String.format(TEST, "t")
       + "WHERE t.launch_id = :launch AND tr.status IN ('FAILED', 'INTERRUPTED') "
-      + "AND NOT " + String.format(FAILED_IN, ":previous") + " ORDER BY t.name, t.item_id";
+      + "AND NOT " + String.format(FAILED_IN, ":previous") + " ORDER BY t.unique_id, single, t.item_id DESC) failed "
+      + "ORDER BY name, item_id";
 
   private static final String FIXED = "SELECT count(DISTINCT t.unique_id) FROM " + String.format(TEST, "t")
       + "WHERE t.launch_id = :launch AND tr.status = 'PASSED' "
@@ -60,24 +67,14 @@ public class LaunchComparator {
   }
 
   /**
-   * A query that fails does not fail the transaction around: PostgreSQL would refuse everything after it.
+   * An error of a query does not spoil the outer transaction: PostgreSQL would refuse every later query in it.
    *
-   * @param attributes the keys of the attributes the previous launch has the same values of; one with {@code ?} at the
-   *                   end is preferred, not required, and of several ones the first is preferred most
-   * @return the comparison, empty when the launch has nothing to be compared with
+   * @param attributes the keys of the attributes that must have the same values in both launches. A key with {@code ?} at
+   *                   the end is only preferred, and an earlier key is preferred more
+   * @return the comparison, empty when there is no previous launch
    */
   public Optional<LaunchComparison> compare(Long launchId, List<String> attributes) {
-    return database.getJdbcOperations().execute((ConnectionCallback<Optional<LaunchComparison>>) connection -> {
-      Savepoint beginning = connection.getAutoCommit() ? null : connection.setSavepoint();
-      try {
-        return find(launchId, attributes);
-      } catch (RuntimeException e) {
-        if (beginning != null) {
-          connection.rollback(beginning);
-        }
-        throw e;
-      }
-    });
+    return Savepoints.run(database.getJdbcOperations(), () -> find(launchId, attributes));
   }
 
   private Optional<LaunchComparison> find(Long launchId, List<String> attributes) {

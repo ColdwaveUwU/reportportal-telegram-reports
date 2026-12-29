@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class MessageRendererTest {
@@ -12,13 +13,20 @@ class MessageRendererTest {
       "passingRate", "0.0%", "rerun", "false", "attributes.branch", "v10.0.5.55", "attributes.build number", "7",
       "trick", "{name} $1 \\");
 
-  private static String getValue(String key, String format) {
-    String value = VALUES.getOrDefault(key, key.startsWith("attributes.") ? "" : null);
-    return format.isEmpty() || value == null ? value : value + " as " + format;
-  }
+  private static final KeyWriter WRITER = new KeyWriter() {
+    @Override
+    public Optional<Value> find(String key) {
+      return Optional.ofNullable(VALUES.getOrDefault(key, key.startsWith("attributes.") ? "" : null)).map(Text::new);
+    }
+
+    @Override
+    public String write(String key, Value value, String format) {
+      return ((Text) value).whole() + (format.isEmpty() ? "" : " as " + format);
+    }
+  };
 
   private static String render(String template) {
-    return MessageRenderer.render(template, MessageRendererTest::getValue);
+    return MessageRenderer.render(template, WRITER);
   }
 
   @Test
@@ -85,8 +93,9 @@ class MessageRendererTest {
   @Test
   void findsWhatStaysUnresolved() {
     assertEquals(List.of("${typo:x}", "{oops?}", "{#name}", "{/failed}"), MessageRenderer.findUnresolved(
-        "${typo:x} ${typo:x} {#skipped}{oops?}{/skipped} {#name} {/failed} {trick}", MessageRendererTest::getValue));
+        "${typo:x} ${typo:x} {#skipped}{oops?}{/skipped} {#name} {/failed} {trick}", WRITER));
     assertEquals(List.of("{passing rate}", "${имя}", "{a,b}", "${1}"), MessageRenderer.findUnresolved(
-        "{passing rate} ${имя} {a,b} ${1} {\"a\": 1} {} {1}", MessageRendererTest::getValue));
+        "{passing rate} ${имя} {a,b} ${1} {\"a\": 1} {} {1}", WRITER));
+    assertEquals(List.of(), MessageRenderer.findUnresolved("$${name}{\"a\": 1}", WRITER), "a sum in dollars");
   }
 }

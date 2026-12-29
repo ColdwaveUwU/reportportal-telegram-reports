@@ -1,12 +1,16 @@
 package com.epam.reportportal.extension.telegram.preview;
 
+import com.epam.reportportal.extension.telegram.TestMessages;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison.FailedTest;
-import com.epam.reportportal.extension.telegram.rule.RuleSettings;
-import com.epam.reportportal.extension.telegram.sender.MessageBuilder;
-import com.epam.reportportal.extension.telegram.sender.TelegramSender;
-import com.epam.reportportal.extension.telegram.template.LaunchMessage;
-import com.epam.reportportal.extension.telegram.utils.TelegramHtml;
+import com.epam.reportportal.extension.telegram.launch.ReportedLaunch;
+import com.epam.reportportal.extension.telegram.message.LaunchMessage;
+import com.epam.reportportal.extension.telegram.message.MessageBuilder;
+import com.epam.reportportal.extension.telegram.rule.RuleDetails;
+import com.epam.reportportal.extension.telegram.rule.RuleSettings.Address;
+import com.epam.reportportal.extension.telegram.sender.NotSentException;
+import com.epam.reportportal.extension.telegram.sender.TelegramApi;
+import com.epam.reportportal.extension.telegram.template.TelegramHtml;
 import com.epam.ta.reportportal.entity.ItemAttribute;
 import com.epam.ta.reportportal.entity.enums.StatusEnum;
 import com.epam.ta.reportportal.entity.launch.Launch;
@@ -26,13 +30,14 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
-import org.springframework.web.client.RestClientResponseException;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 
 /**
- * Shows the messages of templates, {@code *.txt}, for the launch of {@code launch.properties}, built by the code of the
- * plugin. They are taken from the folder {@code preview}, which is not in Git, or from the example when there is none.
- * With {@code send} it also sends them to the chat of TELEGRAM_CHAT_ID by the bot of TELEGRAM_BOT_KEY.
+ * Shows the messages of your own templates for an example launch.
+ *
+ * <p>The templates {@code *.txt} and the file {@code launch.properties} are read from the folder {@code preview}, which is
+ * not in Git. Without this folder the example from the test resources is used. With {@code send} the messages also go to the
+ * chat TELEGRAM_CHAT_ID by the bot TELEGRAM_BOT_KEY.
  */
 public final class MessagePreview {
 
@@ -46,8 +51,7 @@ public final class MessagePreview {
     try (Reader reader = Files.newBufferedReader(folder.resolve("launch.properties"))) {
       data.load(reader);
     }
-    MessageBuilder builder = new MessageBuilder(Path.of("src/main/resources/message-template/template.txt"),
-        (launchId, attributes) -> comparison(data), id -> Optional.empty());
+    MessageBuilder builder = TestMessages.builder((launchId, attributes) -> comparison(data));
 
     Map<String, LaunchMessage> messages = new LinkedHashMap<>();
     try (Stream<Path> templates = Files.list(folder)) {
@@ -69,8 +73,8 @@ public final class MessagePreview {
   }
 
   private static LaunchMessage message(MessageBuilder builder, Properties data, String template) {
-    return builder.build(data.getProperty("project"), launch(data, ""), data.getProperty("link"),
-        RuleSettings.of(Map.of()).withTemplate(template));
+    return builder.build(new ReportedLaunch(data.getProperty("project"), launch(data, ""), data.getProperty("link")),
+        RuleDetails.read(Map.of()).content().withTemplate(template));
   }
 
   private static Optional<LaunchComparison> comparison(Properties data) {
@@ -84,7 +88,7 @@ public final class MessagePreview {
   }
 
   /**
-   * @param prefix of the properties of the previous launch; what it does not have is taken from the launch itself
+   * @param prefix the prefix of the properties of the previous launch. A missing property is taken from the launch itself
    */
   private static Launch launch(Properties data, String prefix) {
     UnaryOperator<String> get = name -> data.getProperty(prefix + name, data.getProperty(name));
@@ -138,15 +142,13 @@ public final class MessagePreview {
       System.out.println("Not sent: set TELEGRAM_BOT_KEY and TELEGRAM_CHAT_ID");
       return;
     }
-    TelegramSender telegram = new TelegramSender(null, null, null, new RestTemplate(), "https://api.telegram.org");
+    TelegramApi telegram = new TelegramApi(new SimpleClientHttpRequestFactory(), "https://api.telegram.org");
     messages.forEach((name, message) -> {
       try {
-        telegram.sendMessage(key.trim(), chat.trim(), message.text(), Map.of());
+        telegram.sendMessage(new Address(chat.trim(), key.trim()), message.text(), Map.of());
         System.out.println("Sent: " + name);
-      } catch (RestClientResponseException e) {
-        System.out.println("Rejected: " + name + " " + e.getResponseBodyAsString());
-      } catch (Exception e) {
-        System.out.println("Not sent: " + name + ", " + e.getClass().getSimpleName());
+      } catch (NotSentException e) {
+        System.out.println("Not sent: " + name + ", " + e.getMessage());
       }
     });
   }
