@@ -195,7 +195,7 @@
 <pre><code>git clone https://github.com/ColdwaveUwU/reportportal-telegram-reports.git
 cd reportportal-telegram-reports
 ./gradlew build</code></pre>
-<p>The plugin is the file in <code>build/libs</code> whose name ends in <code>-all.jar</code>.</p>
+<p>The plugin is the <code>.jar</code> file in <code>build/libs</code>, not the one with <code>-sources</code>.</p>
 
 <h3 id="upload"><a href="#upload">Upload it to ReportPortal</a></h3>
 <p>The names of pages and buttons are given here as in the English interface of ReportPortal. The tab of the plugin is in English in any language, except for the choices in <b>When to send</b>.</p>
@@ -407,7 +407,7 @@ Check the test stand
   <tr><td><code>{startTime|d MMMM, HH:mm}</code></td><td>24 December, 19:50</td><td>the month by its name, in <a href="#more">the language of the rule</a></td></tr>
   <tr><td><code>{duration|H:mm}</code></td><td>1:27</td><td>hours and minutes</td></tr>
   <tr><td><code>{passingRate|0}</code></td><td>97%</td><td>digits after the point, always rounded down</td></tr>
-  <tr><td><code>{description|12}</code></td><td>Nightly run…</td><td>at most so many characters</td></tr>
+  <tr><td><code>{description|12}</code></td><td>Nightly run…</td><td>at most so many characters, 1970 without a number</td></tr>
   <tr><td><code>{newFailures.list|1}</code></td><td>• <span class="link">Open a recent file</span><br>… +1</td><td>at most so many tests, 10 without a format</td></tr>
   <tr><td><code>{status|PASSED=🟢|FAILED=🔴|*=⚪}</code></td><td>🔴</td><td>your own text for each value, <code>*</code> is any other</td></tr>
   <tr><td><code>{attributes.branch|release/*=release|*=feature}</code></td><td>release</td><td>the same with a part of a value</td></tr>
@@ -546,7 +546,7 @@ Nightly run on the release branch
   <li><b>The launch.</b> Its name and attributes have to match the rule exactly, letter case included. <code>*</code> does not work in these fields, only in conditions. Launches in Debug mode are not reported.</li>
   <li><b>The condition.</b> Choose this launch in the preview of the rule; an older one is behind <b>Show older launches</b>. The line under a condition of your own says whether it is met now. If the rule has a choice of ReportPortal, switch to <b>By a condition of my own</b>: the choice is written as a condition and checked. Then click <b>Discard changes</b>.</li>
   <li><b>The message.</b> If everything in it is hidden, there is nothing to send.</li>
-  <li><b>The wait for auto-analysis.</b> If auto-analysis is on in the project, the message comes when it is quiet: after about 3 minutes and at most 30 by default. The times are in <a href="#more">More settings</a>. If the launch is run again meanwhile, one message comes after its new end. If service-api was restarted or the plugin was replaced during the wait, the message is lost, so send it by hand.</li>
+  <li><b>The wait for auto-analysis.</b> If auto-analysis is on in the project, the message comes when it is quiet: after about 3 minutes and at most 30 by default. The times are in <a href="#more">More settings</a>. If the launch is run again meanwhile, one message comes after its new end, and if it is moved to Debug mode, none does. If service-api was restarted or the plugin was replaced during the wait, the message is lost, so send it by hand.</li>
 </ol>
 
 <h3 id="answers"><a href="#answers">What the answer means</a></h3>
@@ -554,20 +554,20 @@ Nightly run on the release branch
 <table class="answers">
 <thead><tr><th scope="col">Answer</th><th scope="col">What to do</th></tr></thead>
 <tbody>
-  <tr><td><code>401 Unauthorized</code><br><code>404 Not Found</code></td><td>The bot token is wrong or revoked. Copy it from BotFather again.</td></tr>
+  <tr><td><code>401: the bot token is wrong or revoked</code><br><code>404 Not Found</code></td><td>Copy the bot token from BotFather again.</td></tr>
   <tr><td><code>400 chat not found</code></td><td>Check the <a href="#chat-id">chat ID</a>, its minus sign and <code>-100</code>, and that the bot is in the chat. In a private chat, press Start.</td></tr>
   <tr><td><code>403 bot was kicked</code><br><code>403 bot is not a member</code></td><td>Add the bot to the chat again. In a channel it has to be an administrator.</td></tr>
   <tr><td><code>400 group chat was upgraded to a supergroup chat</code></td><td>The group has a new ID. The end of the answer names it: put it in the rule. A member of the project is not told the ID; a manager who sends the report sees it.</td></tr>
   <tr><td><code>400 can't parse entities</code></td><td>There is a mistake in the HTML of the template. See <a href="#html">the tags and characters</a>.</td></tr>
   <tr><td><code>429 Too Many Requests</code></td><td>Telegram asks to wait and says how many seconds. An automatic message waits and is sent again by itself.</td></tr>
   <tr><td><code>Telegram is not reached</code></td><td>The ReportPortal server has no connection to Telegram. Open the access or set up <a href="#proxy">a proxy</a>.</td></tr>
-  <tr><td><code>Telegram has not answered</code></td><td>The message may be in the chat already. Look there before you send it again.</td></tr>
+  <tr><td><code>Telegram has not answered</code><br><code>504 … the message may be in the chat</code></td><td>The message may be in the chat already. Look there before you send it again.</td></tr>
   <tr><td><code>The rule has no bot token</code><br><code>The rule has no chat</code></td><td>A rule added on the Notifications page has neither. Open it on the Telegram tab and enter both.</td></tr>
   <tr><td><code>The bot token of the rule cannot be read</code><br><code>The chat of the rule cannot be read</code></td><td>The key that ReportPortal encrypts with has changed. Enter the token and the chat again.</td></tr>
   <tr><td><b>Cannot be sent: …</b> in the preview</td><td>The plugin names what is wrong: an unknown value, a tag that is not closed, a time zone that does not exist. The button does not work until you correct it. The automatic message is not held back: an unknown value comes to the chat as written, in braces, a wrong setting gives way to its default, and a broken tag is refused by Telegram.<br><code>the message is empty</code> is no mistake if the template has nothing to say about this launch.</td></tr>
 </tbody>
 </table>
-<p>If the plugin tried to send a message by itself and failed, the reason is in the log of service-api, in a line <code>The message of rule … is not sent</code> or <code>… is not built</code>. A line with <code>is not sent yet</code> is no failure so far: while Telegram is busy, broken or not reached, the plugin tries again for up to 30 minutes. To stop it, switch off the rule or its <b>Auto-report</b>. If there is no such line, it did not try: go through <a href="#not-sent">the list above</a>.</p>
+<p>If the plugin tried to send a message by itself and failed, the reason is in the log of service-api, in a line <code>The message of rule … is not sent</code> or <code>… is not built</code>. A line with <code>is not sent yet</code> is no failure so far: while Telegram is busy, broken or not reached, the plugin tries again for up to 30 minutes. To stop it, switch off the rule or its <b>Auto-report</b>. A line <code>The messages of launch … are not sent</code> is about all the rules at once: the launch was moved to Debug mode, the database of ReportPortal failed for too long, or the plugin was stopped. If the log says nothing about the launch, the plugin did not try: go through <a href="#not-sent">the list above</a>.</p>
 
 <h3 id="proxy"><a href="#proxy">If the server cannot reach Telegram</a></h3>
 <p>Set the environment variable <code>TELEGRAM_API_URL</code> of service-api to the address of a server that passes requests on to <code>https://api.telegram.org</code>, or of your own <a href="https://github.com/tdlib/telegram-bot-api">Bot API server</a>. In Docker Compose:</p>
