@@ -1,34 +1,40 @@
-import { ExtensionProps } from '../common/types';
+import { PLUGIN } from '../rules/plugin';
+import { ExtensionProps } from '../types';
 
-const PLUGIN = 'telegram';
 const AUTHOR = 'ColdwaveUwU';
 
-/** What ReportPortal keeps of a plugin in its store; the rest of it is passed on as it is. */
+/** A plugin in the ReportPortal store. Only the fields used here are listed. */
 interface Plugin {
   name: string;
   uploadedBy?: string;
 }
 
-/** The store is not a part of what ReportPortal promises to plugins, so nothing is taken for granted. */
+/**
+ * Finds this plugin in the ReportPortal store. The structure of the store is not a public API, so
+ * every step is checked.
+ */
 const findPlugin = (state: unknown) => {
   const { plugins } = (state as { plugins?: { plugins?: Plugin[] } }).plugins || {};
   return Array.isArray(plugins) ? plugins.find(({ name }) => name === PLUGIN) : undefined;
 };
 
 /**
- * Names the author on the card of the plugin in Administrate - Plugins. ReportPortal takes the name from "uploadedBy" and
- * writes "by ReportPortal" without it. Its server never sends that field, so it is added to the list the browser has. The
- * component draws nothing: it is in the sidebar of the administrator only to be on that page, and takes no place there.
+ * Shows the author on the plugin card in Administrate - Plugins. ReportPortal takes the name from
+ * "uploadedBy", but its server never sends that field, and the card says "by ReportPortal". This
+ * component adds the field to the list in the browser. It draws nothing. It is in the admin sidebar
+ * only because ReportPortal renders the sidebar on that page.
  */
 export const PluginAuthor = ({ lib }: Pick<ExtensionProps, 'lib'>) => {
-  const plugin = lib.useSelector(findPlugin);
-  const dispatch = lib.useDispatch();
+  const { useEffect } = lib.React;
+  const { useDispatch, useSelector } = lib;
+  const plugin = useSelector(findPlugin);
+  const dispatch = useDispatch();
 
-  lib.React.useEffect(() => {
+  useEffect(() => {
     if (plugin && !plugin.uploadedBy) {
       dispatch({ type: 'updatePluginSuccess', payload: { ...plugin, uploadedBy: AUTHOR } });
     }
-  }, [plugin]);
+  }, [plugin, dispatch]);
 
   return null;
 };

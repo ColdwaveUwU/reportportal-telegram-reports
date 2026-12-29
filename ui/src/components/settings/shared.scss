@@ -1,0 +1,41 @@
+/* Styles for both the list of rules and the form. */
+.page {
+  padding: 24px 32px;
+  color: #3f3f3f;
+  font: 13px/20px 'OpenSans', 'Open Sans', sans-serif;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #00829b;
+  font: inherit;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+/* For a link that deletes something. It must stay below .link to override its color. */
+.danger {
+  color: #c4291a;
+}
+
+.primary {
+  background: #00829b;
+  color: #fff;
+}
+
+.switch {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 10px;
+
+  > span {
+    margin: 0;
+  }
+}

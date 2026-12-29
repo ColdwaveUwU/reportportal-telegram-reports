@@ -30,7 +30,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: plugin
-          path: build/libs/*-all.jar
+          path: |
+            build/libs/*.jar
+            !build/libs/*-sources.jar
           if-no-files-found: error
 
   # Every push to main puts its build into GitHub Packages. A version is not replaced there, so the old build of the

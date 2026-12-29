@@ -1,8 +1,8 @@
 package com.epam.reportportal.extension.telegram.rule;
 
 import static com.epam.reportportal.extension.telegram.TestSecrets.SECRETS;
-import static com.epam.reportportal.extension.telegram.rule.RuleSecrets.CHAT;
-import static com.epam.reportportal.extension.telegram.rule.RuleSecrets.TOKEN;
+import static com.epam.reportportal.extension.telegram.rule.RuleDetails.CHAT;
+import static com.epam.reportportal.extension.telegram.rule.RuleDetails.TOKEN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -11,9 +11,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.epam.reportportal.extension.telegram.TestSecrets;
 import com.epam.reportportal.extension.telegram.rule.RuleSecrets.UnreadableException;
+import com.epam.reportportal.extension.telegram.rule.RuleSettings.Address;
 import java.util.Arrays;
 import java.util.Base64;
-import java.util.Map;
 import org.apache.commons.lang3.ArrayUtils;
 import org.junit.jupiter.api.Test;
 
@@ -23,47 +23,48 @@ class RuleSecretsTest {
 
   @Test
   void hidesAndShowsWhatWasTyped() {
-    String hidden = SECRETS.hide(1L, TOKEN, " " + KEY + "\n");
+    String hidden = SECRETS.encrypt(1L, TOKEN, " " + KEY + "\n");
     assertTrue(hidden.startsWith("enc:"), hidden);
     assertFalse(hidden.contains("secret"), hidden);
-    assertEquals(KEY, SECRETS.show(1L, TOKEN, hidden));
-    assertEquals("@reports", SECRETS.show(1L, CHAT, SECRETS.hide(1L, CHAT, "@reports")));
-    assertNotEquals(hidden, SECRETS.hide(1L, TOKEN, KEY), "two rules of one bot are not to be told by it");
+    assertEquals(KEY, SECRETS.decrypt(1L, TOKEN, hidden));
+    assertEquals("@reports", SECRETS.decrypt(1L, CHAT, SECRETS.encrypt(1L, CHAT, "@reports")));
+    assertNotEquals(hidden, SECRETS.encrypt(1L, TOKEN, KEY), "two rules of one bot are not to be told by it");
   }
 
   @Test
   void leavesWhatIsHiddenEmptyOrPlain() {
-    String hidden = SECRETS.hide(1L, TOKEN, KEY);
-    assertEquals(hidden, SECRETS.hide(1L, TOKEN, hidden));
-    assertEquals(hidden, SECRETS.hide(1L, TOKEN, " " + hidden));
-    assertEquals("", SECRETS.hide(1L, TOKEN, " "));
-    assertEquals("", SECRETS.show(1L, TOKEN, ""));
-    assertEquals(KEY, SECRETS.show(1L, TOKEN, KEY));
+    String hidden = SECRETS.encrypt(1L, TOKEN, KEY);
+    assertEquals(hidden, SECRETS.encrypt(1L, TOKEN, hidden));
+    assertEquals(hidden, SECRETS.encrypt(1L, TOKEN, " " + hidden));
+    assertEquals("", SECRETS.encrypt(1L, TOKEN, " "));
+    assertEquals("", SECRETS.decrypt(1L, TOKEN, ""));
+    assertEquals(KEY, SECRETS.decrypt(1L, TOKEN, KEY));
   }
 
   /**
-   * A token in the place of a chat would be shown to a manager, and one of another project would send for a stranger.
+   * An encrypted token in the chat field would be shown to a manager. A token of another project would send messages by a
+   * foreign bot.
    */
   @Test
   void isReadOnlyInItsPlace() {
-    String hidden = SECRETS.hide(1L, TOKEN, KEY);
-    assertThrows(UnreadableException.class, () -> SECRETS.show(1L, CHAT, hidden));
-    assertThrows(UnreadableException.class, () -> SECRETS.hide(1L, CHAT, hidden));
-    assertThrows(UnreadableException.class, () -> SECRETS.show(11L, TOKEN, hidden));
-    assertThrows(UnreadableException.class, () -> SECRETS.show(1L, TOKEN, "enc:"));
-    assertThrows(UnreadableException.class, () -> SECRETS.show(1L, TOKEN, "enc:not at all"));
+    String hidden = SECRETS.encrypt(1L, TOKEN, KEY);
+    assertThrows(UnreadableException.class, () -> SECRETS.decrypt(1L, CHAT, hidden));
+    assertThrows(UnreadableException.class, () -> SECRETS.encrypt(1L, CHAT, hidden));
+    assertThrows(UnreadableException.class, () -> SECRETS.decrypt(11L, TOKEN, hidden));
+    assertThrows(UnreadableException.class, () -> SECRETS.decrypt(1L, TOKEN, "enc:"));
+    assertThrows(UnreadableException.class, () -> SECRETS.decrypt(1L, TOKEN, "enc:not at all"));
     UnreadableException reason = assertThrows(UnreadableException.class,
-        () -> new RuleSecrets(TestSecrets.createEncryptor("another key")).show(1L, TOKEN, hidden));
+        () -> new RuleSecrets(TestSecrets.createEncryptor("another key")).decrypt(1L, TOKEN, hidden));
     assertEquals("The bot token of the rule cannot be read: enter it again in Project Settings - Telegram",
         reason.getMessage());
   }
 
   /**
-   * If only some of the changed values were refused, the token could be found out by them.
+   * If some changed values were accepted, an attacker could learn the token from the answers.
    */
   @Test
   void refusesEveryChangedValue() {
-    byte[] hidden = Base64.getDecoder().decode(SECRETS.hide(1L, TOKEN, KEY).substring("enc:".length()));
+    byte[] hidden = Base64.getDecoder().decode(SECRETS.encrypt(1L, TOKEN, KEY).substring("enc:".length()));
     for (int index = 0; index < hidden.length; index++) {
       byte[] changed = hidden.clone();
       changed[index] ^= 1;
@@ -76,33 +77,31 @@ class RuleSecretsTest {
 
   private static void assertRefused(byte[] changed) {
     String value = "enc:" + Base64.getEncoder().encodeToString(changed);
-    assertThrows(UnreadableException.class, () -> SECRETS.show(1L, TOKEN, value));
+    assertThrows(UnreadableException.class, () -> SECRETS.decrypt(1L, TOKEN, value));
   }
 
   /**
-   * Another key or another form of the values would make the saved rules unreadable.
+   * The saved rules must stay readable, so the key and the format must never change.
    */
   @Test
   void readsWhatWasSavedByAnotherServer() {
     String saved = "enc:9l6nA6ymv4M056OODJ0LJPgpcA9G4AnGlBhtZpGXUGSPJ8JyehZUiOYMSsoQCYtVOHbNdG+k";
-    assertEquals(KEY, new RuleSecrets(TestSecrets.createEncryptor("the key of ReportPortal")).show(1L, TOKEN, saved));
+    assertEquals(KEY, new RuleSecrets(TestSecrets.createEncryptor("the key of ReportPortal")).decrypt(1L, TOKEN, saved));
   }
 
   /**
-   * The guide explains the answer about the token, and the form shows itself that there is no chat.
+   * The guide explains the error about the token, and the form reports a missing chat itself.
    */
   @Test
   void namesTokenFirstWhenNeitherCanBeRead() {
-    RuleSettings settings = RuleSettings.of(Map.of("chatId", SECRETS.hide(2L, CHAT, "-100"), "apiKey",
-        SECRETS.hide(2L, TOKEN, KEY)));
-    assertTrue(assertThrows(UnreadableException.class, () -> SECRETS.show(1L, settings)).getMessage().contains("bot token"));
+    Address address = new Address(SECRETS.encrypt(2L, CHAT, "-100"), SECRETS.encrypt(2L, TOKEN, KEY));
+    assertTrue(assertThrows(UnreadableException.class, () -> SECRETS.decrypt(1L, address)).getMessage()
+        .contains("bot token"));
   }
 
   @Test
-  void showsSettingsToSendBy() {
-    RuleSettings settings = SECRETS.show(1L, RuleSettings.of(Map.of("chatId", SECRETS.hide(1L, CHAT, "-100"), "apiKey",
-        SECRETS.hide(1L, TOKEN, KEY), "messageTemplate", "x", "telegramOptions", Map.of("a", 1))));
-    assertEquals(RuleSettings.of(Map.of("chatId", "-100", "apiKey", KEY, "messageTemplate", "x", "telegramOptions",
-        Map.of("a", 1))), settings);
+  void showsAddressToSendTo() {
+    assertEquals(new Address("-100", KEY),
+        SECRETS.decrypt(1L, new Address(SECRETS.encrypt(1L, CHAT, "-100"), SECRETS.encrypt(1L, TOKEN, KEY))));
   }
 }

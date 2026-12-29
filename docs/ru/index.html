@@ -195,7 +195,7 @@
 <pre><code>git clone https://github.com/ColdwaveUwU/reportportal-telegram-reports.git
 cd reportportal-telegram-reports
 ./gradlew build</code></pre>
-<p>Плагин — файл в <code>build/libs</code>, имя которого заканчивается на <code>-all.jar</code>.</p>
+<p>Плагин — файл <code>.jar</code> в <code>build/libs</code>, но не тот, у которого в имени <code>-sources</code>.</p>
 
 <h3 id="upload"><a href="#upload">Загрузите его в ReportPortal</a></h3>
 <p>Страницы и кнопки здесь названы как в английском интерфейсе ReportPortal. В русском это «Администрировать → Плагины», «Загрузить», «Удалить», «Настройки Проекта» и «Уведомления». Вкладка плагина всегда на английском, кроме вариантов в поле <b>When to send</b>.</p>
@@ -407,7 +407,7 @@ release/2.4 · linux · 2.4.0
   <tr><td><code>{startTime|d MMMM, HH:mm}</code></td><td>24 December, 19:50</td><td>месяц словом, на <a href="#more">языке правила</a></td></tr>
   <tr><td><code>{duration|H:mm}</code></td><td>1:27</td><td>часы и минуты</td></tr>
   <tr><td><code>{passingRate|0}</code></td><td>97%</td><td>знаков после запятой, округление всегда вниз</td></tr>
-  <tr><td><code>{description|12}</code></td><td>Nightly run…</td><td>не больше стольких символов</td></tr>
+  <tr><td><code>{description|12}</code></td><td>Nightly run…</td><td>не больше стольких символов, без числа — 1970</td></tr>
   <tr><td><code>{newFailures.list|1}</code></td><td>• <span class="link">Open a recent file</span><br>… +1</td><td>не больше стольких тестов, без формата — 10</td></tr>
   <tr><td><code>{status|PASSED=🟢|FAILED=🔴|*=⚪}</code></td><td>🔴</td><td>свой текст для каждого значения, <code>*</code> — любое другое</td></tr>
   <tr><td><code>{attributes.branch|release/*=release|*=feature}</code></td><td>release</td><td>то же по части значения</td></tr>
@@ -546,7 +546,7 @@ Nightly run on the release branch
   <li><b>Запуск.</b> Имя и атрибуты должны полностью совпадать с указанными в правиле, включая регистр букв. <code>*</code> в этих полях не работает, только в условиях. О запусках в режиме Debug сообщения не приходят.</li>
   <li><b>Условие.</b> Выберите этот запуск в предпросмотре правила, более старые открывает <b>Show older launches</b>. Если условие своё, строка под ним скажет, выполнено ли оно сейчас. Если в правиле выбран вариант ReportPortal, переключитесь на <b>By a condition of my own</b>: вариант запишется условием и проверится. Потом нажмите <b>Discard changes</b>.</li>
   <li><b>Сообщение.</b> Если в нём скрылось всё, отправлять нечего.</li>
-  <li><b>Ожидание автоанализа.</b> Если в проекте включён автоанализ, сообщение приходит, когда он затихнет: по умолчанию примерно через 3 минуты и не позже чем через 30. Время настраивается в <a href="#more">More settings</a>. Если за это время запуск перезапустили, придёт одно сообщение, после нового завершения. Если во время ожидания перезапустили service-api или заменили плагин, сообщение пропадёт — отправьте его вручную.</li>
+  <li><b>Ожидание автоанализа.</b> Если в проекте включён автоанализ, сообщение приходит, когда он затихнет: по умолчанию примерно через 3 минуты и не позже чем через 30. Время настраивается в <a href="#more">More settings</a>. Если за это время запуск перезапустили, придёт одно сообщение, после нового завершения, а если перевели в Debug, не придёт ничего. Если во время ожидания перезапустили service-api или заменили плагин, сообщение пропадёт — отправьте его вручную.</li>
 </ol>
 
 <h3 id="answers"><a href="#answers">Что означает ответ</a></h3>
@@ -554,20 +554,20 @@ Nightly run on the release branch
 <table class="answers">
 <thead><tr><th scope="col">Ответ</th><th scope="col">Что делать</th></tr></thead>
 <tbody>
-  <tr><td><code>401 Unauthorized</code><br><code>404 Not Found</code></td><td>Токен бота неверный или отозван. Скопируйте его у BotFather ещё раз.</td></tr>
+  <tr><td><code>401: the bot token is wrong or revoked</code><br><code>404 Not Found</code></td><td>Токен бота неверный или отозван. Скопируйте его у BotFather ещё раз.</td></tr>
   <tr><td><code>400 chat not found</code></td><td>Проверьте <a href="#chat-id">id чата</a>, минус и <code>-100</code> в нём, и что бот есть в чате. В личном чате нажмите «Запустить».</td></tr>
   <tr><td><code>403 bot was kicked</code><br><code>403 bot is not a member</code></td><td>Снова добавьте бота в чат. В канале он должен быть администратором.</td></tr>
   <tr><td><code>400 group chat was upgraded to a supergroup chat</code></td><td>У группы новый id. Он назван в конце ответа: впишите его в правило. Участнику проекта id не показывается, его увидит менеджер, если отправит отчёт сам.</td></tr>
   <tr><td><code>400 can't parse entities</code></td><td>В HTML шаблона ошибка. Посмотрите, <a href="#html">какие теги и символы допустимы</a>.</td></tr>
   <tr><td><code>429 Too Many Requests</code></td><td>Telegram просит подождать и говорит, сколько секунд. Автоматическое сообщение подождёт и уйдёт само.</td></tr>
   <tr><td><code>Telegram is not reached</code></td><td>Сервер ReportPortal не может соединиться с Telegram. Откройте доступ или настройте <a href="#proxy">прокси</a>.</td></tr>
-  <tr><td><code>Telegram has not answered</code></td><td>Сообщение уже могло дойти. Загляните в чат, прежде чем отправлять ещё раз.</td></tr>
+  <tr><td><code>Telegram has not answered</code><br><code>504 … the message may be in the chat</code></td><td>Сообщение уже могло дойти. Загляните в чат, прежде чем отправлять ещё раз.</td></tr>
   <tr><td><code>The rule has no bot token</code><br><code>The rule has no chat</code></td><td>У правила, добавленного на странице Notifications, нет ни токена, ни чата. Откройте его на вкладке Telegram и впишите их.</td></tr>
   <tr><td><code>The bot token of the rule cannot be read</code><br><code>The chat of the rule cannot be read</code></td><td>Изменился ключ, которым шифрует ReportPortal. Введите токен и чат заново.</td></tr>
   <tr><td><b>Cannot be sent: …</b> в предпросмотре</td><td>Плагин называет, что не так: неизвестное значение, незакрытый тег, несуществующий часовой пояс. Пока вы это не исправите, кнопка отправки не работает. Автоматическое сообщение это не остановит: неизвестное значение придёт в чат как написано, в фигурных скобках, вместо неверной настройки сработает значение по умолчанию, а сломанный тег не примет Telegram.<br><code>the message is empty</code> не ошибка, если шаблону нечего сказать об этом запуске.</td></tr>
 </tbody>
 </table>
-<p>Если плагин сам пытался отправить сообщение и не смог, причина есть в логе service-api, в строке <code>The message of rule … is not sent</code> или <code>… is not built</code>. Строка с <code>is not sent yet</code> — ещё не отказ: пока Telegram занят, сломан или недоступен, плагин повторяет попытки до 30 минут. Чтобы остановить их, выключите правило или его <b>Auto-report</b>. Если такой строки нет, он и не пытался: пройдите по <a href="#not-sent">списку выше</a>.</p>
+<p>Если плагин сам пытался отправить сообщение и не смог, причина есть в логе service-api, в строке <code>The message of rule … is not sent</code> или <code>… is not built</code>. Строка с <code>is not sent yet</code> — ещё не отказ: пока Telegram занят, сломан или недоступен, плагин повторяет попытки до 30 минут. Чтобы остановить их, выключите правило или его <b>Auto-report</b>. Строка <code>The messages of launch … are not sent</code> говорит сразу обо всех правилах: запуск перевели в Debug, слишком долго не отвечала база ReportPortal или плагин остановили. Если о запуске в логе нет ничего, плагин и не пытался: пройдите по <a href="#not-sent">списку выше</a>.</p>
 
 <h3 id="proxy"><a href="#proxy">Если сервер не видит Telegram</a></h3>
 <p>Задайте для service-api переменную окружения <code>TELEGRAM_API_URL</code>: адрес сервера, который передаёт запросы на <code>https://api.telegram.org</code>, или своего <a href="https://github.com/tdlib/telegram-bot-api">сервера Bot API</a>. В Docker Compose:</p>

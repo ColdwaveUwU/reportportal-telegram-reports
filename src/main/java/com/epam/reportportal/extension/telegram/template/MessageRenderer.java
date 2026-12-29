@@ -5,87 +5,112 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
-import java.util.function.BinaryOperator;
+import java.util.Optional;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 
 /**
- * Fills a message template with values by their keys.
+ * Fills a message template with values:
  * <ul>
- * <li>{@code {name}}, or {@code ${name}} - the value;</li>
- * <li>{@code {name|format}} - the value written in a given way, see {@link ValueFormat};</li>
- * <li>{@code {name?}} - the same, but its line is left out when the value is empty, zero or false;</li>
- * <li>{@code [, called {name?}]} - only the text in the brackets is left out;</li>
- * <li>{@code {#name}...{/name}} - the text between, of several lines too, is left out.</li>
+ * <li>{@code {name}} or {@code ${name}} - the value;</li>
+ * <li>{@code {name|format}} - the value in a format, see {@link ValueFormat};</li>
+ * <li>{@code {name?}} - the value; its line is removed when the value {@link Value#isNothing is nothing};</li>
+ * <li>{@code [, called {name?}]} - only the text in the brackets is removed;</li>
+ * <li>{@code {#name}...{/name}} - the text between the tags is removed, even several lines.</li>
  * </ul>
- * A line left out leaves no gap behind. Braces with a key that has no value stay as written, so that a typo is seen.
+ *
+ * A removed line leaves no gap. Braces with an unknown key stay in the text, so that the author sees the mistake.
  */
 public final class MessageRenderer {
 
   /**
-   * The key of an attribute is any text. Nothing is read twice here, or a long row of spaces would take minutes.
-   */
-  private static final String KEY = " *+((?:previous\\.)?attributes\\.[^{}|\\n ?]++(?:[ ?]++[^{}|\\n ?]++)*+"
-      + "|[\\p{L}_][\\w$.:-]*+) *+";
-  private static final String FORMAT = "(\\|[^{}\\n]*)?";
-  private static final Pattern VALUE = Pattern.compile("(\\$?\\{" + KEY + ")(\\??)" + FORMAT + "}");
-  private static final Pattern TAG = Pattern.compile("\\$?\\{([#/])" + KEY + "}");
-  private static final Pattern ANY_BRACES = Pattern.compile("\\$\\{[^{}]*}|\\{ *+[#/]? *+[\\p{L}_][^{}\\n]*}");
-  private static final Pattern NOTHING = Pattern.compile("\\s*|0([.,]0+)?%?|false");
-
-  /**
-   * Stand in a line where something was, so that a line with nothing else is told from a blank one of the template.
+   * Mark the places where something was kept or removed. With them the renderer tells an emptied line from a blank line of
+   * the template.
    */
   private static final String KEPT = "\u0001";
   private static final String CUT = "\u0002";
 
   /**
-   * A {@code {#key}} waiting for its pair, with its place in the text.
+   * A value in a template.
+   *
+   * @param format empty when the template has no format
+   */
+  public record Placeholder(String key, String format) {
+
+    private static Placeholder of(MatchResult match) {
+      return new Placeholder(match.group(2), StringUtils.removeStart(Objects.toString(match.group(4), ""), "|"));
+    }
+  }
+
+  /**
+   * An opened section that waits for its closing tag, with the place of its opening tag in the text.
    */
   private record OpenTag(String key, int start, int end) {
 
   }
 
-  private final BinaryOperator<String> values;
+  /**
+   * Shows every value and writes it only to check the format. So no part of a template is skipped.
+   */
+  private record Check(KeyWriter values) implements KeyWriter {
 
-  private MessageRenderer(BinaryOperator<String> values) {
+    private static final String WRITTEN = "1";
+    private static final Value SHOWN = new Text(WRITTEN);
+
+    @Override
+    public Optional<Value> find(String key) {
+      return values.find(key).map(value -> SHOWN);
+    }
+
+    @Override
+    public String write(String key, Value value, String format) {
+      values.write(key, format);
+      return WRITTEN;
+    }
+  }
+
+  private final KeyWriter values;
+
+  private MessageRenderer(KeyWriter values) {
     this.values = values;
   }
 
-  /**
-   * @param values writes the value of a key by a format as Telegram HTML, null for an unknown key; the format is empty
-   *               when the template has none
-   */
-  public static String render(String template, BinaryOperator<String> values) {
+  public static String render(String template, KeyWriter values) {
     return fill(resolve(template, values), values);
   }
 
   /**
-   * Leaves out what is not shown. The values that stay are not written yet, so the text can be filled more than once.
+   * Removes the parts that must not be shown. The values are not written yet, so the result can be filled several times.
    */
-  static String resolve(String template, BinaryOperator<String> values) {
+  public static String resolve(String template, KeyWriter values) {
     return new MessageRenderer(values).resolve(template);
   }
 
   /**
-   * Writes the values in a resolved text.
+   * Writes the values into a resolved text.
    */
-  static String fill(String text, BinaryOperator<String> values) {
-    return VALUE.matcher(text).replaceAll(match -> {
-      String value = values.apply(match.group(2), StringUtils.removeStart(Objects.toString(match.group(4), ""), "|"));
-      return Matcher.quoteReplacement(value == null ? match.group() : value);
+  public static String fill(String text, KeyWriter values) {
+    return Keys.VALUE.matcher(text).replaceAll(match -> {
+      Placeholder found = Placeholder.of(match);
+      return Matcher.quoteReplacement(values.write(found.key(), found.format()).orElse(match.group()));
     });
   }
 
   /**
-   * Finds the braces that stay as written: with an unknown key, with something that is no key at all, or a {@code #} or
-   * {@code /} without its pair. Every value of the template is asked for on the way, those of the texts left out as well.
+   * @return the values that {@link #fill} would write, in the order of the text
    */
-  public static List<String> findUnresolved(String template, BinaryOperator<String> values) {
-    String filled = render(template, (key, format) -> values.apply(key, format) == null ? null : "1");
-    return ANY_BRACES.matcher(filled).results().map(MatchResult::group).distinct().toList();
+  public static List<Placeholder> findPlaceholders(String text) {
+    return Keys.VALUE.matcher(text).results().map(Placeholder::of).toList();
+  }
+
+  /**
+   * Finds the braces that stay in the message: an unknown key, a text that is not a key, or a section tag without its pair.
+   * The method writes every value of the template on the way, even in the removed parts, so the writer finds all the wrong
+   * formats.
+   */
+  public static List<String> findUnresolved(String template, KeyWriter values) {
+    return Keys.findBraces(render(template, new Check(values)));
   }
 
   private String resolve(String template) {
@@ -106,12 +131,13 @@ public final class MessageRenderer {
   }
 
   /**
-   * Keeps or cuts the sections, the inner ones first; a tag without its pair or with an unknown key is ordinary text.
+   * Keeps or removes the sections, the inner ones first. A tag without its pair or with an unknown key stays as ordinary
+   * text.
    */
   private String resolveSections(String template) {
     StringBuilder result = new StringBuilder();
     List<OpenTag> open = new ArrayList<>();
-    Matcher tag = TAG.matcher(template);
+    Matcher tag = Keys.TAG.matcher(template);
     int position = 0;
     while (tag.find()) {
       result.append(template, position, tag.start());
@@ -124,10 +150,10 @@ public final class MessageRenderer {
         continue;
       }
       int index = open.stream().map(OpenTag::key).toList().lastIndexOf(key);
-      String value = values.apply(key, "");
-      if (index >= 0 && value != null) {
+      Optional<Value> value = values.find(key);
+      if (index >= 0 && value.isPresent()) {
         String body = result.substring(open.get(index).end(), start);
-        result.replace(open.get(index).start(), result.length(), isShown(value) ? KEPT + body + KEPT : CUT);
+        result.replace(open.get(index).start(), result.length(), value.get().isNothing() ? CUT : KEPT + body + KEPT);
         open.subList(index, open.size()).clear();
       }
     }
@@ -135,7 +161,7 @@ public final class MessageRenderer {
   }
 
   /**
-   * Keeps or cuts the texts in brackets that hold a value with {@code ?}; other brackets are ordinary text.
+   * Keeps or removes the brackets that contain a value with {@code ?}. Other brackets are ordinary text.
    */
   private String resolveBrackets(String line) {
     StringBuilder result = new StringBuilder();
@@ -147,9 +173,9 @@ public final class MessageRenderer {
       } else if (symbol == ']' && !open.isEmpty()) {
         int start = open.pop();
         String text = result.substring(start + 1, result.length() - 1);
-        if (!getOptional(text).isEmpty()) {
+        if (!findOptional(text).isEmpty()) {
           result.replace(start, result.length(),
-              hidesItself(text) ? CUT : KEPT + VALUE.matcher(text).replaceAll("$1$4}") + KEPT);
+              hidesItself(text) ? CUT : KEPT + Keys.VALUE.matcher(text).replaceAll("$1$4}") + KEPT);
         }
       }
     }
@@ -157,19 +183,15 @@ public final class MessageRenderer {
   }
 
   private boolean hidesItself(String text) {
-    List<String> optional = getOptional(text);
-    return !optional.isEmpty() && optional.stream().noneMatch(MessageRenderer::isShown);
+    List<Value> optional = findOptional(text);
+    return !optional.isEmpty() && optional.stream().allMatch(Value::isNothing);
   }
 
   /**
-   * The values the text has with {@code ?}.
+   * @return the values that have {@code ?} in the text
    */
-  private List<String> getOptional(String text) {
-    return VALUE.matcher(text).results().filter(match -> !match.group(3).isEmpty())
-        .map(match -> values.apply(match.group(2), "")).filter(Objects::nonNull).toList();
-  }
-
-  private static boolean isShown(String value) {
-    return !NOTHING.matcher(value).matches();
+  private List<Value> findOptional(String text) {
+    return Keys.VALUE.matcher(text).results().filter(match -> !match.group(3).isEmpty())
+        .flatMap(match -> values.find(match.group(2)).stream()).toList();
   }
 }

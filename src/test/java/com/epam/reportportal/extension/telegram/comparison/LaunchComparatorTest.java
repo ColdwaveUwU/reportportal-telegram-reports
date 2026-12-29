@@ -4,44 +4,29 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.epam.reportportal.extension.telegram.TestDatabase;
+import com.epam.reportportal.extension.telegram.DatabaseFixture;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison.FailedTest;
 import com.epam.ta.reportportal.entity.launch.Launch;
-import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
-import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import javax.sql.DataSource;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.transaction.support.TransactionTemplate;
 
-class LaunchComparatorTest {
+class LaunchComparatorTest extends DatabaseFixture {
 
   private static final Map<String, String> LINUX = Map.of("platform", "linux", "version", "10.0.5");
   private static final List<String> ATTRIBUTES = List.of("platform", "provider", "version?");
 
-  private static EmbeddedPostgres postgres;
-  private static JdbcTemplate database;
-
   @BeforeAll
-  static void start() throws IOException {
-    postgres = TestDatabase.start();
-    new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(postgres.getPostgresDatabase());
-    database = new JdbcTemplate(postgres.getPostgresDatabase());
-  }
-
-  @AfterAll
-  static void stop() throws IOException {
-    postgres.close();
+  static void createTables() {
+    createTablesOfLaunches();
   }
 
   @BeforeEach
@@ -105,6 +90,83 @@ class LaunchComparatorTest {
     assertEquals(List.of(), comparison.newFailed());
   }
 
+  /**
+   * The message shows the last of the two failures.
+   */
+  @Test
+  void countsRepeatedNewFailureOnce() {
+    launch(1, "Desktop", "PASSED", LINUX);
+    launch(2, "Desktop", "FAILED", LINUX);
+    test(2, "repeated", "FAILED");
+    long last = test(2, "repeated", "FAILED");
+    test(2, "repeated", "PASSED");
+    long another = test(2, "another", "FAILED");
+
+    assertEquals(List.of(new FailedTest("another", "7." + another), new FailedTest("repeated", "7." + last)),
+        compare(2).newFailed());
+  }
+
+  /**
+   * Tests with the same name may have different parameters or suites. Tests without a unique id are all different.
+   */
+  @Test
+  void tellsTestsOfOneNameApart() {
+    launch(1, "Desktop", "PASSED", LINUX);
+    launch(2, "Desktop", "FAILED", LINUX);
+    for (String uniqueId : new String[]{"auto:docx", "auto:xlsx", null}) {
+      setUniqueId(test(2, "opens", "FAILED"), uniqueId);
+    }
+    long without = test(2, "opens", "FAILED");
+    setUniqueId(without, null);
+    setUniqueId(test(2, "opens", "FAILED"), String.valueOf(without));
+    assertEquals(5, compare(2).newFailed().size());
+  }
+
+  private static void setUniqueId(long test, String uniqueId) {
+    database.update("UPDATE test_item SET unique_id = ? WHERE item_id = ?", uniqueId, test);
+  }
+
+  /**
+   * Only the last retry of a test belongs to the launch: ReportPortal removes the launch from the earlier ones.
+   */
+  @Test
+  void countsOnlyLastTry() {
+    launch(1, "Desktop", "FAILED", LINUX);
+    launch(2, "Desktop", "FAILED", LINUX);
+    test(1, "passed at last", "PASSED");
+    retried(1, "passed at last");
+    long failed = test(2, "passed at last", "FAILED");
+    test(1, "fixed at last", "FAILED");
+    test(2, "fixed at last", "PASSED");
+    retried(2, "fixed at last");
+
+    LaunchComparison comparison = compare(2);
+    assertEquals(List.of(new FailedTest("passed at last", "7." + failed)), comparison.newFailed());
+    assertEquals(1, comparison.fixed());
+  }
+
+  private static void retried(long launchId, String name) {
+    database.update("UPDATE test_item SET launch_id = NULL WHERE item_id = ?", test(launchId, name, "FAILED"));
+  }
+
+  /**
+   * Creates the same index as ReportPortal has.
+   */
+  @Test
+  void comparesLargeLaunches() {
+    database.execute("CREATE INDEX IF NOT EXISTS test_item_unique_id_launch_id_idx ON test_item (unique_id, launch_id)");
+    launch(1, "Desktop", "FAILED", LINUX);
+    launch(2, "Desktop", "FAILED", LINUX);
+    database.update("INSERT INTO test_item (name, unique_id, launch_id) SELECT 'test ' || n, 'auto:' || n, launch "
+        + "FROM generate_series(1, 20000) n, generate_series(1, 2) launch");
+    database.update("INSERT INTO test_item_results SELECT item_id, (CASE WHEN (substr(unique_id, 6)::int + launch_id) % 2 "
+        + "= 0 THEN 'FAILED' ELSE 'PASSED' END)::status_enum FROM test_item");
+
+    LaunchComparison comparison = compare(2);
+    assertEquals(10_000, comparison.newFailed().size());
+    assertEquals(10_000, comparison.fixed());
+  }
+
   @Test
   void choosesLatestFinishedLaunchOfSameKind() {
     launch(1, "Desktop", "FAILED", LINUX);
@@ -113,7 +175,7 @@ class LaunchComparatorTest {
     launch(4, "Mobile", "FAILED", LINUX);
     launch(5, "Desktop", "STOPPED", LINUX);
     launch(6, "Desktop", "IN_PROGRESS", LINUX);
-    launch(7, "Desktop", "FAILED", Map.of("platform", "linux", "version", "10.0.5", "provider", "ncoc"));
+    launch(7, "Desktop", "FAILED", Map.of("platform", "linux", "version", "10.0.5", "provider", "aws"));
     launch(8, "Desktop", "FAILED", LINUX);
     database.update("UPDATE launch SET mode = 'DEBUG' WHERE id = 8");
     launch(9, "Desktop", "FAILED", LINUX);
@@ -163,7 +225,7 @@ class LaunchComparatorTest {
   void failureLeavesTransactionUsable() {
     launch(1, "Desktop", "FAILED", LINUX);
     launch(2, "Desktop", "FAILED", LINUX);
-    DataSource shared = postgres.getPostgresDatabase();
+    DataSource shared = source;
     JdbcTemplate sameTransaction = new JdbcTemplate(shared);
     LaunchComparator broken = new LaunchComparator(shared, id -> {
       sameTransaction.execute("SELECT * FROM nowhere");
@@ -184,7 +246,7 @@ class LaunchComparatorTest {
   }
 
   private static LaunchComparator comparator() {
-    return new LaunchComparator(postgres.getPostgresDatabase(), id -> Optional.of(new Launch(id)));
+    return new LaunchComparator(source, id -> Optional.of(new Launch(id)));
   }
 
   private static LaunchComparison compare(long launchId) {

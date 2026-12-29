@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+<!DOCTYPE import-control PUBLIC "-//Checkstyle//DTD ImportControl Configuration 1.4//EN" "https://checkstyle.org/dtds/import_control_1_4.dtd">
+<!-- Which packages of the plugin each one may know: only those listed before it, so there are no cycles. See CONTRIBUTING.md. -->
+<import-control pkg="com.epam.reportportal.extension.telegram" strategyOnMismatch="allowed">
+  <!-- The root package creates the parts of the plugin and knows them all. A new package has to be added to this file. -->
+  <allow pkg="com.epam.reportportal.extension.telegram" local-only="true"/>
+  <disallow pkg="com.epam.reportportal.extension.telegram"/>
+  <subpackage name="utils">
+    <allow pkg="com\.epam\.reportportal\.extension\.telegram\.utils\b.*" regex="true"/>
+  </subpackage>
+  <subpackage name="analysis">
+    <allow pkg="com\.epam\.reportportal\.extension\.telegram\.analysis\b.*" regex="true"/>
+  </subpackage>
+  <subpackage name="comparison">
+    <allow pkg="com\.epam\.reportportal\.extension\.telegram\.(utils|comparison)\b.*" regex="true"/>
+  </subpackage>
+  <subpackage name="template">
+    <allow pkg="com\.epam\.reportportal\.extension\.telegram\.(utils|template)\b.*" regex="true"/>
+  </subpackage>
+  <subpackage name="launch">
+    <allow pkg="com\.epam\.reportportal\.extension\.telegram\.(utils|comparison|template|launch)\b.*" regex="true"/>
+  </subpackage>
+  <subpackage name="condition">
+    <allow pkg="com\.epam\.reportportal\.extension\.telegram\.(utils|template|launch|condition)\b.*" regex="true"/>
+  </subpackage>
+  <subpackage name="rule">
+    <allow pkg="com\.epam\.reportportal\.extension\.telegram\.(utils|analysis|template|launch|condition|rule)\b.*" regex="true"/>
+  </subpackage>
+  <subpackage name="message">
+    <allow pkg="com\.epam\.reportportal\.extension\.telegram\.(utils|comparison|template|launch|condition|rule|message)\b.*" regex="true"/>
+  </subpackage>
+  <subpackage name="sender">
+    <allow pkg="com\.epam\.reportportal\.extension\.telegram\.(utils|template|launch|condition|rule|message|sender)\b.*" regex="true"/>
+  </subpackage>
+  <subpackage name="command">
+    <allow pkg="com\.epam\.reportportal\.extension\.telegram\.(utils|template|launch|condition|rule|message|sender|command)\b.*" regex="true"/>
+  </subpackage>
+  <subpackage name="event">
+    <allow pkg="com\.epam\.reportportal\.extension\.telegram\.(utils|analysis|template|launch|condition|rule|message|sender|info|event)\b.*" regex="true"/>
+  </subpackage>
+  <subpackage name="info">
+    <allow pkg="com\.epam\.reportportal\.extension\.telegram\.(utils|info)\b.*" regex="true"/>
+  </subpackage>
+</import-control>

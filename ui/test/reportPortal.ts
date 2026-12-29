@@ -1,22 +1,25 @@
 import React from 'react';
 
-import {
-  DefectTypes,
-  ExtensionProps,
-  Launch,
-  LaunchValues,
-  Rule,
-  RuleDetails,
-} from '../src/components/common/types';
+import contract from '../../src/test/resources/contract.json';
+import { RuleDetails } from '../src/components/rules/ruleSettings';
+import { Launch, Rule } from '../src/components/rules/types';
+import { DefectTypes, ExtensionProps, LaunchValues, Preview } from '../src/components/types';
 
 const API = '/api/v1';
+const COMMAND = /^\/api\/v1\/plugin\/([^/]+)\/([^/]+)\/common\/([^/]+)$/;
 
-/** What the server sends by an empty template. */
+/**
+ * Requests to unknown URLs. The page may hide such an error, so setup.ts checks this list after
+ * every test.
+ */
+export const strayRequests: string[] = [];
+
+/** The default message of the server. */
 export const SERVER_TEMPLATE = '<b>LAUNCH FINISHED:</b>\n{name}\n';
 
 export const SERVER_REPLY = 'Triage is done: {name}';
 
-/** What the server takes for a rule that says nothing. */
+/** The defaults of the server. */
 export const SERVER_DEFAULTS = {
   comparedBy: ['platform', 'version?'],
   analysisQuietMinutes: 4,
@@ -75,20 +78,22 @@ interface State {
   project: string;
   values: LaunchValues;
   defectTypes: DefectTypes;
+  /** Fields to replace in the answer to previewMessage. */
+  preview: Partial<Preview>;
   pageSize: number;
-  /** Whether the rules were encrypted by another key. */
+  /** Whether the server cannot decrypt the chats, for example because the key has changed. */
   unreadable: boolean;
-  /** Chats that cannot be told by what they are encrypted to. */
-  chats: { [hidden: string]: string };
+  /** The real chats for encrypted values that do not contain them. */
+  chats: { [encrypted: string]: string };
 }
 
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
-/** Marks a value as the server does with an encrypted one; here it can still be read. */
-export const hide = (value: unknown) =>
-  String(value).startsWith('enc:') ? String(value) : `enc:${value}`;
+/** Adds the mark of an encrypted value. Unlike on the server, the value stays readable. */
+export const encrypt = (value: unknown) =>
+  String(value).startsWith(contract.encryptedMark) ? String(value) : contract.encryptedMark + value;
 
-/** Answers as ReportPortal and the server of the plugin do, and keeps what it was asked for. */
+/** A fake ReportPortal with the plugin. It answers requests and records them. */
 export const createReportPortal = (given: Partial<State> = {}) => {
   const state: State = {
     rules: [makeRule()],
@@ -102,14 +107,17 @@ export const createReportPortal = (given: Partial<State> = {}) => {
     project: 'demo',
     values: { name: 'Desktop Tests' },
     defectTypes: {},
+    preview: {},
     pageSize: 30,
     unreadable: false,
     chats: {},
     ...given,
   };
   const requests: Request[] = [];
+  /** The actions sent to the ReportPortal store. */
+  const dispatched: unknown[] = [];
   const held: { request: Request; release: () => void }[] = [];
-  /** Tests put here what has to fail or to wait. */
+  /** Tests set here which requests fail or wait. */
   const control = {
     fails: (request: Request): string => (request.url ? '' : ''),
     holds: (request: Request): boolean => !request.url,
@@ -145,7 +153,7 @@ export const createReportPortal = (given: Partial<State> = {}) => {
     return `${text} / launch ${data.launchId}${copied ? `\n\n<code>${copied}</code>` : ''}`;
   };
 
-  const preview = (data: any) => ({
+  const preview = (data: any): Preview => ({
     message: fill(data),
     length: 20,
     limit: 5000,
@@ -159,48 +167,25 @@ export const createReportPortal = (given: Partial<State> = {}) => {
     settings: Object.fromEntries(
       Object.entries(SERVER_DEFAULTS).map(([name, value]) => [name, data[name] ?? value])
     ),
+    ...state.preview,
   });
 
-  const answer = ({ method, url, data }: Request): unknown => {
-    const { pathname, searchParams } = new URL(url, 'http://localhost');
-    const path = pathname.slice(`${API}/${state.project}/`.length);
-    if (path === 'settings/notification' && method === 'get') {
-      return state.rules;
-    }
-    if (path === 'settings/notification') {
-      state.rules =
-        method === 'put'
-          ? state.rules.map((rule) => (rule.id === data.id ? data : rule))
-          : [...state.rules, { ...data, id: state.rules.length + 100 }];
-      return {};
-    }
-    if (path.startsWith('settings/notification/')) {
-      state.rules = state.rules.filter(({ id }) => id !== Number(path.split('/')[2]));
-      return {};
-    }
-    switch (path) {
-      case 'launch':
-        return findLaunches(searchParams);
-      case 'launch/names':
-        return state.launchNames;
-      case 'launch/attribute/keys':
-        return state.attributeKeys.filter((key) =>
-          key.includes(searchParams.get('filter.cnt.attributeKey') as string)
-        );
-      case 'launch/attribute/values':
-        return state.attributeValues;
+  const answerCommand = (command: string, data: any): unknown => {
+    switch (command) {
       case 'previewMessage':
         return preview(data);
       case 'hideSecrets':
         return Object.fromEntries(
-          Object.entries<string>(data).map(([name, value]) => [name, hide(value)])
+          Object.entries<string>(data).map(([name, value]) => [name, encrypt(value)])
         );
       case 'showChats':
         return {
           chats: Object.fromEntries(
             data.chatIds.map((chat: string) => [
               chat,
-              state.unreadable ? '' : state.chats[chat] || chat.slice(4),
+              state.unreadable
+                ? ''
+                : state.chats[chat] || chat.slice(contract.encryptedMark.length),
             ])
           ),
         };
@@ -213,13 +198,81 @@ export const createReportPortal = (given: Partial<State> = {}) => {
           failed: {},
         };
       default:
+        throw new Error(`The plugin has no command ${command}`);
+    }
+  };
+
+  /**
+   * Turns a request into a route like "get launch/names". Throws an error for a URL that
+   * ReportPortal does not have.
+   */
+  const findRoute = ({ method, url }: Request) => {
+    const { pathname } = new URL(url, 'http://localhost');
+    const [, project, plugin, command] = COMMAND.exec(pathname) || [];
+    if (command && project === state.project && plugin === contract.plugin) {
+      return `${method} plugin/${command}`;
+    }
+    const start = `${API}/${state.project}/`;
+    if (command || !pathname.startsWith(start)) {
+      throw new Error(`There is no address ${url}`);
+    }
+    return `${method} ${pathname.slice(start.length)}`;
+  };
+
+  const answer = (route: string, { url, data }: Request): unknown => {
+    const { searchParams } = new URL(url, 'http://localhost');
+    const [, deleted] = /^delete settings\/notification\/(\d+)$/.exec(route) || [];
+    if (deleted) {
+      state.rules = state.rules.filter(({ id }) => id !== Number(deleted));
+      return {};
+    }
+    if (route.startsWith('put plugin/')) {
+      return answerCommand(route.slice('put plugin/'.length), data);
+    }
+    switch (route) {
+      case 'get settings/notification':
+        return state.rules;
+      case 'put settings/notification':
+        state.rules = state.rules.map((rule) => (rule.id === data.id ? data : rule));
+        return { message: 'Notification rule was updated successfully.' };
+      case 'post settings/notification': {
+        const id = state.rules.length + 100;
+        state.rules = [...state.rules, { ...data, id }];
+        return { id };
+      }
+      case 'get launch':
+        return findLaunches(searchParams);
+      case 'get launch/names':
+        return state.launchNames;
+      case 'get launch/attribute/keys':
+        return state.attributeKeys.filter((key) =>
+          key.includes(searchParams.get('filter.cnt.attributeKey') as string)
+        );
+      case 'get launch/attribute/values':
+        return state.attributeValues;
+      case 'put project':
         return {};
+      default:
+        throw new Error(`ReportPortal does not answer to "${route}"`);
+    }
+  };
+
+  const guard = <Answer>(ask: () => Answer) => {
+    try {
+      return ask();
+    } catch (reason) {
+      strayRequests.push((reason as Error).message);
+      throw reason;
     }
   };
 
   const fetch = async (url: string, params?: { method: string; data?: unknown }): Promise<any> => {
     const request = { method: params?.method || 'get', url, data: copy(params?.data ?? null) };
     requests.push(request);
+    /**
+     * The route is found before the wait, because a test may switch to another project meanwhile.
+     */
+    const route = guard(() => findRoute(request));
     if (control.holds(request)) {
       await new Promise<void>((release) => {
         held.push({ request, release });
@@ -229,14 +282,14 @@ export const createReportPortal = (given: Partial<State> = {}) => {
     if (failure) {
       throw new Error(failure);
     }
-    return copy(answer(request));
+    return copy(guard(() => answer(route, request)));
   };
 
   const props: ExtensionProps = {
     lib: {
       React,
       useSelector: (selector) => selector(state),
-      useDispatch: () => () => {},
+      useDispatch: () => (action) => dispatched.push(action),
       useIntl: () => ({ formatMessage: ({ defaultMessage }) => defaultMessage }),
     },
     selectors: {
@@ -246,7 +299,13 @@ export const createReportPortal = (given: Partial<State> = {}) => {
       isAdminSelector: () => state.isAdmin,
       defectTypesSelector: () => state.defectTypes,
     },
-    actions: { updateConfigurationAttributesAction: () => ({}) },
+    actions: {
+      /** The real action reads the change in the same way. */
+      updateConfigurationAttributesAction: (project) => ({
+        type: 'updateConfigurationAttributes',
+        payload: (project as { configuration: { attributes: unknown } }).configuration.attributes,
+      }),
+    },
     utils: {
       fetch,
       URLS: {
@@ -261,7 +320,8 @@ export const createReportPortal = (given: Partial<State> = {}) => {
         notification: (project) => `${API}/${project}/settings/notification`,
         notificationById: (project, id) => `${API}/${project}/settings/notification/${id}`,
         projectByName: (project) => `${API}/${project}/project`,
-        pluginCommandCommon: (project, plugin, command) => `${API}/${project}/${command}`,
+        pluginCommandCommon: (project, plugin, command) =>
+          `${API}/plugin/${project}/${plugin}/common/${command}`,
       },
     },
   };
@@ -270,11 +330,12 @@ export const createReportPortal = (given: Partial<State> = {}) => {
     state,
     props,
     requests,
+    dispatched,
     control,
-    /** Lets the waiting requests go on. */
+    /** Continues the waiting requests. */
     release: () => held.splice(0).forEach(({ release }) => release()),
     held,
-    /** The bodies of the requests to an address that ends so. */
+    /** Returns the bodies of the requests whose URL has this ending. */
     getSent: (method: string, end: string) =>
       requests
         .filter((request) => request.method === method && request.url.endsWith(end))

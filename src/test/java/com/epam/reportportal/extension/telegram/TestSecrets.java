@@ -4,7 +4,7 @@ import com.epam.reportportal.extension.telegram.rule.RuleSecrets;
 import org.jasypt.encryption.pbe.StandardPBEStringEncryptor;
 
 /**
- * The encryption as ReportPortal sets it up.
+ * The encryption with the settings of ReportPortal.
  */
 public final class TestSecrets {
 

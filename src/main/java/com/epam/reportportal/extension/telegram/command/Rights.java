@@ -7,34 +7,69 @@ import com.epam.ta.reportportal.commons.ReportPortalUser;
 import com.epam.ta.reportportal.entity.project.ProjectRole;
 import com.epam.ta.reportportal.entity.user.UserRole;
 import java.util.Objects;
+import java.util.function.Supplier;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
- * Looks at the role of a user: ReportPortal lets every user of a project run any command of a plugin.
+ * Checks what the current user may do. ReportPortal lets every user of a project run any command of a plugin, so the
+ * commands check the role themselves.
  */
-final class Rights {
+public class Rights {
 
-  private Rights() {
+  private final Supplier<ReportPortalUser> currentUser;
+
+  /**
+   * @param currentUser gives the user who runs the command, or null when the user is not known
+   */
+  public Rights(Supplier<ReportPortalUser> currentUser) {
+    this.currentUser = currentUser;
+  }
+
+  public static Rights ofCurrentUser() {
+    return new Rights(Rights::findCurrentUser);
+  }
+
+  private static ReportPortalUser findCurrentUser() {
+    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+    return authentication != null && authentication.getPrincipal() instanceof ReportPortalUser user ? user : null;
   }
 
   /**
-   * @param lowest the lowest role in the project that will do; an administrator needs none
+   * Tells whether the user may change the rules of a project in ReportPortal.
    */
-  static boolean hasRole(ReportPortalUser user, Object projectId, ProjectRole lowest) {
+  boolean mayChangeRules(Long projectId) {
+    return hasRole(projectId, ProjectRole.PROJECT_MANAGER);
+  }
+
+  void checkMayChangeRules(Long projectId) {
+    if (!mayChangeRules(projectId)) {
+      throw new ReportPortalException(ACCESS_DENIED, "The rules are changed by a manager of the project");
+    }
+  }
+
+  void checkMaySendReports(Long projectId) {
+    if (!hasRole(projectId, ProjectRole.MEMBER)) {
+      throw new ReportPortalException(ACCESS_DENIED, "A report is sent by a member of the project");
+    }
+  }
+
+  /**
+   * ReportPortal never shows launches in the debug mode to operators.
+   */
+  void checkMaySeeDebugLaunches(Long projectId) {
+    if (!hasRole(projectId, ProjectRole.CUSTOMER)) {
+      throw new ReportPortalException(ACCESS_DENIED, "An operator does not see launches in the debug mode");
+    }
+  }
+
+  /**
+   * @param lowest the lowest project role that is enough; an administrator needs no role
+   */
+  private boolean hasRole(Long projectId, ProjectRole lowest) {
+    ReportPortalUser user = currentUser.get();
     return user != null && (user.getUserRole() == UserRole.ADMINISTRATOR || user.getProjectDetails().values().stream()
         .anyMatch(details -> Objects.equals(details.getProjectId(), projectId) && details.getProjectRole() != null
             && details.getProjectRole().sameOrHigherThan(lowest)));
-  }
-
-  /**
-   * Those who may change the rules of a project in ReportPortal.
-   */
-  static boolean mayChangeRules(ReportPortalUser user, Object projectId) {
-    return hasRole(user, projectId, ProjectRole.PROJECT_MANAGER);
-  }
-
-  static void checkMayChangeRules(ReportPortalUser user, Object projectId) {
-    if (!mayChangeRules(user, projectId)) {
-      throw new ReportPortalException(ACCESS_DENIED, "The rules are changed by a manager of the project");
-    }
   }
 }

@@ -1,60 +1,42 @@
-import { findRule } from '../settings/rules';
-import { ExtensionProps, Preview, Rule, RuleDetails, SendResult } from './types';
-import { getLaunchLink, isHidden } from './utils';
+import { PLUGIN } from '../rules/plugin';
+import { findRule } from '../rules/rule';
+import { getPreviewed, isEncrypted, RuleDetails, tidyDetails } from '../rules/ruleSettings';
+import { Rule } from '../rules/types';
+import { LaunchPage, Portal, Preview, SendResult } from '../types';
+import { getLaunchLink } from '../utils';
 
-type Utils = ExtensionProps['utils'];
+/** All requests of the page are in this file. Nothing else calls "fetch" or builds a URL. */
+
+/** The commands of the plugin that the page runs. The tests compare them with contract.json. */
+export const COMMANDS = [
+  'previewMessage',
+  'sendReport',
+  'sendReply',
+  'hideSecrets',
+  'showChats',
+] as const;
+type Command = (typeof COMMANDS)[number];
+
+/** What a request needs: the HTTP client of ReportPortal and the project. */
+type Server = Pick<Portal, 'utils' | 'project'>;
 type Secrets = Pick<RuleDetails, 'apiKey' | 'chatId'>;
 
-const TEXTS = [
-  'apiKey',
-  'messageTemplate',
-  'condition',
-  'timeZone',
-  'language',
-  'failureLine',
-  'triageText',
-  'triageReply',
-];
-const SWITCHES = ['automatic', 'triage'];
-const MINUTES = ['analysisQuietMinutes', 'analysisLimitMinutes'];
+const LAUNCHES_QUERY =
+  'page.size=30&page.sort=startTime%2Cnumber%2CDESC&filter.ne.status=IN_PROGRESS';
 
-/** Brings a setting to the type the form works with; nothing when the server takes its default for such a value. */
-const tidyDetail = (name: string, value: unknown): unknown => {
-  if (value === null) {
-    return undefined;
-  }
-  if (TEXTS.includes(name)) {
-    return name !== 'condition' || String(value).trim() ? String(value) : undefined;
-  }
-  if (MINUTES.includes(name)) {
-    return String(value).trim() && Number.isFinite(Number(value)) ? Number(value) : undefined;
-  }
-  if (SWITCHES.includes(name)) {
-    return String(value).trim() === 'true' || undefined;
-  }
-  if (name === 'comparedBy') {
-    return Array.isArray(value) ? value.map(String) : undefined;
-  }
-  if (name === 'telegramOptions') {
-    return typeof value === 'object' && !Array.isArray(value) ? value : undefined;
-  }
-  return value;
-};
+const runCommand = <Answer>(
+  { utils: { fetch, URLS }, project }: Server,
+  command: Command,
+  data: unknown
+) => fetch<Answer>(URLS.pluginCommandCommon(project, PLUGIN, command), { method: 'put', data });
 
-/** ReportPortal checks no types in the details, so a rule saved by something else than the form may have any. */
-const tidyDetails = (details: RuleDetails | null): RuleDetails => ({
-  ...Object.fromEntries(
-    Object.entries(details || {})
-      .map(([name, value]) => [name, tidyDetail(name, value)])
-      .filter(([, value]) => value !== undefined)
-  ),
-  chatId: String(details?.chatId ?? ''),
-});
-
-/** The server gives the rules in no order, and one that has been changed moves: here they go as they were created. */
+/**
+ * Keeps only the Telegram rules and sorts them by id. The server returns rules in any order, and a
+ * saved rule changes its place.
+ */
 const tidyRules = (rules: Rule[]) =>
   rules
-    .filter(({ type }) => type === 'telegram')
+    .filter(({ type }) => type === PLUGIN)
     .sort((one, other) => Number(one.id) - Number(other.id))
     .map((rule) => ({
       ...rule,
@@ -63,81 +45,133 @@ const tidyRules = (rules: Rule[]) =>
       ruleDetails: tidyDetails(rule.ruleDetails),
     }));
 
-export const fetchRules = ({ fetch, URLS }: Utils, project: string) =>
-  fetch<Rule[]>(URLS.notification(project)).then(tidyRules);
+const readRules = ({ utils: { fetch, URLS }, project }: Server) =>
+  fetch<Rule[]>(URLS.notification(project));
 
-/** Puts the chats themselves in the rules; only for those who may change them. A chat that cannot be read is empty. */
-export const showChats = async ({ fetch, URLS }: Utils, project: string, rules: Rule[]) => {
-  const chatIds = rules.map(({ ruleDetails }) => ruleDetails.chatId || '').filter(isHidden);
+export const fetchRules = (server: Server) => readRules(server).then(tidyRules);
+
+/** Creates or updates a rule and returns its id. The secrets must be encrypted already. */
+export const writeRule = async ({ utils: { fetch, URLS }, project }: Server, rule: Rule) => {
+  const answer = await fetch<{ id?: number } | null>(URLS.notification(project), {
+    method: rule.id ? 'put' : 'post',
+    data: rule,
+  });
+  return rule.id || answer?.id;
+};
+
+export const removeRule = ({ utils: { fetch, URLS }, project }: Server, id: number) =>
+  fetch(URLS.notificationById(project, id), { method: 'delete' });
+
+/**
+ * Replaces the encrypted chats of the rules with the real ones. Only users who may edit rules can
+ * do this. If the server cannot decrypt a chat, it becomes empty.
+ */
+export const showChats = async (server: Server, rules: Rule[]) => {
+  const chatIds = rules.map(({ ruleDetails }) => ruleDetails.chatId || '').filter(isEncrypted);
   if (!chatIds.length) {
     return rules;
   }
-  const { chats } = await fetch<{ chats: { [hidden: string]: string } }>(
-    URLS.pluginCommandCommon(project, 'telegram', 'showChats'),
-    { method: 'put', data: { chatIds } }
+  const { chats } = await runCommand<{ chats: { [encrypted: string]: string } }>(
+    server,
+    'showChats',
+    {
+      chatIds,
+    }
   );
   return rules.map((rule) => {
     const { chatId = '' } = rule.ruleDetails;
-    return isHidden(chatId)
+    return isEncrypted(chatId)
       ? { ...rule, ruleDetails: { ...rule.ruleDetails, chatId: chats[chatId] || '' } }
       : rule;
   });
 };
 
-/** Gives a rule these secrets encrypted, which has to be done before ReportPortal gets it. */
-const hide = async ({ fetch, URLS }: Utils, project: string, rule: Rule, secrets: Secrets) => ({
+/**
+ * Replaces the given secrets of a rule with encrypted ones. This must happen before the rule is
+ * sent to ReportPortal, which shows rules to every user of the project.
+ */
+const encrypt = async (server: Server, rule: Rule, secrets: Secrets) => ({
   ...rule,
   ruleDetails: {
     ...rule.ruleDetails,
-    ...(await fetch<Secrets>(URLS.pluginCommandCommon(project, 'telegram', 'hideSecrets'), {
-      method: 'put',
-      data: secrets,
-    })),
+    ...(await runCommand<Secrets>(server, 'hideSecrets', secrets)),
   },
 });
 
-/** Encrypts the bot token and the chat of a rule; the server refuses one that is encrypted and cannot be read. */
-export const hideSecrets = (utils: Utils, project: string, rule: Rule) => {
+/**
+ * Encrypts the bot token and the chat of a rule. Values that are already encrypted stay valid. The
+ * server refuses an encrypted value that it cannot decrypt.
+ */
+export const hideSecrets = (server: Server, rule: Rule) => {
   const { apiKey, chatId } = rule.ruleDetails;
-  return hide(utils, project, rule, { apiKey, chatId });
+  return encrypt(server, rule, { apiKey, chatId });
 };
 
-/** A rule made through the API may have them as plain text, and of any type. */
+/**
+ * The secrets that are still plain text. A rule created through the API may have them, and their
+ * type can be wrong too.
+ */
 const findPlainSecrets = (details: RuleDetails | null): Secrets =>
   Object.fromEntries(
     Object.entries({ apiKey: details?.apiKey, chatId: details?.chatId }).filter(
-      ([, value]) => value && !isHidden(String(value).trim())
+      ([, value]) => value && !isEncrypted(String(value).trim())
     )
   );
 
 /**
- * Makes one change in a rule and keeps the rest of it: the rule is read anew, since it may have been edited after the
- * list was opened. Returns the rules as they are then.
+ * Changes one thing in a rule and returns all the rules. The rule is loaded again first: a
+ * colleague may have edited it after the list was loaded.
  */
 export const changeRule = async (
-  utils: Utils,
-  project: string,
+  server: Server,
   id: number | undefined,
   change: (rule: Rule) => Rule
 ) => {
-  const { fetch, URLS } = utils;
-  const rules = await fetch<Rule[]>(URLS.notification(project));
+  const rules = await readRules(server);
   const rule = findRule(rules, id);
   const plain = findPlainSecrets(rule.ruleDetails);
   const changed = Object.keys(plain).length
-    ? await hide(utils, project, change(rule), plain)
+    ? await encrypt(server, change(rule), plain)
     : change(rule);
-  await fetch(URLS.notification(project), { method: 'put', data: changed });
+  await writeRule(server, changed);
   return tidyRules(rules.map((item) => (item === rule ? changed : item)));
 };
 
-/** The addresses of the search are built by ReportPortal, which puts the text there as it is. */
-export const findAttributeKeys = ({ fetch, URLS }: Utils, project: string, text: string) =>
+/**
+ * Changes the notification switches of the project. Returns the change in the form that the
+ * ReportPortal store expects.
+ */
+export const writeSwitches = async (
+  { utils: { fetch, URLS }, project }: Server,
+  attributes: { [name: string]: string }
+) => {
+  const changes = { configuration: { attributes } };
+  await fetch(URLS.projectByName(project), { method: 'put', data: changes });
+  return changes;
+};
+
+export const fetchLaunchNames = ({ utils: { fetch, URLS }, project }: Server) =>
+  fetch<string[]>(URLS.launchesExistingNames(project));
+
+/**
+ * Loads one page of finished launches, the newest first. The filter is either empty or starts with
+ * "&".
+ */
+export const fetchLaunches = (
+  { utils: { fetch, URLS }, project }: Server,
+  filter: string,
+  page: number
+) =>
+  fetch<LaunchPage>(
+    `${URLS.launches(project).split('?')[0]}?page.page=${page}&${LAUNCHES_QUERY}${filter}`
+  );
+
+/** ReportPortal builds these URLs and does not encode the text, so it is encoded here. */
+export const findAttributeKeys = ({ utils: { fetch, URLS }, project }: Server, text: string) =>
   fetch<string[]>(URLS.launchAttributeKeysSearch(project)(encodeURIComponent(text)));
 
 export const findAttributeValues = (
-  { fetch, URLS }: Utils,
-  project: string,
+  { utils: { fetch, URLS }, project }: Server,
   key: string,
   text: string
 ) =>
@@ -145,30 +179,46 @@ export const findAttributeValues = (
     URLS.launchAttributeValuesSearch(project, encodeURIComponent(key))(encodeURIComponent(text))
   );
 
-/** Tells why a condition is not understood; nothing when it is. */
-export const checkCondition = ({ fetch, URLS }: Utils, project: string, condition: string) =>
-  fetch<Preview>(URLS.pluginCommandCommon(project, 'telegram', 'previewMessage'), {
-    method: 'put',
-    data: { condition },
-  }).then(({ conditionProblem }) => conditionProblem);
+/**
+ * Asks the server for the message of a rule, or for its reply. Without a launch, the server only
+ * checks the settings.
+ */
+export const fetchPreview = (
+  server: Server,
+  launchId: string,
+  details: RuleDetails,
+  isReply: boolean
+) =>
+  runCommand<Preview>(server, 'previewMessage', {
+    ...getPreviewed(details, isReply),
+    ...(isReply && { reply: true }),
+    launchId,
+    launchLink: getLaunchLink(server.project, launchId),
+  });
 
-/** What is sent about a launch: the message by a template, or the reply by a text. That of the rule is used without them. */
+/** Returns why a condition is not understood, or an empty string. */
+export const checkCondition = (server: Server, condition: string) =>
+  runCommand<Preview>(server, 'previewMessage', { condition }).then(
+    ({ conditionProblem }) => conditionProblem
+  );
+
+/**
+ * A message has a template, a reply has a text. If it is empty, the server uses the one saved in
+ * the rule.
+ */
 type Report = { template: string } | { text: string };
 
-/** Sends the report of a launch to the chat of a rule, or the reply that its triage is done. */
+/** Sends the message about a launch, or the reply after the triage, to the chat of a rule. */
 export const sendReport = async (
-  { fetch, URLS }: Utils,
-  project: string,
+  server: Server,
   launchId: string,
   ruleId: string,
   report: Report
 ) => {
-  const { sent, failed } = await fetch<SendResult>(
-    URLS.pluginCommandCommon(project, 'telegram', 'text' in report ? 'sendReply' : 'sendReport'),
-    {
-      method: 'put',
-      data: { launchId, ruleId, ...report, launchLink: getLaunchLink(project, launchId) },
-    }
+  const { sent, failed } = await runCommand<SendResult>(
+    server,
+    'text' in report ? 'sendReply' : 'sendReport',
+    { launchId, ruleId, ...report, launchLink: getLaunchLink(server.project, launchId) }
   );
   const reasons = Object.entries(failed).map(([rule, reason]) => `${rule}: ${reason}`);
   if (reasons.length) {

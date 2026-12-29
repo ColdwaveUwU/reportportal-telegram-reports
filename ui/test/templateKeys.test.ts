@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  getAttributeKey,
   getTypedKey,
   groupKeys,
   isInWholeKey,
+  listAttributes,
   putKey,
-} from '../src/components/common/templateKeys';
+} from '../src/components/settings/controls/templateKeys';
 
 const TYPES = { PRODUCT_BUG: [{ locator: 'pb001', longName: 'Product Bug' }] };
 const VALUES = {
@@ -74,5 +76,13 @@ describe('a key at the cursor', () => {
     expect(putKey('{na?} x', [3, 3], 'number').text).toBe('{number?} x');
     expect(putKey('{start|HH:mm} x', [3, 3], 'endTime').text).toBe('{endTime|HH:mm} x');
     expect(putKey('{#fi', [4, 4], 'fixed').text).toBe('{#fixed}');
+  });
+});
+
+describe('the attributes of a launch', () => {
+  it('are told from the value that has all of them at once', () => {
+    const values = { attributes: 'os:mac', 'attributes.os': 'mac', name: 'Web' };
+    expect(listAttributes(values)).toEqual(['os']);
+    expect(getAttributeKey('os')).toBe('attributes.os');
   });
 });

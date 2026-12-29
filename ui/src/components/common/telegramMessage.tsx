@@ -1,3 +1,4 @@
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- not a hook: it only builds elements
 import { createElement, ReactNode } from 'react';
 
 const TAGS: { [tag: string]: string } = {
@@ -34,16 +35,16 @@ const toNodes = (parent: Node): ReactNode[] =>
       tag === 'a' && /^https?:\/\//i.test(href)
         ? { href, target: '_blank', rel: 'noopener noreferrer' }
         : {};
-    // eslint-disable-next-line react/no-array-index-key
+    // eslint-disable-next-line react/no-array-index-key -- the parts of a text have no state and no id
     return createElement(tag, { key: index, ...link }, ...toNodes(node));
   });
 
-/** Telegram knows four named entities and shows any other as it is written. */
+/** Telegram supports only four named entities. It shows any other one as plain text. */
 const UNKNOWN_ENTITY = /&(?!(?:lt|gt|amp|quot);|#\d+;|#x[\da-f]+;)/gi;
 
 /**
- * Shows the HTML of a message. A template is written by any manager of the project, so only the tags of Telegram and
- * web links are taken from it, never the markup itself.
+ * Shows the HTML of a message as Telegram would. Any project manager can write a template, so its
+ * HTML is not trusted. Only Telegram tags and web links are kept, and the elements are built anew.
  */
 export const TelegramMessage = ({ html }: { html: string }) => (
   <>

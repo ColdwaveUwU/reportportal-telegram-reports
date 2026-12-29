@@ -1,21 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
-import { Rule } from '../src/components/common/types';
+import { getAttributesFilter, isLaunchOfRule } from '../src/components/rules/launches';
+import { formatOption, parseOption } from '../src/components/rules/options';
 import {
-  CONDITIONS,
   copyRule,
   createRule,
   describeRule,
   findMistakes,
   findTokenSource,
   findTwin,
-  formatOption,
-  getAttributesFilter,
-  isLaunchOfRule,
   NAME_LIMIT,
-  parseOption,
-  SEND_CASES,
-} from '../src/components/settings/rules';
+} from '../src/components/rules/rule';
+import { CONDITIONS, SEND_CASES } from '../src/components/rules/sendCase';
+import { Rule } from '../src/components/rules/types';
 import { makeLaunch, makeRule } from './reportPortal';
 
 const LINUX = { key: 'platform', value: 'linux' };
@@ -88,21 +85,32 @@ describe('a new rule', () => {
   });
 
   it('does not report by itself, whatever it is made from', () => {
-    [createRule(), createRule(makeRule()), copyRule(makeRule())].forEach(({ ruleDetails }) =>
+    [createRule(), createRule(makeRule()), copyRule(makeRule(), [])].forEach(({ ruleDetails }) =>
       expect(ruleDetails.automatic).toBeUndefined()
     );
   });
 
   it('gets a name ReportPortal can keep when it is a copy', () => {
-    expect(copyRule(makeRule())).toMatchObject({ ruleName: 'Nightly copy' });
-    expect(copyRule(makeRule())).not.toHaveProperty('id');
-    const { ruleName } = copyRule(makeRule({ ruleName: 'я'.repeat(NAME_LIMIT) }));
+    expect(copyRule(makeRule(), [])).toMatchObject({ ruleName: 'Nightly copy' });
+    expect(copyRule(makeRule(), [])).not.toHaveProperty('id');
+    const { ruleName } = copyRule(makeRule({ ruleName: 'я'.repeat(NAME_LIMIT) }), []);
     expect(ruleName).toBe(`${'я'.repeat(50)} copy`);
+  });
+
+  it('gets the first name that no other rule has when it is a copy', () => {
+    const copy = (name: string, names: string[]) =>
+      copyRule(makeRule({ ruleName: name }), names).ruleName;
+    expect(copy('Nightly', ['Nightly', 'nightly COPY'])).toBe('Nightly copy 2');
+    expect(copy('Nightly', ['Nightly copy', 'Nightly copy 2', 'Nightly copy 4'])).toBe(
+      'Nightly copy 3'
+    );
+    const long = '🟢'.repeat(NAME_LIMIT);
+    expect(copy(long, [`${'🟢'.repeat(50)} copy`])).toBe(`${'🟢'.repeat(48)} copy 2`);
   });
 });
 
 describe('findTwin', () => {
-  /** As service-api returns a rule: with fields the form does not have, in an order of its own. */
+  /** A rule as service-api returns it: with extra fields and in another order. */
   const fromServer = ({ ruleDetails, launchNames, attributes, ...rule }: Rule) =>
     ({
       ...Object.fromEntries(Object.entries(rule).reverse()),
@@ -150,7 +158,7 @@ describe('findTwin', () => {
     attributes: [LINUX, NIGHTLY],
     details: { telegramOptions: { protect_content: true } },
   });
-  /** As the form makes it: the same settings in another order, with some left empty. */
+  /** The same rule as the form creates it: in another order and with empty settings. */
   const { automatic, chatId, ...rest } = rule.ruleDetails;
   const twin = {
     ...rule,

@@ -1,0 +1,86 @@
+.code {
+  display: block;
+  font-family: Menlo, Consolas, monospace;
+  resize: vertical;
+}
+
+.names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+/* Must stay below .names to override its margin. */
+.chips {
+  margin: 8px 0 0;
+}
+
+.name {
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid #c1c7d0;
+  border-radius: 3px;
+  background: #f5f7fa;
+  color: inherit;
+  font: 12px/18px Menlo, Consolas, monospace;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+.hint {
+  margin: 0 0 16px;
+}
+
+.sample {
+  padding: 2px 10px;
+  border: 1px solid #00829b;
+  border-radius: 3px;
+  background: #fff;
+  color: #00829b;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+.keys {
+  max-height: 360px;
+  margin-bottom: 16px;
+  padding: 12px 12px 0;
+  overflow-y: auto;
+  border: 1px solid #e3e7ec;
+  border-radius: 3px;
+  background: #fff;
+}
+
+.group {
+  flex-basis: 100%;
+  font-weight: 600;
+}
+
+.first {
+  border-color: #00829b;
+  background: #e5f3f5;
+}
+
+.value {
+  display: inline-block;
+  max-width: 200px;
+  margin-left: 8px;
+  overflow: hidden;
+  color: #6b7280;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
+}

@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config';
 
-/** The styles have nothing to do with how the components work. */
+/** Replaces style sheets with empty ones: the tests do not need them. */
 const noStyles = {
   name: 'no-styles',
   enforce: 'pre',

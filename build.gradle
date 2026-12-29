@@ -1,10 +1,10 @@
 /* Modified: part of reportportal-telegram-reports, based on plugin-telegram 1.1.0 by EPAM Systems. */
 plugins {
-    id "io.spring.dependency-management" version "1.1.7"
     id 'java'
+    id 'checkstyle'
     id 'maven-publish'
-    id 'com.github.johnrengelman.shadow' version '8.1.1'
-    id "com.github.node-gradle.node" version "2.2.1"
+    id 'io.spring.dependency-management' version '1.1.7'
+    id 'com.github.node-gradle.node' version '7.1.0'
 }
 
 group = 'io.github.coldwaveuwu'
@@ -15,28 +15,26 @@ java {
     withSourcesJar()
 }
 
+/* The interface is built by a Node.js of its own, with the versions of the packages that package-lock.json has. */
 node {
     version = '20.11.0'
-    npmVersion = '10.2.4'
     download = true
-    workDir = file("${project.buildDir}/ui")
-    nodeModulesDir = file("${project.rootDir}/ui")
+    workDir = layout.buildDirectory.dir('ui')
+    nodeProjectDir = file('ui')
+    npmInstallCommand = 'ci'
 }
 
 npm_run_build {
-    inputs.files fileTree("ui/src")
-    inputs.file 'ui/package.json'
-    inputs.file 'ui/package-lock.json'
-    inputs.files 'ui/webpack.config.js', 'ui/tsconfig.json'
-    outputs.dir 'ui/build'
+    inputs.dir 'ui/src'
+    inputs.files 'ui/package.json', 'ui/package-lock.json', 'ui/webpack.config.js', 'ui/tsconfig.json'
+    outputs.dir 'ui/build/public'
 }
 
 /* The interface is tested by the check of the project only: the plugin is assembled and published without it. */
 npm_run_test {
-    inputs.files fileTree("ui/src"), fileTree("ui/test")
-    inputs.files 'ui/package.json', 'ui/package-lock.json', 'ui/vitest.config.mjs'
-    inputs.files 'ui/tsconfig.json', 'ui/tsconfig.eslint.json'
-    inputs.file 'src/main/resources/message-template/template.txt'
+    inputs.files fileTree('ui') { include '*.json', '*.js', '*.mjs', '.eslintrc', '.eslintignore', '.prettierrc', 'src/**', 'test/**' }
+    inputs.dir 'src/main/resources/message-template'
+    inputs.file 'src/test/resources/contract.json'
     outputs.upToDateWhen { true }
 }
 
@@ -55,82 +53,69 @@ dependencyManagement {
 
 ext['spring-boot.version'] = "${springBootVersion}"
 
+/* ReportPortal has all of these at work, so nothing of them is put into the plugin file. */
+/* The libraries of ReportPortal 5.13 bring the Hibernate before the one of ReportPortal 5.15, which Spring Boot brings. */
+configurations.configureEach {
+    exclude group: 'org.hibernate', module: 'hibernate-core'
+}
+
 dependencies {
     implementation 'com.epam.reportportal:commons-dao'
     implementation 'com.epam.reportportal:plugin-api'
     annotationProcessor 'com.epam.reportportal:plugin-api'
+    /* The entities of ReportPortal 5.13 have its annotations: without it the compiler warns of every one. */
+    compileOnly 'javax.persistence:javax.persistence-api:2.2'
+    testCompileOnly 'javax.persistence:javax.persistence-api:2.2'
 
-    compileOnly "org.projectlombok:lombok:${lombokVersion}"
-    annotationProcessor "org.projectlombok:lombok:${lombokVersion}"
-
-    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
-    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testImplementation 'io.zonky.test:embedded-postgres:2.0.7'
     testRuntimeOnly platform('io.zonky.test.postgres:embedded-postgres-binaries-bom:16.2.0')
     testRuntimeOnly 'io.zonky.test.postgres:embedded-postgres-binaries-darwin-arm64v8'
     testRuntimeOnly 'io.zonky.test.postgres:embedded-postgres-binaries-linux-amd64'
 }
 
+/* A test that has lost the address of its own server must not reach the real Telegram, so HTTPS leads nowhere. */
 test {
     useJUnitPlatform()
+    systemProperties 'https.proxyHost': 'localhost', 'https.proxyPort': '1'
 }
 
-task previewMessage(type: JavaExec) {
+tasks.register('previewMessage', JavaExec) {
     description = 'Shows the messages of the templates in preview/ or of the example, with -Psend also sends them to Telegram'
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'com.epam.reportportal.extension.telegram.preview.MessagePreview'
     args project.hasProperty('send') ? ['send'] : []
 }
 
-sourceSets {
-    main {
-        resources
-                {
-                    exclude '**'
-                }
-    }
-}
+/* ReportPortal looks for the files of a plugin in the folder "resources" of its file. */
+sourceSets.main.resources.exclude '**'
 
 jar {
-    from("src/main/resources") {
-        into("/resources")
+    dependsOn npm_run_build
+    /* The files of earlier builds go away: it is easy to upload the wrong one. */
+    doFirst {
+        delete fileTree(destinationDirectory) { include "${project.name}-*.jar"; exclude '*-sources.jar' }
     }
-    from("ui/build") {
-        into("/resources")
+    into('resources') {
+        from 'src/main/resources'
+        from('ui/build') { include 'public/**' }
     }
-    from(["LICENSE", "THIRD-PARTY-LICENSES.txt"]) {
-        into("/META-INF")
+    into('META-INF') {
+        from 'LICENSE', 'THIRD-PARTY-LICENSES.txt'
     }
     manifest {
         attributes(
-                "Class-Path": configurations.compileClasspath.collect { it.getName() }.join(' '),
-                "Plugin-Id": "${pluginId}",
-                "Plugin-Version": "${project.version}",
-                "Plugin-Provider": "ColdwaveUwU",
-                "Plugin-Class": "com.epam.reportportal.extension.telegram.TelegramPlugin",
-                "Plugin-Service": "api"
+                'Plugin-Id': pluginId,
+                'Plugin-Version': project.version,
+                'Plugin-Provider': 'ColdwaveUwU',
+                'Plugin-Class': 'com.epam.reportportal.extension.telegram.TelegramPlugin',
+                'Plugin-Service': 'api'
         )
     }
 }
 
-shadowJar {
-    from("src/main/resources") {
-        into("/resources")
-    }
-    from("ui/build") {
-        into("/resources")
-    }
-    from(["LICENSE", "THIRD-PARTY-LICENSES.txt"]) {
-        into("/META-INF")
-    }
-    configurations = [project.configurations.compileClasspath]
-    zip64 true
-    dependencies {
-        include(dependency('commons-io:commons-io:2.15.1'))
-    }
-}
-
-/* The plugin file is published as the main artifact: what it needs is in it or comes from ReportPortal. */
+/* The plugin file is published with a POM that names no dependencies: ReportPortal has them. */
 publishing {
     repositories {
         maven {
@@ -144,9 +129,7 @@ publishing {
     }
     publications {
         reports(MavenPublication) {
-            artifact(shadowJar) {
-                classifier = null
-            }
+            artifact jar
             artifact sourcesJar
             pom {
                 name = 'Telegram reports for ReportPortal'
@@ -172,6 +155,15 @@ publishing {
     }
 }
 
-compileJava.dependsOn npm_run_build
-assemble.dependsOn shadowJar
 check.dependsOn npm_run_test
+
+/* A link in a comment to what is not there any more stops the build. */
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs += ['-Xdoclint:reference']
+}
+
+/* The style of the code of the server: config/checkstyle. */
+checkstyle {
+    toolVersion = '10.26.1'
+    maxWarnings = 0
+}

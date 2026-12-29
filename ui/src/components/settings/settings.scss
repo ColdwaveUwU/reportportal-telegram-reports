@@ -1,27 +1,9 @@
-.settings,
-.editor {
-  padding: 24px 32px;
-  color: #3f3f3f;
-  font: 13px/20px 'OpenSans', 'Open Sans', sans-serif;
-}
-
 .settings {
   max-width: 960px;
 
   input[aria-disabled='true'] {
     opacity: 0.45;
     cursor: default;
-  }
-}
-
-.switch {
-  display: flex;
-  width: fit-content;
-  align-items: center;
-  gap: 10px;
-
-  > span {
-    margin: 0;
   }
 }
 
@@ -36,6 +18,12 @@
   background: #fff;
 }
 
+/* Only the code moves the focus to these elements, so they need no outline. */
+.list,
+.rule > span {
+  outline: none;
+}
+
 .about {
   flex: 1;
   min-width: 0;
@@ -46,73 +34,10 @@
   margin-top: 16px;
 }
 
-.editor {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 32px;
-}
-
-.column {
-  flex: 1 1 380px;
-  min-width: 0;
-  max-width: 640px;
-}
-
-.preview {
-  position: sticky;
-  /* The header of the settings of ReportPortal sticks to the top as well and is 90px high. */
-  top: 114px;
-}
-
-.title {
-  margin: 0 0 16px;
-  font-size: 18px;
-  font-weight: 400;
-  line-height: 26px;
-  overflow-wrap: anywhere;
-}
-
-.pair {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-}
-
-.operator {
-  margin-top: 8px;
-}
-
-.condition {
-  min-height: 72px;
-}
-
 .warning {
   margin-top: 12px;
   padding: 12px 16px;
   border: 1px solid #e3b341;
   border-radius: 4px;
   background: #fffaeb;
-}
-
-.template {
-  min-height: 260px;
-}
-
-.reply {
-  min-height: 200px;
-}
-
-.more {
-  margin-bottom: 16px;
-
-  > summary {
-    margin-bottom: 12px;
-    color: #00829b;
-    cursor: pointer;
-  }
-}
-
-.chips {
-  margin: 8px 0 0;
 }

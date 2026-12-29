@@ -8,7 +8,7 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Runs the tasks in the thread of the test and by a time of its own, which goes only when the test tells it to.
+ * Runs tasks in the thread of the test. The time moves only when the test moves it.
  */
 public class ManualExecutor extends ScheduledThreadPoolExecutor {
 
@@ -26,7 +26,7 @@ public class ManualExecutor extends ScheduledThreadPoolExecutor {
   }
 
   /**
-   * Runs what is to be run by now.
+   * Runs the tasks that are due now.
    */
   public void run() {
     advance(Duration.ZERO);

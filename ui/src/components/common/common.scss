@@ -9,7 +9,10 @@
   font-weight: 600;
 }
 
+/* The save button moves the focus to a field with a mistake. The margin keeps that field out from
+   under the sticky header of ReportPortal. */
 .input {
+  scroll-margin: 140px 0 60px;
   box-sizing: border-box;
   width: 100%;
   padding: 8px 12px;
@@ -23,67 +26,6 @@
     border-color: #00829b;
     outline: 1px solid #00829b;
   }
-}
-
-.code {
-  display: block;
-  font-family: Menlo, Consolas, monospace;
-  resize: vertical;
-}
-
-.keys {
-  max-height: 360px;
-  margin-bottom: 16px;
-  padding: 12px 12px 0;
-  overflow-y: auto;
-  border: 1px solid #e3e7ec;
-  border-radius: 3px;
-  background: #fff;
-}
-
-.names {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 16px;
-}
-
-.group {
-  flex-basis: 100%;
-  font-weight: 600;
-}
-
-.name {
-  max-width: 100%;
-  padding: 2px 8px;
-  border: 1px solid #c1c7d0;
-  border-radius: 3px;
-  background: #f5f7fa;
-  color: inherit;
-  font: 12px/18px Menlo, Consolas, monospace;
-  text-align: left;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-
-.first {
-  border-color: #00829b;
-  background: #e5f3f5;
-}
-
-.value {
-  display: inline-block;
-  max-width: 200px;
-  margin-left: 8px;
-  overflow: hidden;
-  color: #6b7280;
-  text-overflow: ellipsis;
-  vertical-align: bottom;
-  white-space: nowrap;
-}
-
-.key {
-  color: #6b7280;
 }
 
 .bubble {
@@ -101,43 +43,9 @@
   margin: 8px 0 0;
 }
 
-/* The second message of a preview. */
+/* The reply, shown under the message. */
 .answer {
   margin-top: 24px;
-}
-
-.hint {
-  margin: 0 0 16px;
-}
-
-.sample {
-  padding: 2px 10px;
-  border: 1px solid #00829b;
-  border-radius: 3px;
-  background: #fff;
-  color: #00829b;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-
-  &:disabled {
-    opacity: 0.45;
-    cursor: default;
-  }
-}
-
-.link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: #00829b;
-  font: inherit;
-  cursor: pointer;
-
-  &:disabled {
-    opacity: 0.45;
-    cursor: default;
-  }
 }
 
 .button {
@@ -151,18 +59,13 @@
   font-weight: 600;
   cursor: pointer;
 
-  &:disabled {
+  &:disabled,
+  &[aria-disabled='true'] {
     opacity: 0.45;
     cursor: default;
   }
 }
 
-.primary {
-  background: #00829b;
-  color: #fff;
-}
-
-/* The last one: it is put beside others that have a color too. */
 .problem {
   color: #c4291a;
 }

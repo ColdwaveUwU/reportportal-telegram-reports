@@ -3,8 +3,10 @@ package com.epam.reportportal.extension.telegram.sender;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ch.qos.logback.classic.Level;
 import com.epam.reportportal.extension.telegram.ManualExecutor;
-import com.epam.reportportal.extension.telegram.rule.RuleSettings;
+import com.epam.reportportal.extension.telegram.TestLog;
+import com.epam.reportportal.extension.telegram.TestMessages;
 import com.epam.reportportal.extension.telegram.sender.Failure.Kind;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -18,9 +20,9 @@ import org.junit.jupiter.api.Test;
 class MessageQueueTest {
 
   private final ManualExecutor executor = new ManualExecutor();
-  /** The texts with the seconds they were given to Telegram at. */
+  /** The texts of the messages with the time of every attempt in seconds. */
   private final List<String> tries = new ArrayList<>();
-  /** By the texts; the others are sent. */
+  /** The failures by the texts of the messages. Other messages are accepted. */
   private final Map<String, Failure> failures = new HashMap<>();
   private Runnable meanwhile = () -> { };
   private Function<TelegramMessage, Optional<TelegramMessage>> renewal = Optional::of;
@@ -95,8 +97,11 @@ class MessageQueueTest {
       }
       return Optional.of(message);
     };
-    add("chat", "a", "b");
-    executor.run();
+    try (TestLog log = new TestLog(MessageQueue.class)) {
+      add("chat", "a", "b");
+      executor.run();
+      assertEquals(List.of("The message of rule 'nightly' for launch 5 is not sent"), log.getMessages(Level.ERROR));
+    }
     add("chat", "c");
     executor.run();
     assertEquals(List.of("b 0", "c 0"), tries);
@@ -122,6 +127,50 @@ class MessageQueueTest {
     assertEquals(List.of("a 0"), tries);
   }
 
+  /**
+   * The message on its way may still arrive, so the log names it only when it has failed.
+   */
+  @Test
+  void namesEveryMessageThatIsNotSentWhenItIsClosed() {
+    failures.put("a", new Failure(Kind.TEMPORARY, "502", Duration.ZERO));
+    failures.put("d", new Failure(Kind.TEMPORARY, "503", Duration.ZERO));
+    try (TestLog log = new TestLog(MessageQueue.class)) {
+      add("busy", "d");
+      executor.run();
+      meanwhile = queue::close;
+      for (String rule : List.of("a", "b", "c")) {
+        queue.add(TestMessages.message(rule, Map.of("chatId", "chat"), rule));
+      }
+      executor.run();
+      queue.add(TestMessages.message("late", Map.of("chatId", "chat"), "late"));
+      executor.advance(Duration.ofHours(1));
+      assertEquals(List.of("The message of rule 'a' for launch 5 is not sent: 502",
+          "The message of rule 'b' for launch 5 is not sent: the plugin is stopped",
+          "The message of rule 'c' for launch 5 is not sent: the plugin is stopped",
+          "The message of rule 'late' for launch 5 is not sent: the plugin is stopped",
+          "The message of rule 'nightly' for launch 5 is not sent: the plugin is stopped"),
+          log.getMessages(Level.ERROR).stream().sorted().toList());
+    }
+  }
+
+  /**
+   * ReportPortal closes the plugin file when it stops the plugin. The classes that read the answer may be missing then.
+   */
+  @Test
+  void saysThatMessageMayBeInChatWhenItIsClosedMeanwhile() {
+    meanwhile = () -> {
+      queue.close();
+      throw new NoClassDefFoundError("a class of the closed file");
+    };
+    try (TestLog log = new TestLog(MessageQueue.class)) {
+      add("chat", "a");
+      executor.advance(Duration.ofHours(1));
+      assertEquals(List.of("a 0"), tries);
+      assertEquals(List.of("The plugin is stopped before the answer about the message of rule 'nightly' for launch 5: "
+          + "the message may be in the chat"), log.getMessages());
+    }
+  }
+
   @Test
   void isNamedWithoutToken() {
     assertEquals("rule 'nightly' for launch 5", message("chat", "a").toString());
@@ -135,7 +184,6 @@ class MessageQueueTest {
   }
 
   private static TelegramMessage message(String chat, String text) {
-    return new TelegramMessage(1L, 7L, "nightly", 5L, RuleSettings.of(Map.of("chatId", chat, "apiKey", "1:secret")),
-        text);
+    return TestMessages.message("nightly", Map.of("chatId", chat, "apiKey", "1:secret"), text);
   }
 }

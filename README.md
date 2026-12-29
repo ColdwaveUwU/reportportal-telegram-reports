@@ -46,7 +46,7 @@ After `|` goes the way to write a value:
 | --- | --- |
 | `{startTime\|dd.MM.yyyy HH:mm Europe/Berlin}` | a time by a [pattern](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/format/DateTimeFormatter.html#patterns); a zone is a name or an offset, such as `CET` or `+03:00`, and without one it is that of the rule |
 | `{duration\|H:mm}` | a duration by its hours, minutes and seconds: `H`, `m`, `s` |
-| `{newFailures.list\|20}`, `{description\|200}`, `{passingRate\|0}` | at most so many tests (10 without it), letters or digits after the point |
+| `{newFailures.list\|20}`, `{description\|200}`, `{passingRate\|0}` | at most so many tests (10 without it), letters (1970 without it) or digits after the point (1 without it) |
 | `{status\|PASSED=🟢\|FAILED=🔴\|*=⚪}`, `{attributes.branch\|release/*=release\|*=feature}` | a text in place of a value, `*` is anything |
 
 `${name}` is the same as `{name}`. A message with braces that name no value is not sent by hand, so a brace of the text
@@ -82,7 +82,8 @@ To find its message again, the plugin keeps the number of it in a table of its o
 `telegram_message`. The table is made when a rule with "Triage" sends something for the first time. It has neither chats nor
 tokens, and a message is forgotten after 90 days. A reply comes as an ordinary message when there is nothing to reply to: the
 rule has sent no message about the launch, or sent it before "Triage" was on, to another chat or by another bot, or the
-message has been deleted from the chat, or the user of the database may not make a table.
+message has been deleted from the chat, or the command that sends it is not over yet, or the user of the database may not
+make a table.
 
 ## Conditions
 
@@ -134,16 +135,25 @@ change the rules: project managers and administrators.
   it the tokens and the chats are to be entered again. So are they when the key of ReportPortal is lost: by default it is the
   file `secret-integration-salt` in its storage. An earlier version does not know "Auto-report" either: every enabled rule
   sends by itself there.
+- The plugin does not write a token to the log. When all of service-api logs at the level DEBUG or TRACE, Java and Spring
+  themselves write the addresses of the requests and the values of the queries, which have it: do not show such a log to
+  others.
 
 ### Delivery
 
 A message Telegram does not take now is sent again for up to 30 minutes: after the pause Telegram asks for (429), or after
 5 seconds and then longer ones when it is broken (5xx) or not reached. The messages of one chat keep their order. After any
-other error the message is given up, since it would fail again or may be in the chat already. A message that waits goes by the
-rule as it is then: with its new chat, bot token and options, and nowhere when the rule or its "Auto-report" is switched off.
+other error the message is given up, since it would fail again or may be in the chat already. The latter goes for a 504 too: a
+proxy answers so when it has not waited for Telegram. A message that waits goes by the rule as it is then: with its new chat,
+bot token and options, and nowhere when the rule or its "Auto-report" is switched off.
 
-When a launch is run again before its message is sent, one message comes after its new end. What still waits is lost when
-service-api or the plugin is stopped. The log of service-api names every message that is not sent, and why.
+When a launch is run again before its message is sent, one message comes after its new end. No message comes about a launch
+that is moved to the debug mode meanwhile. While the database of ReportPortal fails, the messages of a finished launch are
+built later, for up to 30 minutes too, and a message that waits for Telegram goes as it was built. A launch that is run again
+just then may be told of twice; with several servers that may happen while the database is slow, too.
+
+What still waits is lost when service-api or the plugin is stopped. The log of service-api names every message that is not
+sent, or the launch when its messages are not built yet, and why.
 
 ### The Notifications page
 
@@ -166,11 +176,11 @@ seen and changed besides what ReportPortal has in every rule. The rest of a rule
 `PUT /api/v1/plugin/<project>/telegram/common/<command>`:
 
 - `previewMessage` - `launchId`, `launchLink` and the settings of a rule: `messageTemplate`, `condition`, `comparedBy`,
-  `timeZone`, `language`, `failureLine`, `triage`, `triageText`, `triageReply`. Returns the `message`, the `problems` it cannot
-  be sent with, the `notes` about what is shortened or not compared, `isDue` - whether the condition is met -, the `values` a
-  template can show, the `settings` in effect, the `defaultTemplate` and the `defaultReply`. With `"reply": true` the message
-  is the reply after the triage. Without a `launchId` it only checks the settings. An operator is shown no launch of the debug
-  mode;
+  `timeZone`, `language`, `failureLine`, `triage`, `triageText`, `triageReply`. Returns the `message` with its `length` and the
+  `limit` of Telegram, the `problems` it cannot be sent with, the `notes` about what is shortened or not compared, `isDue` -
+  whether the condition is met - or a `conditionProblem`, the `values` a template can show, the `settings` in effect, the
+  `defaultTemplate` and the `defaultReply`. With `"reply": true` the message is the reply after the triage. Without a `launchId`
+  it only checks the settings. An operator is shown no launch of the debug mode;
 - `sendReport` - `launchId`, optional `ruleId`, `text`, `template`, `launchLink`, `preview`: sends the report to the chosen
   rule, or to every enabled rule of these launches and attributes, whatever its "Auto-report" and "When to send" are. A `text`
   is sent in place of the whole message of the rule, a `template` keeps the text to copy of its "Triage". The rules whose
@@ -194,19 +204,17 @@ JDK 21 is needed.
 ```
 
 It also runs the tests of the server and of the interface; `./gradlew assemble` does not. The plugin is
-`build/libs/*-all.jar`: Administrate - Plugins - Upload. ReportPortal does not accept a plugin with the `version` of the
-installed one: raise it in `gradle.properties` or remove the installed plugin first, the rules stay in the project. When
-service-api runs on several servers, wait half a minute between the removal and the upload: a server looks every 10 seconds
-whether a plugin is gone, and one that has not noticed it keeps the old build. After the upload reload the pages of
-ReportPortal that were open before: they go on with the old form, which saves a bot token as plain text.
+`build/libs/reportportal-telegram-reports-<version>.jar`: Administrate - Plugins - Upload. ReportPortal does not accept a
+plugin with the `version` of the installed one: raise it or remove the installed plugin first, the rules stay in the project.
+When service-api runs on several servers, wait half a minute between the removal and the upload: a server looks every
+10 seconds whether a plugin is gone, and one that has not noticed it keeps the old build. After the upload reload the pages
+of ReportPortal that were open before: they go on with the old form.
 
 A push to `main` builds the plugin on GitHub and publishes it to GitHub Packages as
-`io.github.coldwaveuwu:reportportal-telegram-reports`, in place of the old build of the same `version`. Its jar is the same
-plugin file, without `-all` in the name: download it under "Assets" on the page of the package. Gradle, Maven and `curl`
-need a personal access token.
+`io.github.coldwaveuwu:reportportal-telegram-reports`, in place of the old build of the same `version`: download the jar
+under "Assets" on the page of the package. Gradle, Maven and `curl` need a personal access token.
 
-`./gradlew -q previewMessage` shows the messages of the templates in `src/test/resources/preview` without ReportPortal. A
-folder `preview` of your own with a `launch.properties` and templates, which Git ignores, is taken in its place.
+How the code is arranged and how to add a setting, a value, an operator or a command: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

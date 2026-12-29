@@ -3,7 +3,7 @@ package com.epam.reportportal.extension.telegram.utils;
 import java.util.Locale;
 
 /**
- * A text with {@code *} in place of anything, such as {@code release/*}.
+ * Matches a text with a pattern where {@code *} is any text, such as {@code release/*}. The case does not matter.
  */
 public final class TextPattern {
 
@@ -11,8 +11,8 @@ public final class TextPattern {
   }
 
   /**
-   * Finds the parts between the stars one after another and never goes back, so the time does not grow with their number,
-   * as it does in {@code PatternMatchUtils} of Spring. Letters of both cases are the same.
+   * Finds the parts between the stars one after another without going back. So the time does not explode with many stars, as
+   * it does in {@code PatternMatchUtils} of Spring.
    */
   public static boolean matches(String pattern, String text) {
     String[] parts = pattern.toLowerCase(Locale.ROOT).split("\\*", -1);

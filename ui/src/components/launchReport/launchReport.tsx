@@ -2,16 +2,19 @@ import { createPortal } from 'react-dom';
 
 import { fetchRules } from '../common/api';
 import common from '../common/common.scss';
-import { MessagePreview } from '../common/messagePreview';
 import { useRights } from '../common/rights';
-import { ExtensionProps, Launch, Rule } from '../common/types';
-import { describeError } from '../common/utils';
-import { hasTriage, isLaunchOfRule } from '../settings/rules';
+import { RulePreview } from '../common/rulePreview';
+import { useLatestAnswer } from '../common/useLatestAnswer';
+import { isLaunchOfRule } from '../rules/launches';
+import { Launch, Rule } from '../rules/types';
+import { ExtensionProps } from '../types';
+import { describeError } from '../utils';
 import styles from './launchReport.scss';
 
 /**
- * The button of a finished launch in the list: shows the message of a rule with the results the launch has now, and
- * sends it - after a review, for one, when the marks have changed since the automatic message.
+ * The "Send to Telegram" button of a finished launch in the list of launches. Its window shows the
+ * message of a rule with the current results and sends it. This is useful after a review, when the
+ * results differ from the automatic message.
  */
 export const LaunchReport = ({
   lib,
@@ -19,8 +22,10 @@ export const LaunchReport = ({
   utils,
   item,
 }: ExtensionProps & { item: Launch }) => {
-  const { useEffect, useLayoutEffect, useRef, useState } = lib.React;
-  const project = lib.useSelector(selectors.projectIdSelector);
+  const { useLayoutEffect, useRef, useState } = lib.React;
+  const { useSelector } = lib;
+  const project = useSelector(selectors.projectIdSelector);
+  const portal = { lib, utils, project };
   const { canSend } = useRights({ lib, selectors });
   const dialog = useRef<HTMLDialogElement>(null);
   const [isOpen, setOpen] = useState(false);
@@ -28,34 +33,35 @@ export const LaunchReport = ({
   const [ruleId, setRuleId] = useState('');
   const [error, setError] = useState('');
 
-  /** The browser keeps the focus in such a window, closes it by Escape and gives the focus back to the button. */
+  /**
+   * showModal() keeps the focus inside the window and closes it by Escape. Then the browser returns
+   * the focus to the button.
+   */
   useLayoutEffect(() => {
     if (isOpen) {
       dialog.current?.showModal();
     }
   }, [isOpen]);
 
-  useEffect(() => {
-    if (!isOpen) {
-      return undefined;
-    }
-    let outdated = false;
-    setRules(null);
-    setRuleId('');
-    setError('');
-    fetchRules(utils, project)
-      .then((found) => {
-        if (!outdated) {
-          const fitting = found.find((rule) => rule.enabled && isLaunchOfRule(rule, item));
-          setRules(found);
-          setRuleId(String(fitting?.id || ''));
-        }
-      })
-      .catch((reason) => !outdated && setError(describeError(reason)));
-    return () => {
-      outdated = true;
-    };
-  }, [isOpen, project]);
+  /**
+   * The rules are loaded each time the window opens, because they may have changed since the last
+   * time.
+   */
+  useLatestAnswer(lib, {
+    key: isOpen ? project : null,
+    ask: () => {
+      setRules(null);
+      setRuleId('');
+      setError('');
+      return fetchRules(portal);
+    },
+    onAnswer: (found) => {
+      const fitting = found.find((rule) => rule.enabled && isLaunchOfRule(rule, item));
+      setRules(found);
+      setRuleId(String(fitting?.id || ''));
+    },
+    onFailure: (reason) => setError(describeError(reason)),
+  });
 
   const rule = rules?.find(({ id }) => String(id) === ruleId);
 
@@ -79,7 +85,11 @@ export const LaunchReport = ({
       </button>
       {isOpen &&
         createPortal(
-          // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
+          /**
+           * React sends clicks inside the window to the parent component too, which is the row of
+           * the launch. ReportPortal would treat them as clicks on the launch.
+           */
+          // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the handler only stops the clicks
           <dialog
             ref={dialog}
             aria-label="Send to Telegram"
@@ -112,31 +122,13 @@ export const LaunchReport = ({
               )}
               {error && <p className={common.problem}>{error}</p>}
               {rule && (
-                <MessagePreview
-                  lib={lib}
-                  utils={utils}
-                  project={project}
+                <RulePreview
+                  portal={portal}
                   details={rule.ruleDetails}
                   launchId={String(item.id)}
-                  ruleId={ruleId}
-                  isReply={false}
-                  onPreview={null}
+                  senders={{ message: ruleId, reply: ruleId }}
+                  question={ruleId}
                 />
-              )}
-              {rule && hasTriage(rule.ruleDetails) && (
-                <div className={common.answer}>
-                  <span className={common.label}>The reply after the triage</span>
-                  <MessagePreview
-                    lib={lib}
-                    utils={utils}
-                    project={project}
-                    details={rule.ruleDetails}
-                    launchId={String(item.id)}
-                    ruleId={ruleId}
-                    isReply
-                    onPreview={null}
-                  />
-                </div>
               )}
               <div className={styles.close}>
                 <button

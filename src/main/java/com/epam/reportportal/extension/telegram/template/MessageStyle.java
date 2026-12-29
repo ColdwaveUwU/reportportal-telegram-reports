@@ -1,42 +1,40 @@
 package com.epam.reportportal.extension.telegram.template;
 
-import com.epam.reportportal.extension.telegram.utils.TelegramHtml;
 import java.time.DateTimeException;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.BinaryOperator;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.StringUtils;
 
 /**
- * How a rule wants the values of a message written. What is not set, or is set wrong, gets its default, so that a mistake
- * in a setting does not cost a message.
+ * How a rule writes the values in a message. A missing or wrong setting gets its default, so a mistake in it does not stop
+ * the message.
  *
- * @param zone        the zone of a time whose format names none
- * @param language    the language of the names of months and days
- * @param failureLine the line of one test in {@code newFailures.list}: Telegram HTML with {@code {name}} and
- *                    {@code {link}}, written as in {@link MessageRenderer}
- * @param problems    the settings that are wrong and why
+ * @param zone        the time zone for a time whose format has no zone
+ * @param language    the language of month and day names
+ * @param failureLine the line of one test in {@code newFailures.list}: a template in Telegram HTML with {@code {name}} and
+ *                    {@code {link}}
+ * @param problems    explains which settings are wrong
  */
 public record MessageStyle(ZoneId zone, Locale language, String failureLine, List<String> problems) {
+
+  public static final MessageStyle DEFAULT = of("", "", "");
 
   private static final String TIME_ZONE = "UTC";
   private static final String LANGUAGE = "en";
   private static final String FAILURE_LINE = "• <a href=\"{link}\">{name}</a>";
 
   /**
-   * Much more than one line of a message needs; it is filled for every test.
+   * Much more than a line needs. The line is filled for every test, so a long one would be slow.
    */
   private static final int LINE_LENGTH = 1000;
 
-  public static final MessageStyle DEFAULT = of("", "", "");
-
   /**
-   * @param timeZone    whatever {@link ZoneId} knows: a name or an offset; may be blank, as the others
-   * @param language    a code such as {@code ru} or {@code pt-BR}
-   * @param failureLine see above
+   * @param timeZone    a zone name or an offset, as {@link ZoneId} reads it; may be blank
+   * @param language    a code such as {@code ru} or {@code pt-BR}; may be blank
+   * @param failureLine a template of the line; may be blank
    */
   public static MessageStyle of(String timeZone, String language, String failureLine) {
     List<String> problems = new ArrayList<>();
@@ -65,18 +63,17 @@ public record MessageStyle(ZoneId zone, Locale language, String failureLine, Lis
   }
 
   /**
-   * The line is checked alone, since the list may be cut after any of its lines.
+   * Checks the line alone: the list may be cut after any line, so every line must have all its tags closed.
    */
   private static String readFailureLine(String line, List<String> problems) {
     List<String> wrong = new ArrayList<>();
     if (line.length() > LINE_LENGTH) {
       wrong.add("longer than " + LINE_LENGTH + " characters");
     } else {
-      BinaryOperator<String> sample = (key, format) -> writeTest(key, format, "a test", "https://reportportal.example");
       try {
-        MessageRenderer.findUnresolved(line, sample).forEach(braces -> wrong.add("only name and link are known, not \""
-            + StringUtils.strip(StringUtils.substringBefore(braces, "|"), "${}#/? ") + "\""));
-        wrong.addAll(TelegramHtml.findProblems(MessageRenderer.render(line, sample)));
+        MessageRenderer.findUnresolved(line, TestLine.SAMPLE).forEach(braces ->
+            wrong.add("only name and link are known, not \"" + Keys.readInTemplate(braces) + "\""));
+        wrong.addAll(HtmlProblems.find(MessageRenderer.render(line, TestLine.SAMPLE)));
       } catch (RuntimeException e) {
         wrong.add("a format is a number of letters or a text for a value");
       }
@@ -86,18 +83,10 @@ public record MessageStyle(ZoneId zone, Locale language, String failureLine, Lis
   }
 
   /**
-   * @param link of the test, empty when the address of ReportPortal is not known: then its name is no link
+   * @param link the address of the test page. When it is empty, the name of the test is written without a link
    */
-  String writeFailure(String name, String link) {
-    String line = MessageRenderer.render(failureLine, (key, format) -> writeTest(key, format, name, link));
+  public String writeFailure(String name, String link) {
+    String line = MessageRenderer.render(failureLine, new TestLine(name, link));
     return link.isEmpty() ? TelegramHtml.removeEmptyLinks(line) : line;
-  }
-
-  private static String writeTest(String key, String format, String name, String link) {
-    return switch (key) {
-      case "name" -> ValueFormat.DEFAULT.write(name, format);
-      case "link" -> format.isEmpty() ? TelegramHtml.escape(link) : ValueFormat.DEFAULT.write(link, format);
-      default -> null;
-    };
   }
 }

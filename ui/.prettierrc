@@ -1,7 +1,7 @@
+# Modified: part of reportportal-telegram-reports, based on plugin-telegram 1.1.0 by EPAM Systems.
 {
   "singleQuote": true,
   "arrowParens": "always",
-  "semicolons": "true",
   "bracketSpacing": true,
   "printWidth": 100,
   "tabWidth": 2,
