@@ -1,6 +1,6 @@
 {
   "name": "plugin-telegram",
-  "version": "1.0.2",
+  "private": true,
   "description": "The page of the Telegram plugin in ReportPortal",
   "scripts": {
     "build": "webpack --mode=production",
