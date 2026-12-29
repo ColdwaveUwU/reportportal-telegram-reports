@@ -9,6 +9,18 @@ plugins {
 
 group = 'io.github.coldwaveuwu'
 
+/*
+ * The version is the Git tag, and no file contains it: 1.0.3 on the commit with the tag, 1.0.3-2-g76e3cd3 two commits later,
+ * with -dirty at the end when there are uncommitted changes. -Pversion=1.0.3 sets it without Git.
+ */
+if (version == 'unspecified') {
+    def described = providers.exec {
+        commandLine 'git', 'describe', '--tags', '--match', '[0-9]*', '--dirty'
+        ignoreExitValue = true
+    }
+    version = described.standardOutput.asText.get().trim() ?: '0.0.0'
+}
+
 java {
     sourceCompatibility = JavaVersion.VERSION_21
     targetCompatibility = JavaVersion.VERSION_21

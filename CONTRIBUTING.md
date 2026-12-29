@@ -114,8 +114,15 @@ guides have the same lines in the same order.
 
 ## The version
 
-The version is in `gradle.properties`, `ui/package.json`, twice in `ui/package-lock.json`, and in both guides: in the download
-command and in the sentence below it. A push to `main` publishes the package.
+The version is the Git tag. No file contains it, so there is nothing to edit.
+
+To release, create a tag such as `1.0.3` on a commit and push it: GitHub builds the plugin with this version and publishes the
+package. If you move the tag to another commit, GitHub replaces the package. A push to `main` runs the checks and publishes
+nothing.
+
+Between two tags every commit has its own version. `1.0.3-2-g76e3cd3` is two commits after the tag, and `-dirty` at the end
+means uncommitted changes. ReportPortal accepts such a build without removing the installed one. To set the version by hand:
+`./gradlew build -Pversion=1.0.4`.
 
 The code is compiled against the libraries of ReportPortal 5.13, the latest complete ones in Maven Central, and runs in
 ReportPortal 5.15. Spring and Hibernate have the versions of ReportPortal 5.15.

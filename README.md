@@ -204,15 +204,16 @@ JDK 21 is needed.
 ```
 
 It also runs the tests of the server and of the interface; `./gradlew assemble` does not. The plugin is
-`build/libs/reportportal-telegram-reports-<version>.jar`: Administrate - Plugins - Upload. ReportPortal does not accept a
-plugin with the `version` of the installed one: raise it or remove the installed plugin first, the rules stay in the project.
+`build/libs/reportportal-telegram-reports-<version>.jar`: Administrate - Plugins - Upload. The version is the tag of Git, such
+as `1.0.3`; a build of a later commit has one of its own, such as `1.0.3-2-g76e3cd3`. ReportPortal does not accept a plugin with
+the version of the installed one: remove the installed plugin first then, the rules stay in the project.
 When service-api runs on several servers, wait half a minute between the removal and the upload: a server looks every
 10 seconds whether a plugin is gone, and one that has not noticed it keeps the old build. After the upload reload the pages
 of ReportPortal that were open before: they go on with the old form.
 
-A push to `main` builds the plugin on GitHub and publishes it to GitHub Packages as
-`io.github.coldwaveuwu:reportportal-telegram-reports`, in place of the old build of the same `version`: download the jar
-under "Assets" on the page of the package. Gradle, Maven and `curl` need a personal access token.
+A tag such as `1.0.3` on GitHub builds the plugin and publishes it to GitHub Packages as
+`io.github.coldwaveuwu:reportportal-telegram-reports` with this version: download the jar under "Assets" on the page of the
+package. Gradle, Maven and `curl` need a personal access token. A push to `main` only runs the checks.
 
 How the code is arranged and how to add a setting, a value, an operator or a command: [CONTRIBUTING.md](CONTRIBUTING.md).
 
