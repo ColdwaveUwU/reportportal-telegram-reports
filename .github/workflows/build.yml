@@ -1,11 +1,12 @@
 # Modified: part of reportportal-telegram-reports, based on plugin-telegram 1.1.0 by EPAM Systems.
 name: Build
 
+# A push to main starts nothing: its commits are built in their pull request or by their tag. Any branch can be built by
+# hand on the page of the workflow.
 on:
   pull_request:
+  workflow_dispatch:
   push:
-    branches:
-      - main
     tags:
       - '[0-9]+.[0-9]+.[0-9]+'
 

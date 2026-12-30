@@ -117,8 +117,10 @@ guides have the same lines in the same order.
 The version is the Git tag. No file contains it, so there is nothing to edit.
 
 To release, create a tag such as `1.0.3` on a commit and push it: GitHub builds the plugin with this version and publishes the
-package. If you move the tag to another commit, GitHub replaces the package. A push to `main` runs the checks and publishes
-nothing.
+package. If you move the tag to another commit, GitHub replaces the package.
+
+GitHub runs the checks for a pull request and for a tag. A push to `main` starts nothing, so that the same code is not built
+twice. To check a branch without a pull request, start the workflow "Build" by hand on the page Actions.
 
 Between two tags every commit has its own version. `1.0.3-2-g76e3cd3` is two commits after the tag, and `-dirty` at the end
 means uncommitted changes. ReportPortal accepts such a build without removing the installed one. To set the version by hand:
