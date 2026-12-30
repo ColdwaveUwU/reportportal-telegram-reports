@@ -64,6 +64,13 @@ own message.
 It is off in the rules of the official plugin and of earlier versions too: switch it on where reports have to come by
 themselves. In the API it is `"automatic": true` in the `ruleDetails` of a rule.
 
+## Passed launches
+
+A launch with the status `PASSED` can have a short message of its own: the tab "Passed launch" of a rule. It has no text to
+copy for a [triage](#triage). Without it such a launch has the same message as the others. In the API it is `passedTemplate`
+in the `ruleDetails` of a rule. "When to send" does not depend on it. A `template` of the command `sendReport` takes the
+place of either message.
+
 ## Triage
 
 A rule with "Triage" on ends its message with a text to copy: a command or a request for the person or the tool that looks
@@ -177,17 +184,19 @@ seen and changed besides what ReportPortal has in every rule. The rest of a rule
 `PUT /api/v1/plugin/<project>/telegram/common/<command>`:
 
 - `previewMessage` - `launchId`, `launchLink` and the settings of a rule: `messageTemplate`, `condition`, `comparedBy`,
-  `timeZone`, `language`, `failureLine`, `triage`, `triageText`, `triageReply`. Returns the `message` with its `length` and the
-  `limit` of Telegram, the `problems` it cannot be sent with, the `notes` about what is shortened or not compared, `isDue` -
-  whether the condition is met - or a `conditionProblem`, the `values` a template can show, the `settings` in effect, the
-  `defaultTemplate` and the `defaultReply`. With `"reply": true` the message is the reply after the triage. Without a `launchId`
+  `timeZone`, `language`, `failureLine`, `passedTemplate`, `triage`, `triageText`, `triageReply`. Returns the `message` with
+  its `length` and the `limit` of Telegram, the `problems` it cannot be sent with, the `notes` about what is shortened or not
+  compared, `isDue` - whether the condition is met - or a `conditionProblem`, the `values` a template can show, the
+  `settings` in effect, the `defaultTemplate` and the `defaultReply`. With `"reply": true` the message is the reply after the triage. Without a `launchId`
   it only checks the settings. An operator is shown no launch of the debug mode;
 - `sendReport` - `launchId`, optional `ruleId`, `text`, `template`, `launchLink`, `preview`: sends the report to the chosen
   rule, or to every enabled rule of these launches and attributes, whatever its "Auto-report" and "When to send" are. A `text`
-  is sent in place of the whole message of the rule, a `template` keeps the text to copy of its "Triage". The rules whose
-  message could not be sent are in `failed` with the reasons, and nothing is sent again by itself. With `preview` it only
+  is sent in place of the whole message of the rule, a `template` keeps the text to copy of its "Triage", if the message has
+  one. The rules whose message could not be sent are in `failed` with the reasons, and nothing is sent again by itself. With `preview` it only
   returns the messages with their chats; those who may not change the rules get `hidden` and a mark that changes with the chat.
-  For members of the project and above;
+  For members of the project and above. A `draft` tries a rule that is not saved, in place of the saved ones: it has a
+  `ruleName` and `ruleDetails`, as a rule has them. Nothing is stored, so nothing can reply to its message later. It is for
+  those who may change the rules;
 - `sendReply` - the same parameters without `template`: tells that the triage of the launch is done, in reply to the message
   about it. Only the rules with "Triage" on do that: the chosen one, or every enabled rule of these launches and attributes.
   A `text` takes the place of the reply of the rule. Call it once, when the marks of the launch are final;

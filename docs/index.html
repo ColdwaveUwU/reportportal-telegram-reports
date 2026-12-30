@@ -50,6 +50,7 @@
   <li><a href="#templates">Write the message</a>
     <ul>
       <li><a href="#ready">Start with a ready message</a></li>
+      <li><a href="#passed">Tell about passed launches in short</a></li>
       <li><a href="#values">Find a value</a></li>
       <li><a href="#html">Bold text and links</a></li>
       <li><a href="#hide">Hide what is empty</a></li>
@@ -112,6 +113,7 @@
   <li><a href="#templates">Write the message</a>
     <ul>
       <li><a href="#ready">Start with a ready message</a></li>
+      <li><a href="#passed">Tell about passed launches in short</a></li>
       <li><a href="#values">Find a value</a></li>
       <li><a href="#html">Bold text and links</a></li>
       <li><a href="#hide">Hide what is empty</a></li>
@@ -235,7 +237,8 @@ cd reportportal-telegram-reports
   <tr><td><b>Launches</b></td><td>Names of launches, each added with Enter. Names must match exactly. Empty means all launches.</td></tr>
   <tr><td><b>Launch attributes</b></td><td>A key and a value, such as <code>platform</code> and <code>linux</code>; Enter adds the pair. Without a key, any attribute with this value fits. The match is exact too. With several attributes, choose whether the launch must have all of them or any.</td></tr>
   <tr><td><b>Message</b></td><td>One of <a href="#ready">the ready messages</a>. To write <a href="#templates">your own</a>, open <b>Edit the text</b>. An empty text means <a href="#default">the default message</a>.</td></tr>
-  <tr><td><b>Triage</b></td><td>For teams where a person or a bot reviews the failures. With this on, the message ends with a text to copy and gets a reply when the review is done. At first it is off. See <a href="#triage">how to connect the triage</a>.</td></tr>
+  <tr><td><b>Passed launch</b></td><td>A message of its own for a launch with the status <code>PASSED</code>. At first it is the same as <b>Message</b>. See <a href="#passed">the passed launches</a>.</td></tr>
+  <tr><td><b>Triage and reply</b></td><td>For teams where a person or a bot reviews the failures. With <b>Triage</b> on, the message ends with a text to copy and gets a reply when the review is done. At first it is off. See <a href="#triage">how to connect the triage</a>.</td></tr>
   <tr><td><b>More settings</b></td><td>The comparison, the wait for auto-analysis, the dates and the options of Telegram. <a href="#more">They can stay as they are.</a> A new rule takes the waiting times from the same rule as the token.</td></tr>
 </tbody>
 </table>
@@ -247,10 +250,10 @@ cd reportportal-telegram-reports
 <h3 id="preview"><a href="#preview">Check the preview and save</a></h3>
 <ol>
   <li>Choose a launch in <b>Preview for the launch</b>. The launches that fit the rule are there, older ones behind <b>Show older launches</b>. The message is built from real results and changes as you type.</li>
-  <li>Click <b>Create</b>. The line above the button names the fields that are still empty, and then tells in short what the rule does. The rule is saved and stays open, with the steps that are left. Later changes to it are saved with <b>Save</b>.</li>
-  <li>Click <b>Send to the chat of the rule</b> above the message. The message of the chosen launch should appear in the chat at once.</li>
+  <li>Click <b>Send to the chat of the rule</b> above the message. The message of the chosen launch should appear in the chat at once. This is a test of what the form has now: the rule need not be saved for it, and it does not change.</li>
+  <li>Click <b>Create</b>. The line above the button names the fields that are still empty, and then tells in short what the rule does. The new rule stays open, with the steps that are left. Later changes to it are saved with <b>Save</b>, which goes back to the list. If you leave with unsaved changes, the page warns you first.</li>
 </ol>
-<p>If it does, the rule is ready: with <b>Auto-report</b> on, the next launch that fits it will be reported by itself. If not, see <a href="#problems">what to check</a>.</p>
+<p>If the message has come, the rule is ready: with <b>Auto-report</b> on, the next launch that fits it will be reported by itself. If not, see <a href="#problems">what to check</a>.</p>
 <figure>
   <img src="images/preview.en.png" width="544" height="431" loading="lazy" alt="The choice of the launch Desktop Tests #35, the Send to the chat of the rule button and the message under it">
   <figcaption>The preview beside the form.</figcaption>
@@ -288,7 +291,7 @@ Passed: 97.7% in 1h 27m</div></div>
 </div>
 
 <h3 id="ready"><a href="#ready">Start with a ready message</a></h3>
-<p>Under <b>Message</b> there are four buttons: <b>Full</b> and <b>Short</b>, and the same in Russian, <b>Полное</b> and <b>Короткое</b>. The chosen one is highlighted. To change its text, open <b>Edit the text</b>: the template is there. <b>Bring back my text</b> returns your own text after a ready one has taken its place.</p>
+<p>All the texts of a rule are in one place, on the tabs <b>Message</b>, <b>Passed launch</b> and <b>Triage and reply</b>. The preview shows the message of the open tab. On <b>Message</b> there are four buttons: <b>Full</b> and <b>Short</b>, and the same in Russian, <b>Полное</b> and <b>Короткое</b>. The chosen one is highlighted. To change its text, open <b>Edit the text</b>: the template is there. <b>Bring back my text</b> returns your own text after a ready one has taken its place.</p>
 <p><b>Full</b> tells everything about a launch, zeros too. It is <a href="#default">the default message</a>.</p>
 <p><b>Short</b> tells what has failed and what has changed. Its second line has the attributes of the launch:</p>
 <div class="example">
@@ -316,6 +319,15 @@ Since <span class="link">#34</span>: new failures 2, fixed 6
 • <span class="link">Open a recent file</span>
 • <span class="link">Restore the window size</span></div></div>
 </div>
+
+<h3 id="passed"><a href="#passed">Tell about passed launches in short</a></h3>
+<p>Open the tab <b>Passed launch</b>. <b>Same as “Message”</b> means that such a launch has the same message as the others. Click <b>Short</b> or <b>Короткое</b>, and a launch with the status <code>PASSED</code> gets a short message of its own:</p>
+<div class="example"><div class="chat"><div class="bubble">✅ <b><span class="link">Desktop Tests #36</span></b>
+branch:release/2.4; platform:linux; version:2.4.0
+
+Passed 1520 of 1520 in 1h 25m
+Fixed since <span class="link">#35</span>: 34</div></div></div>
+<p>To write your own, open <b>Edit the text for passed launches</b>. The preview takes a passed launch by itself, and a launch chosen there opens the tab of its message. A text to copy for <a href="#triage">the triage</a> is not added to this message. <b>When to send</b> decides as before: with <b>There are failed tests</b> a passed launch is usually reported only by hand, and the tab says so.</p>
 
 <h3 id="values"><a href="#values">Find a value</a></h3>
 <p>All the values are listed under the template, in <b>Edit the text</b>, with what the chosen launch has. Click one to insert it, or type <code>{</code> and a part of a name: the list narrows, and Enter takes the first one.</p>
@@ -505,7 +517,7 @@ Nightly run on the release branch
 <h2 id="by-hand"><a href="#by-hand">Send a report by hand</a></h2>
 <p>This is useful for a check, and after you have sorted out the failures: the message has the results the launch has now. A report sent by hand does not look at the condition or at the checkboxes of the rule and of the project.</p>
 <ul>
-  <li><b>From a rule</b> (project managers and administrators): open it with <b>Edit</b>, choose a launch in the preview and click <b>Send to the chat of the rule</b>. The text is sent as you see it, even if the template is not saved yet. After a change of the chat, the token or the settings under <b>More settings</b>, save the rule first.</li>
+  <li><b>From a rule</b> (project managers and administrators): open it with <b>Edit</b>, choose a launch in the preview and click <b>Send to the chat of the rule</b>. It is sent with everything the form has now, saved or not, so you can try any change first.</li>
   <li><b>From the list of launches</b> (Member and above): click <b>Send to Telegram</b> at a finished launch. The first rule that fits it is already chosen, and you can choose another. Look at the message and click <b>Send to the chat of the rule</b>.</li>
 </ul>
 <figure>
@@ -517,17 +529,17 @@ Nightly run on the release branch
 <h2 id="triage"><a href="#triage">Connect the triage</a></h2>
 <p>With <b>Triage</b> on, the chat sees the beginning and the end of the work on a launch. The message ends with a text to copy, which starts the triage. When the failures are sorted out, a reply to this message says so. The message itself does not change.</p>
 <ol>
-  <li>Open the rule and tick <b>Triage</b>. Only the rules where you have ticked it work this way.</li>
+  <li>Open the rule, then its tab <b>Triage and reply</b>, and tick <b>Triage</b>. Only the rules where you have ticked it work this way.</li>
   <li>In <b>Text to copy</b> enter what the triage begins with: a command for a script or an assistant, such as <code>/analyze-launch {link}</code>, or a request to a colleague. Values of the launch work as <a href="#templates">in the message</a>, HTML does not. In Telegram a tap copies this text. If the field is empty, nothing is added.</li>
-  <li>Leave <b>Reply when the triage is done</b> empty for the default reply: a link to the launch and the number of its defects by their groups. <b>English</b> and <b>Русский</b> fill the field with a ready text that you can edit. The preview shows both the message and the reply.</li>
-  <li>Save the rule, open it again with <b>Edit</b> and choose a launch. A new rule stays open by itself. Try both messages: <b>Send to the chat of the rule</b>, then <b>Send the reply</b> above the preview of the reply.</li>
+  <li>Under <b>Reply when the triage is done</b> choose a ready reply, <b>English</b> or <b>Русский</b>: a link to the launch and the number of its defects by their groups. To change it, open <b>Edit the reply</b>. The preview of this tab shows the reply and the message before it.</li>
+  <li>Choose a launch and try both messages: <b>Send to the chat of the rule</b>, then <b>Send the reply</b> above the preview of the reply. Before the rule is saved, the reply comes as an ordinary message. After that it replies to the message. Click <b>Save</b>.</li>
   <li>Have the tool that does the triage run the command <code>sendReply</code> at the end:</li>
 </ol>
 <pre><code>curl -X PUT https://rp.example/api/v1/plugin/PROJECT/telegram/common/sendReply \
   -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \
   -d '{"launchId": 128, "launchLink": "https://rp.example/ui/#PROJECT/launches/all/128"}'</code></pre>
 <figure>
-  <img src="images/triage.en.png" width="544" height="550" loading="lazy" alt="The Triage checkbox, the text to copy with a command and the link of the launch, and the reply with the defects by their groups">
+  <img src="images/triage.en.png" width="544" height="414" loading="lazy" alt="The tab Triage and reply: the Triage checkbox, the text to copy with a command and the link of the launch, and the ready replies">
   <figcaption>The part of a rule about the triage.</figcaption>
 </figure>
 <p>After a triage by hand, send the reply from the list of launches: click <b>Send to Telegram</b> at the launch, then <b>Send the reply</b>.</p>
