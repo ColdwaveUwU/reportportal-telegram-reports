@@ -1,6 +1,7 @@
 package com.epam.reportportal.extension.telegram.template;
 
 import java.time.Duration;
+import java.util.regex.Pattern;
 import org.apache.commons.lang3.time.DurationFormatUtils;
 
 /**
@@ -8,9 +9,30 @@ import org.apache.commons.lang3.time.DurationFormatUtils;
  */
 public record Elapsed(Duration duration) implements Value {
 
+  private static final Pattern LETTERS = Pattern.compile("[a-zA-Z]+");
+  /**
+   * Letters outside quotes: the parts of the duration from the longest to the shortest, or a word without their letters.
+   */
+  private static final Pattern PART = Pattern.compile("d*(H+h?)?m*s*|[a-zA-Z&&[^dHmsyMS]]+");
+  private static final Pattern FRACTION = Pattern.compile("(?<=s)[.,]S+");
+  private static final Pattern QUOTED = Pattern.compile("'[^']*'");
+
+  /**
+   * {@link DurationFormatUtils} reads letters inside words too and gives a wrong number without an error.
+   *
+   * @throws IllegalArgumentException when the format has other parts than days, hours, minutes and seconds
+   */
   @Override
   public String write(String format, ValueFormat how) {
-    return format.isEmpty() ? describe() : DurationFormatUtils.formatDuration(duration.toMillis(), format);
+    if (format.isEmpty()) {
+      return describe();
+    }
+    String letters = FRACTION.matcher(QUOTED.matcher(format).replaceAll("''")).replaceAll("");
+    if (LETTERS.matcher(letters).results().anyMatch(run -> !PART.matcher(run.group()).matches())
+        || letters.contains("h") && !letters.contains("H")) {
+      throw new IllegalArgumentException(format);
+    }
+    return DurationFormatUtils.formatDuration(duration.toMillis(), format);
   }
 
   private String describe() {

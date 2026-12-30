@@ -4,14 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.epam.reportportal.extension.telegram.analysis.Waiting;
 import com.epam.reportportal.extension.telegram.rule.RuleSettings.Address;
 import com.epam.reportportal.extension.telegram.rule.RuleSettings.AutoReport;
 import com.epam.reportportal.extension.telegram.rule.RuleSettings.Content;
 import com.epam.reportportal.extension.telegram.rule.RuleSettings.Triage;
 import com.epam.reportportal.extension.telegram.template.MessageStyle;
 import com.epam.ta.reportportal.entity.project.email.SenderCase;
-import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -35,11 +33,11 @@ class RuleDetailsTest {
   void readsDetailsOfRule() {
     RuleSettings settings = RuleDetails.read(Map.of("chatId", " @reports ", "apiKey", "key", "messageTemplate", "{name}\n",
         "passedTemplate", " ok ", "condition", "{fixed} > 0", "comparedBy", List.of("suite", "branch?"),
-        "analysisQuietMinutes", 0.5, "analysisLimitMinutes", "10", "telegramOptions", Map.of("disable_notification", true)));
+        "telegramOptions", Map.of("disable_notification", true)));
     assertTrue(RuleDetails.read(Map.of("automatic", true)).autoReport().isOn());
 
     assertEquals(new RuleSettings(new Address("@reports", "key"),
-        new AutoReport(false, "{fixed} > 0", new Waiting(Duration.ofSeconds(30), Duration.ofMinutes(10))),
+        new AutoReport(false, "{fixed} > 0"),
         new Content("{name}\n", " ok ", List.of("suite", "branch?"), MessageStyle.DEFAULT, NO_TRIAGE),
         Map.of("disable_notification", true)), settings);
   }
@@ -49,7 +47,7 @@ class RuleDetailsTest {
     RuleSettings settings = RuleDetails.read(Map.of("chatId", -100123L, "apiKey", "key"));
 
     assertEquals(new RuleSettings(new Address("-100123", "key"),
-        new AutoReport(false, "", new Waiting(Duration.ofMinutes(3), Duration.ofMinutes(30))),
+        new AutoReport(false, ""),
         new Content("", "", List.of("platform", "provider", "version?"), MessageStyle.DEFAULT, NO_TRIAGE), Map.of()),
         settings);
     assertEquals(List.of(), RuleDetails.read(Map.of("comparedBy", List.of())).content().comparedBy());
@@ -62,12 +60,6 @@ class RuleDetailsTest {
         RuleDetails.read(Map.of("comparedBy", Arrays.asList(1, true, null))).content().comparedBy());
     assertEquals("  {name}\n", RuleDetails.read(Map.of("failureLine", "  {name}\n")).content().style().failureLine());
     assertEquals("pt-BR", RuleDetails.describe(RuleDetails.read(Map.of("language", "pt-BR"))).get("language"));
-  }
-
-  @Test
-  void roundsMinutesToSeconds() {
-    Map.of(0.025, 2L, 0.008, 0L, 0.0125, 1L).forEach((minutes, seconds) -> assertEquals(Duration.ofSeconds(seconds),
-        RuleDetails.read(Map.of("analysisQuietMinutes", minutes)).autoReport().waiting().quiet()));
   }
 
   @Test

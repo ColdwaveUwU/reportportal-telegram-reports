@@ -35,7 +35,7 @@ public class LaunchTasks {
   private boolean isClosed;
 
   /**
-   * The unfinished tasks of one launch, one task for each wait of its rules. The state is shared, so the log has one line
+   * The unfinished tasks of one launch: two events about it may come at once. The state is shared, so the log has one line
    * about a launch and not one for every task.
    */
   private static class Tasks {

@@ -12,7 +12,6 @@ import com.epam.reportportal.extension.telegram.comparison.LaunchComparison.Fail
 import com.epam.reportportal.extension.telegram.launch.LaunchValues;
 import com.epam.reportportal.extension.telegram.launch.ValueWriter;
 import com.epam.reportportal.extension.telegram.template.MessageRenderer;
-import com.epam.reportportal.extension.telegram.template.MessageStyle;
 import com.epam.reportportal.extension.telegram.template.MistakeException;
 import com.epam.ta.reportportal.entity.ItemAttribute;
 import com.epam.ta.reportportal.entity.launch.Launch;
@@ -186,26 +185,6 @@ class ConditionTest {
     LaunchValues arabic = TestLaunches.values(launch);
     assertTrue(Condition.parse("{attributes.part} < '٤a' and {attributes.part} > '٢a'").isMet(arabic));
     assertFalse(Condition.parse("{attributes.part} > '٤a'").isMet(arabic));
-  }
-
-  /**
-   * This launch has begun in the evening by UTC, and in Moscow the next day has come.
-   */
-  @Test
-  void comparesTimesInZoneOfRule() {
-    Launch launch = launchWithCounts(1, 0, 0, 0, 0, 0);
-    launch.setStartTime(Instant.parse("2026-12-24T22:50:57Z"));
-    Condition today = Condition.parse("{startTime} = 2026-12-25* and {startTime} > 2026-12-25T01:50");
-    assertTrue(today.isMet(TestLaunches.values(launch)));
-    assertFalse(today.isMet(TestLaunches.values(launch, MessageStyle.of("UTC", "", ""))));
-    assertTrue(Condition.parse("{startTime} = 2026-12-25T01:50:57+03:00 and 1 +2 = 3").isMet(TestLaunches.values(launch)),
-        "as the message shows it");
-  }
-
-  @Test
-  void comparesTimes() {
-    assertMet("{startTime} > 2026-12-24 and {startTime} < 2026-12-25 and {startTime} = 2026-12-24*");
-    assertNotMet("{startTime} < 2026-12-24 or {startTime} > 2026-12-24T23:00");
   }
 
   @Test

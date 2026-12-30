@@ -16,7 +16,6 @@ import com.epam.reportportal.extension.telegram.TestTelegram.Answer;
 import com.epam.reportportal.extension.telegram.TestTransactions;
 import com.epam.reportportal.extension.telegram.analysis.AnalysisWaiter;
 import com.epam.reportportal.extension.telegram.analysis.StoppedLaunches;
-import com.epam.reportportal.extension.telegram.analysis.Waiting;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison;
 import com.epam.reportportal.extension.telegram.launch.EntityFinder;
 import com.epam.reportportal.extension.telegram.message.MessageBuilder;
@@ -54,7 +53,7 @@ abstract class ListenerFixture {
   static final String LINK = "https://rp.example/ui/#demo/launches/all/73348";
 
   final List<Map<String, Object>> sent = new ArrayList<>();
-  final Map<Waiting, Runnable> afterAnalysis = new HashMap<>();
+  final List<Runnable> afterAnalysis = new ArrayList<>();
   final List<SenderCase> rules = new ArrayList<>();
   /** The names of the rules in the order of creation. The same name means the same rule. */
   final List<String> names = new ArrayList<>();
@@ -80,7 +79,7 @@ abstract class ListenerFixture {
   };
 
   void endAnalysis() {
-    afterAnalysis.values().forEach(Runnable::run);
+    List.copyOf(afterAnalysis).forEach(Runnable::run);
     executor.run();
   }
 
@@ -161,15 +160,13 @@ abstract class ListenerFixture {
   AnalysisWaiter waiter() {
     return new AnalysisWaiter(null, executor, Duration.ZERO, executor::getTime, new StoppedLaunches()) {
       @Override
-      public void runAfterAnalysis(Long launchId, Map<Waiting, Runnable> actions) {
+      public void runAfterAnalysis(Long launchId, Runnable action) {
+        afterAnalysis.add(action);
+      }
+
+      @Override
+      public void forget(Long launchId) {
         afterAnalysis.clear();
-        actions.forEach((waiting, action) -> {
-          if (waiting.limit().isZero()) {
-            action.run();
-          } else {
-            afterAnalysis.put(waiting, action);
-          }
-        });
       }
     };
   }

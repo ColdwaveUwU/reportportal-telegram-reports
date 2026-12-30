@@ -88,13 +88,8 @@ class PluginThreadsTest extends PluginFixture {
    * @param launch the only launch the rule is for
    */
   private void addRule(long launch, String chat) {
-    addRule(launch, chat, Map.of());
-  }
-
-  private void addRule(long launch, String chat, Map<String, Object> more) {
-    Map<String, Object> details = new HashMap<>(more);
-    details.putAll(Map.of("chatId", chat, "apiKey", "1:key", "automatic", true, "messageTemplate", "to " + chat));
-    SenderCase rule = TestRules.rule(rules.size() + 1L, chat, details);
+    SenderCase rule = TestRules.rule(rules.size() + 1L, chat,
+        Map.of("chatId", chat, "apiKey", "1:key", "automatic", true, "messageTemplate", "to " + chat));
     rule.setLaunchNames(Set.of(String.valueOf(launch)));
     rules.add(rule);
   }
@@ -190,18 +185,17 @@ class PluginThreadsTest extends PluginFixture {
   }
 
   /**
-   * One rule is building its message, and another one waits for the analysis. Two parts of the plugin hold the launch then.
+   * The launch waits for the analysis, and another event about it is being read. Two parts of the plugin hold it then.
    */
   @Test
   void namesLaunchOnceWhenTwoPartsHoldIt() throws InterruptedException {
     switches.put("analyzer.isAutoAnalyzerEnabled", "true");
-    addRule(1, "@at-once", Map.of("analysisQuietMinutes", 0));
-    addRule(1, "@later", Map.of());
+    addRule(1, "@later");
     AtomicInteger readings = new AtomicInteger();
-    CountDownLatch building = new CountDownLatch(1);
+    CountDownLatch reading = new CountDownLatch(1);
     beans.put("launchRepository", repository(LaunchRepository.class, id -> {
       if (readings.incrementAndGet() == 2) {
-        building.countDown();
+        reading.countDown();
         isOpened(end);
       }
       return createLaunch(id);
@@ -209,8 +203,9 @@ class PluginThreadsTest extends PluginFixture {
     try (Plugin plugin = start(); TestLog log = new TestLog(StoppedLaunches.class);
         TestLog waiting = new TestLog(AnalysisWaiter.class)) {
       finish(plugin, 1);
-      assertTrue(isOpened(building));
       assertTrue(waitFor(() -> waiting.getMessages().size() == 1));
+      finish(plugin, 1);
+      assertTrue(isOpened(reading));
       plugin.extension().destroy();
       assertEquals(List.of("The messages of launch 1 are not sent yet: the plugin is stopped"), log.getMessages());
     }

@@ -3,11 +3,9 @@ package com.epam.reportportal.extension.telegram.event.launch;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.epam.reportportal.extension.telegram.TestRules;
-import com.epam.reportportal.extension.telegram.analysis.Waiting;
 import com.epam.ta.reportportal.entity.enums.LaunchModeEnum;
 import com.epam.ta.reportportal.entity.enums.StatusEnum;
 import com.epam.ta.reportportal.entity.project.email.SenderCase;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -18,23 +16,17 @@ class ReportAfterAnalysisTest extends ListenerFixture {
   @Test
   void waitsForAnalysisWhenProjectHasIt() {
     autoAnalysis = true;
-    finishLaunch(rule("usual", "1", "usual"), rule("usual too", "2", "usual"),
-        rule("impatient", "3", "impatient", Map.of("analysisQuietMinutes", 0)));
+    finishLaunch(rule("usual", "1", "usual"), rule("usual too", "2", "usual"));
     assertEquals(0, sent.size());
 
-    afterAnalysis.get(new Waiting(Duration.ZERO, Duration.ofMinutes(30))).run();
-    executor.run();
-    assertEquals(List.of("impatient"), sent.stream().map(body -> body.get("text")).toList());
     rules.clear();
-    rules.addAll(List.of(rule("usual too", "2", "changed", Map.of("analysisQuietMinutes", 5)),
-        rule("impatient", "3", "not sent again"), rule("new", "4", "new")));
-    afterAnalysis.get(new Waiting(Duration.ofMinutes(3), Duration.ofMinutes(30))).run();
-    executor.run();
-    assertEquals(List.of("impatient", "changed", "new"), sent.stream().map(body -> body.get("text")).toList());
+    rules.addAll(List.of(rule("usual too", "2", "changed"), rule("new", "3", "new")));
+    endAnalysis();
+    assertEquals(List.of("changed", "new"), sent.stream().map(body -> body.get("text")).toList());
 
     TestRules.setSwitches(project, Map.of("notifications.enabled", "false"));
     endAnalysis();
-    assertEquals(3, sent.size());
+    assertEquals(2, sent.size());
   }
 
   /**
@@ -42,7 +34,7 @@ class ReportAfterAnalysisTest extends ListenerFixture {
    * stopped before Telegram, so the test checks the log too.
    */
   @Test
-  void leavesOutRuleForOtherLaunchesThatWaitsAsLong() {
+  void leavesOutRuleForOtherLaunches() {
     Map<String, Object> condition = Map.of("condition", "{passingRate} > 0");
     SenderCase another = rule("another", "2", "another", condition);
     another.setLaunchNames(Set.of("Mobile Tests"));
@@ -61,8 +53,7 @@ class ReportAfterAnalysisTest extends ListenerFixture {
     finishLaunch(rule("first", "1", "first"), rule("second", "2", "second", Map.of("automatic", false)));
     rules.clear();
     rules.addAll(List.of(rule("first", "1", "first", Map.of("automatic", false)), rule("second", "2", "second")));
-    afterAnalysis.values().forEach(Runnable::run);
-    executor.run();
+    endAnalysis();
 
     assertEquals(List.of("second"), sent.stream().map(body -> body.get("text")).toList());
   }

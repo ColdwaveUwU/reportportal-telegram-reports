@@ -19,7 +19,6 @@
 package com.epam.reportportal.extension.telegram.event.launch;
 
 import com.epam.reportportal.extension.event.LaunchFinishedPluginEvent;
-import com.epam.reportportal.extension.telegram.analysis.Waiting;
 import com.epam.reportportal.extension.telegram.launch.EntityFinder;
 import com.epam.reportportal.extension.telegram.launch.FinishedLaunch;
 import com.epam.reportportal.extension.telegram.launch.FinishedLaunch.Change;
@@ -37,7 +36,6 @@ import com.epam.reportportal.extension.telegram.utils.DatabaseErrors;
 import com.epam.ta.reportportal.entity.launch.Launch;
 import com.epam.ta.reportportal.entity.project.Project;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -61,21 +59,14 @@ public class AutomaticReports {
   private final TransactionOperations transaction;
 
   /**
-   * What was known when the launch finished: which rules report it and how long each of them waits.
+   * What was known when the launch finished.
    *
    * @param isAnalyzed whether the project has the auto-analysis on
-   * @param waitings   the waits by the ids of the rules
+   * @param rules      the ids of the rules that are to report the launch
    * @param reported   the ids of the rules that have reported this end of the launch before
    */
-  record ReportPlan(FinishedLaunch launch, boolean isAnalyzed, Map<Long, Waiting> waitings, Set<Long> reported) {
+  record ReportPlan(FinishedLaunch launch, boolean isAnalyzed, Set<Long> rules, Set<Long> reported) {
 
-    Set<Long> findRules(Waiting waiting) {
-      return waitings.keySet().stream().filter(rule -> waiting.equals(waitings.get(rule))).collect(Collectors.toSet());
-    }
-
-    private Waiting getWaiting(TelegramRule rule) {
-      return waitings.getOrDefault(rule.getId(), findWaiting(rule, isAnalyzed));
-    }
   }
 
   /**
@@ -100,16 +91,16 @@ public class AutomaticReports {
       boolean isAnalyzed = new ProjectSwitches(project).isAutoAnalysisOn();
       return new ReportPlan(FinishedLaunch.of(launch), isAnalyzed, new ProjectRules(project).getAutomatic().stream()
           .filter(rule -> rule.fits(launch) && !reported.contains(rule.getId()))
-          .collect(Collectors.toMap(TelegramRule::getId, rule -> findWaiting(rule, isAnalyzed))), Set.copyOf(reported));
+          .map(TelegramRule::getId).collect(Collectors.toSet()), Set.copyOf(reported));
     });
   }
 
   /**
    * Reads the launch, its statistics and the rules again, because they may have changed during the wait.
    *
-   * @return the messages of the rules with this wait
+   * @return the messages of all the rules that report the launch now, also of the ones that did not at its end
    */
-  List<TelegramMessage> build(LaunchFinishedPluginEvent event, ReportPlan plan, Waiting waiting) {
+  List<TelegramMessage> build(LaunchFinishedPluginEvent event, ReportPlan plan) {
     return transaction.execute(status -> {
       /*
        * Always roll back: nothing is written. After an error in one rule a commit would fail and lose the messages of the
@@ -128,8 +119,7 @@ public class AutomaticReports {
       }
       ReportedLaunch reported = new ReportedLaunch(project.getName(), launch, event.getLaunchLink());
       return new ProjectRules(project).getAutomatic().stream()
-          .filter(rule -> !plan.reported().contains(rule.getId()) && waiting.equals(plan.getWaiting(rule)))
-          .filter(rule -> rule.fits(launch) && sendCases.isMet(rule, launch))
+          .filter(rule -> !plan.reported().contains(rule.getId()) && rule.fits(launch) && sendCases.isMet(rule, launch))
           .flatMap(rule -> build(rule, reported).stream()).toList();
     });
   }
@@ -164,9 +154,5 @@ public class AutomaticReports {
     verdict.mistake().ifPresent(mistake -> LOGGER.warn("The condition of rule '{}' is left out for launch {}: {}",
         rule.getName(), launchId, mistake));
     return verdict.isMet() || verdict.mistake().isPresent();
-  }
-
-  private static Waiting findWaiting(TelegramRule rule, boolean isAnalyzed) {
-    return isAnalyzed ? rule.getSettings().autoReport().waiting() : Waiting.NONE;
   }
 }

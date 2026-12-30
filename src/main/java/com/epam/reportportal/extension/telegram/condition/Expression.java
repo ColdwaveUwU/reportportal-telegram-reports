@@ -95,7 +95,16 @@ sealed interface Expression {
 
     @Override
     public boolean isMet(LaunchValues values) {
-      return compare(left.count(values), right.count(values));
+      Operand first = left.count(values);
+      Operand second = right.count(values);
+      return compareTimes(first, second).orElseGet(() -> compare(first, second));
+    }
+
+    private Optional<Boolean> compareTimes(Operand first, Operand second) {
+      if (first instanceof Moment moment) {
+        return moment.compare(sign, second);
+      }
+      return second instanceof Moment moment ? moment.compare(sign.turn(), first) : Optional.empty();
     }
 
     private boolean compare(Operand first, Operand second) {

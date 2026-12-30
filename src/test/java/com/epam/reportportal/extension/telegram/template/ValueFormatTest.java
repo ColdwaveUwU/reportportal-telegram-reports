@@ -18,6 +18,19 @@ class ValueFormatTest {
   private static final Duration DURATION = Duration.ofSeconds(5226);
 
   @Test
+  void refusesFormatThatWouldGiveWrongDuration() {
+    Duration duration = Duration.ofSeconds(9960);
+    Map.of("H:mm", "2:46", "HH:mm:ss", "02:46:00", "H ч m мин", "2 ч 46 мин", "H 'hours'", "2 hours", "m", "166",
+        "H h", "2 h").forEach((format, written) -> assertEquals(written, write(duration, format), format));
+    Map.of("HH'h'mm", "02h46", "H'h 'm'm 's's'", "2h 46m 0s", "HHhmm", "02h46", "Hh mm", "2h 46", "Hh:mm", "2h:46",
+        "H:mm:ss.SSS", "2:46:00.000", "m' of 'H", "46 of 2")
+        .forEach((format, written) -> assertEquals(written, write(duration, format), format));
+    for (String wrong : List.of("H:MM", "h:mm", "HH:MM:SS", "m min", "H hours", "H M", "S", "yy")) {
+      assertThrows(IllegalArgumentException.class, () -> write(duration, wrong), wrong);
+    }
+  }
+
+  @Test
   void knowsEveryZoneOfJava() {
     Instant morning = Instant.parse("2026-12-24T09:00:00Z");
     Map.of("+03:00", "12:00", "+3", "12:00", "UTC+3", "12:00", "GMT+03:00", "12:00", "CET", "10:00", "US/Eastern", "04:00",

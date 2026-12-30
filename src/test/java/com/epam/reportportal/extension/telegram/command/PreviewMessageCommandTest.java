@@ -39,16 +39,14 @@ class PreviewMessageCommandTest extends PreviewFixture {
 
   @Test
   void tellsSettingsInEffect() {
-    Map<String, Object> set = Map.of("comparedBy", List.of("browser"), "analysisQuietMinutes", 0.5, "analysisLimitMinutes",
-        10, "timeZone", "Europe/Moscow", "language", "ru", "failureLine", "- {name}");
-    assertEquals(Map.of("comparedBy", List.of("browser"), "analysisQuietMinutes", 0.5, "analysisLimitMinutes", 10.0,
-        "timeZone", "Europe/Moscow", "language", "ru", "failureLine", "- {name}"), preview(5, set, 1L).get("settings"));
+    Map<String, Object> set = Map.of("comparedBy", List.of("browser"), "timeZone", "UTC", "language", "ru", "failureLine",
+        "- {name}");
+    assertEquals(set, preview(5, set, 1L).get("settings"));
 
     Map<String, Object> result = preview("", Map.of(), 1L);
     assertEquals(4096, result.get("limit"));
-    assertEquals(Map.of("comparedBy", List.of("platform", "provider", "version?"), "analysisQuietMinutes", 3.0,
-        "analysisLimitMinutes", 30.0, "timeZone", "Europe/Moscow", "language", "en", "failureLine",
-        "• <a href=\"{link}\">{name}</a>"), result.get("settings"));
+    assertEquals(Map.of("comparedBy", List.of("platform", "provider", "version?"), "timeZone", "Europe/Moscow", "language",
+        "en", "failureLine", "• <a href=\"{link}\">{name}</a>"), result.get("settings"));
   }
 
   @Test

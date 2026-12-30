@@ -1,6 +1,5 @@
 package com.epam.reportportal.extension.telegram.rule;
 
-import com.epam.reportportal.extension.telegram.analysis.Waiting;
 import com.epam.reportportal.extension.telegram.rule.RuleSettings.Address;
 import com.epam.reportportal.extension.telegram.rule.RuleSettings.AutoReport;
 import com.epam.reportportal.extension.telegram.rule.RuleSettings.Content;
@@ -8,13 +7,11 @@ import com.epam.reportportal.extension.telegram.rule.RuleSettings.Triage;
 import com.epam.reportportal.extension.telegram.template.MessageStyle;
 import com.epam.ta.reportportal.entity.project.email.SenderCase;
 import com.epam.ta.reportportal.entity.project.email.SenderCaseOptions;
-import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import org.apache.commons.lang3.math.NumberUtils;
 
 /**
  * Reads the settings from the details of a rule. ReportPortal stores the details without checks, so a value may have any
@@ -29,8 +26,6 @@ public final class RuleDetails {
   private static final String AUTOMATIC = "automatic";
   private static final String CONDITION = "condition";
   private static final String COMPARED_BY = "comparedBy";
-  private static final String QUIET_MINUTES = "analysisQuietMinutes";
-  private static final String LIMIT_MINUTES = "analysisLimitMinutes";
   private static final String TIME_ZONE = "timeZone";
   private static final String LANGUAGE = "language";
   private static final String FAILURE_LINE = "failureLine";
@@ -43,9 +38,6 @@ public final class RuleDetails {
    * For the rules saved before this setting existed. The settings page always saves the setting, even when it is empty.
    */
   private static final List<String> COMPARED_BY_OF_OLD_RULE = List.of("platform", "provider", "version?");
-  private static final double DEFAULT_QUIET_MINUTES = 3;
-  private static final double DEFAULT_LIMIT_MINUTES = 30;
-  private static final double SECONDS_IN_MINUTE = 60;
 
   private final Map<String, Object> details;
 
@@ -69,22 +61,14 @@ public final class RuleDetails {
    */
   public static Map<String, Object> describe(RuleSettings settings) {
     MessageStyle style = settings.content().style();
-    Waiting waiting = settings.autoReport().waiting();
-    return Map.of(COMPARED_BY, settings.content().comparedBy(), QUIET_MINUTES, toMinutes(waiting.quiet()), LIMIT_MINUTES,
-        toMinutes(waiting.limit()), TIME_ZONE, style.zone().getId(), LANGUAGE, style.language().toLanguageTag(),
-        FAILURE_LINE, style.failureLine());
-  }
-
-  private static double toMinutes(Duration duration) {
-    return duration.toSeconds() / SECONDS_IN_MINUTE;
+    return Map.of(COMPARED_BY, settings.content().comparedBy(), TIME_ZONE, style.zone().getId(), LANGUAGE,
+        style.language().toLanguageTag(), FAILURE_LINE, style.failureLine());
   }
 
   private RuleSettings read() {
-    Waiting waiting = new Waiting(getMinutes(QUIET_MINUTES, DEFAULT_QUIET_MINUTES),
-        getMinutes(LIMIT_MINUTES, DEFAULT_LIMIT_MINUTES));
     MessageStyle style = MessageStyle.of(getText(TIME_ZONE), getText(LANGUAGE), getWritten(FAILURE_LINE));
     return new RuleSettings(new Address(getText(CHAT), getText(TOKEN)),
-        new AutoReport(isOn(AUTOMATIC), getText(CONDITION), waiting),
+        new AutoReport(isOn(AUTOMATIC), getText(CONDITION)),
         new Content(getWritten(TEMPLATE), getWritten(PASSED_TEMPLATE), getComparedBy(), style, getTriage()),
         getOptions());
   }
@@ -119,10 +103,5 @@ public final class RuleDetails {
    */
   private String getWritten(String name) {
     return Objects.toString(details.get(name), "");
-  }
-
-  private Duration getMinutes(String name, double byDefault) {
-    double minutes = NumberUtils.toDouble(String.valueOf(details.get(name)), byDefault);
-    return Duration.ofSeconds(Math.round(SECONDS_IN_MINUTE * minutes));
   }
 }

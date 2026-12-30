@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.epam.reportportal.extension.event.LaunchFinishedPluginEvent;
+import com.epam.reportportal.extension.telegram.TelegramServer.Answer;
+import com.epam.reportportal.extension.telegram.analysis.AnalysisWaiter;
 import com.epam.ta.reportportal.dao.LaunchRepository;
 import com.epam.ta.reportportal.dao.ProjectRepository;
 import com.epam.ta.reportportal.entity.project.Project;
@@ -66,9 +68,9 @@ class MissedLaunchesTest extends PluginFixture {
     return project;
   }
 
-  private void addRule(String text, Object quietMinutes) {
+  private void addRule(String text) {
     rules.add(TestRules.rule(rules.size() + 1L, text, Map.of("chatId", "@" + text, "apiKey", "1:key", "automatic", true,
-        "analysisQuietMinutes", quietMinutes, "messageTemplate", text + " {id} {link}")));
+        "messageTemplate", text + " {id} {link}")));
   }
 
   private static void finish(long launch) {
@@ -104,7 +106,7 @@ class MissedLaunchesTest extends PluginFixture {
 
   @Test
   void reportsLaunchesWithoutEventsAndWithTheirLinks() throws InterruptedException {
-    addRule("a", 0);
+    addRule("a");
     finish(5);
     try (Plugin plugin = start()) {
       assertTrue(waitUntilDone(1));
@@ -121,21 +123,46 @@ class MissedLaunchesTest extends PluginFixture {
         "the first one has no link: no event has told the address yet");
   }
 
+  /**
+   * The table of tests is absent here, so the analysis cannot be seen, and the log says so when the wait has begun.
+   */
+  private void waitForAnalysis(TestLog log, int waits) throws InterruptedException {
+    assertTrue(waitFor(() -> log.getMessages().size() == waits), log.getMessages().toString());
+  }
+
   @Test
   void nextStartReportsWhatWaitedForAnalysis() throws InterruptedException {
     switches.put("analyzer.isAutoAnalyzerEnabled", "true");
-    addRule("quick", 0);
-    addRule("slow", 5);
+    addRule("a");
     finish(5);
-    try (Plugin plugin = start()) {
-      assertTrue(waitForRows("SELECT count(*) = 1 FROM telegram_report WHERE reported_rules = '1' AND NOT is_done"));
+    try (TestLog log = new TestLog(AnalysisWaiter.class); Plugin plugin = start()) {
+      waitForAnalysis(log, 1);
     }
-    assertEquals(List.of("quick 5"), getTexts());
+    assertEquals(List.of(), getTexts());
     switches.put("analyzer.isAutoAnalyzerEnabled", "false");
     try (Plugin next = start()) {
       assertTrue(waitUntilDone(1));
     }
-    assertEquals(List.of("quick 5", "slow 5"), getTexts());
+    assertEquals(List.of("a 5"), getTexts());
+  }
+
+  @Test
+  void nextStartReportsOnlyByRulesThatHaveNotSent() throws InterruptedException {
+    addRule("quick");
+    addRule("slow");
+    finish(5);
+    finish(6);
+    telegram.answer(request -> request.body().contains("@slow") ? Answer.of(502, "") : TelegramServer.ACCEPTED);
+    try (Plugin plugin = start()) {
+      assertTrue(waitForRows("SELECT count(*) = 2 FROM telegram_report WHERE reported_rules = '1' AND NOT is_done"));
+      assertTrue(waitFor(() -> telegram.getRequests().size() == 3), "the other slow one waits for the first");
+    }
+    telegram.getRequests().clear();
+    telegram.answer(TelegramServer.ACCEPTED);
+    try (Plugin next = start()) {
+      assertTrue(waitUntilDone(2));
+    }
+    assertEquals(List.of("slow 5", "slow 6"), getTexts());
   }
 
   /**
@@ -143,7 +170,7 @@ class MissedLaunchesTest extends PluginFixture {
    */
   @Test
   void nextStartReportsWhatWasBeingBuilt() throws InterruptedException {
-    addRule("a", 0);
+    addRule("a");
     finish(5);
     AtomicInteger readings = new AtomicInteger();
     CountDownLatch building = new CountDownLatch(1);
@@ -169,45 +196,29 @@ class MissedLaunchesTest extends PluginFixture {
     assertEquals(List.of("a 5"), getTexts());
   }
 
-  @Test
-  void nextStartReportsWhatWaitedForTelegram() throws InterruptedException {
-    addRule("a", 0);
-    finish(5);
-    finish(6);
-    telegram.answer(TelegramServer.Answer.of(502, ""));
-    try (Plugin plugin = start()) {
-      assertTrue(waitFor(() -> telegram.getRequests().size() == 1), "the other one waits for it");
-    }
-    telegram.answer(TelegramServer.ACCEPTED);
-    try (Plugin next = start()) {
-      assertTrue(waitUntilDone(2));
-    }
-    assertEquals(3, telegram.getRequests().size());
-    assertEquals(List.of("a 5", "a 6"), getTexts().stream().distinct().toList());
-  }
-
   /**
    * The late event means that the analysis has only begun.
    */
   @Test
   void beginsWaitAgainWhenEventComesLate() throws InterruptedException {
     switches.put("analyzer.isAutoAnalyzerEnabled", "true");
-    addRule("quick", 0);
-    addRule("slow", 5);
+    addRule("a");
     finish(5);
-    try (Plugin plugin = start()) {
-      assertTrue(waitForRows("SELECT count(*) = 1 FROM telegram_report WHERE reported_rules = '1'"));
+    try (TestLog log = new TestLog(AnalysisWaiter.class); Plugin plugin = start()) {
+      waitForAnalysis(log, 1);
+      tell(plugin, 5);
+      waitForAnalysis(log, 2);
       switches.put("analyzer.isAutoAnalyzerEnabled", "false");
       tell(plugin, 5);
       assertTrue(waitUntilDone(1), "the rules are planned again, and now nothing is waited for");
       tell(plugin, 5);
     }
-    assertEquals(List.of("quick 5", "slow 5 " + link(5)), getTexts());
+    assertEquals(List.of("a 5 " + link(5)), getTexts());
   }
 
   @Test
   void doesNotSendWhatAnotherServerHasTaken() throws InterruptedException {
-    addRule("a", 0);
+    addRule("a");
     finish(5);
     AtomicInteger readings = new AtomicInteger();
     beans.put("launchRepository", repository(LaunchRepository.class, id -> {
@@ -228,7 +239,7 @@ class MissedLaunchesTest extends PluginFixture {
    */
   @Test
   void sendsOnceWhatIsOnItsWay() throws InterruptedException {
-    addRule("a", 0);
+    addRule("a");
     finish(5);
     CountDownLatch isStopping = new CountDownLatch(1);
     telegram.answer(request -> {
@@ -267,11 +278,10 @@ class MissedLaunchesTest extends PluginFixture {
   @Test
   void doesNotPlanLaunchThatIsRunningAgain() throws InterruptedException {
     switches.put("analyzer.isAutoAnalyzerEnabled", "true");
-    addRule("quick", 0);
-    addRule("slow", 5);
+    addRule("a");
     finish(5);
-    try (Plugin plugin = start()) {
-      assertTrue(waitForRows("SELECT count(*) = 1 FROM telegram_report WHERE reported_rules = '1'"));
+    try (TestLog log = new TestLog(AnalysisWaiter.class); Plugin plugin = start()) {
+      waitForAnalysis(log, 1);
       database.update("UPDATE launch SET status = 'IN_PROGRESS', end_time = NULL");
       switches.put("analyzer.isAutoAnalyzerEnabled", "false");
       tell(plugin, 5);
@@ -279,6 +289,6 @@ class MissedLaunchesTest extends PluginFixture {
       tell(plugin, 6);
       assertTrue(waitForRows("SELECT count(*) = 1 FROM telegram_report WHERE launch_id = 6 AND is_done"));
     }
-    assertEquals(List.of("quick 5", "quick 6 " + link(6), "slow 6 " + link(6)), getTexts());
+    assertEquals(List.of("a 6 " + link(6)), getTexts());
   }
 }

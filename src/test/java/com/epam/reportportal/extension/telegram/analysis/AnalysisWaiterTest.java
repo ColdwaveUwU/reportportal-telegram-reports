@@ -9,7 +9,6 @@ import com.epam.reportportal.extension.telegram.analysis.AnalysisMarks.Marks;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,7 +53,7 @@ class AnalysisWaiterTest extends DatabaseFixture {
     failedTest(1, PRODUCT_BUG);
     failedTest(2, TO_INVESTIGATE);
     database.update("UPDATE issue SET ignore_analyzer = TRUE WHERE issue_id = 2");
-    wait("done", 3, 30);
+    wait("done");
     assertDone(0, "done");
   }
 
@@ -63,7 +62,7 @@ class AnalysisWaiterTest extends DatabaseFixture {
     failedTest(1, TO_INVESTIGATE);
     failedTest(2, TO_INVESTIGATE);
     failedTest(3, TO_INVESTIGATE);
-    wait("done", 3, 30);
+    wait("done");
     for (int test = 1; test <= 2; test++) {
       assertDone(2);
       database.update("UPDATE issue SET issue_type = ?, auto_analyzed = TRUE WHERE issue_id = ?", PRODUCT_BUG, test);
@@ -75,18 +74,25 @@ class AnalysisWaiterTest extends DatabaseFixture {
   @Test
   void runsAsSoonAsLastTestIsMarked() {
     failedTest(1, TO_INVESTIGATE);
-    wait("done", 3, 30);
+    wait("done");
     assertDone(1);
     database.update("UPDATE issue SET issue_type = ?", PRODUCT_BUG);
     assertDone(1, "done");
     assertDone(60, "done");
   }
 
+  /**
+   * The analysis goes on and on: every minute another defect changes.
+   */
   @Test
   void runsAtLimit() {
     failedTest(1, TO_INVESTIGATE);
-    wait("done", 60, 5);
-    assertDone(4);
+    failedTest(2, TO_INVESTIGATE);
+    wait("done");
+    for (int minute = 1; minute < 30; minute++) {
+      assertDone(1);
+      database.update("UPDATE issue SET issue_type = ? WHERE issue_id = 2", minute % 2 == 0 ? TO_INVESTIGATE : PRODUCT_BUG);
+    }
     assertDone(1, "done");
   }
 
@@ -97,7 +103,7 @@ class AnalysisWaiterTest extends DatabaseFixture {
   void waitsForDatabaseThatIsLost() {
     failedTest(1, TO_INVESTIGATE);
     look = LOST;
-    wait("done", 3, 30);
+    wait("done");
     assertDone(5);
     look = FOUND;
     assertDone(3);
@@ -107,7 +113,7 @@ class AnalysisWaiterTest extends DatabaseFixture {
   @Test
   void goesOnAfterOneLookFails() {
     failedTest(1, TO_INVESTIGATE);
-    wait("done", 3, 30);
+    wait("done");
     assertDone(1);
     look = LOST;
     executor.advance(POLL);
@@ -123,7 +129,7 @@ class AnalysisWaiterTest extends DatabaseFixture {
   @Test
   void doesNotTakeLostDatabaseForEndOfAnalysis() {
     failedTest(1, TO_INVESTIGATE);
-    wait("done", 3, 30);
+    wait("done");
     assertDone(1);
     look = LOST;
     assertDone(10);
@@ -136,24 +142,11 @@ class AnalysisWaiterTest extends DatabaseFixture {
   void runsAtLimitWithoutDatabaseAndWarnsOnce() {
     look = LOST;
     try (TestLog log = new TestLog(AnalysisWaiter.class)) {
-      wait("done", 3, 30);
+      wait("done");
       assertDone(29);
       assertDone(1, "done");
       assertEquals(List.of("The analysis of launch 1 cannot be seen now, it is looked at again every 15 s"),
           log.getMessages());
-    }
-  }
-
-  @Test
-  void tellsOfLaunchOnceHoweverManyWaitsItHas() {
-    look = LOST;
-    try (TestLog log = new TestLog(AnalysisWaiter.class, StoppedLaunches.class)) {
-      waiter.runAfterAnalysis(1L, Map.of(waiting(3, 30), () -> { }, waiting(5, 30), () -> { }));
-      assertDone(1);
-      assertEquals(1, log.getMessages().size());
-      waiter.close();
-      assertEquals("The messages of launch 1 are not sent yet: the plugin is stopped", log.getMessages().get(1));
-      assertEquals(2, log.getMessages().size());
     }
   }
 
@@ -163,7 +156,7 @@ class AnalysisWaiterTest extends DatabaseFixture {
     look = () -> {
       throw new NoClassDefFoundError("only this time");
     };
-    wait("done", 3, 30);
+    wait("done");
     assertDone(1);
     look = FOUND;
     assertDone(1, "done");
@@ -172,72 +165,50 @@ class AnalysisWaiterTest extends DatabaseFixture {
   @Test
   void saysNothingOfLaunchThatIsNotWaitedForAnyMore() {
     look = () -> {
-      waiter.runAfterAnalysis(1L, Map.of());
+      waiter.forget(1L);
       LOST.run();
     };
     try (TestLog log = new TestLog(AnalysisWaiter.class)) {
-      wait("done", 3, 30);
+      wait("done");
       assertDone(60);
       assertEquals(List.of(), log.getMessages());
     }
   }
 
-  /**
-   * This time is too long for a number of nanoseconds.
-   */
-  @Test
-  void waitsForAges() {
-    Duration ages = Duration.ofSeconds(Long.MAX_VALUE);
-    failedTest(1, TO_INVESTIGATE);
-    try (TestLog log = new TestLog(AnalysisWaiter.class)) {
-      waiter.runAfterAnalysis(1L, Map.of(new Waiting(ages, Duration.ofMinutes(30)), () -> done.add("at limit"),
-          new Waiting(Duration.ofMinutes(3), ages), () -> done.add("after quiet")));
-      assertDone(2);
-      assertDone(27, "after quiet");
-      assertDone(1, "after quiet", "at limit");
-      assertEquals(List.of(), log.getMessages());
-    }
-  }
-
-  @Test
-  void doesNotWaitForZeroTime() {
-    failedTest(1, TO_INVESTIGATE);
-    wait("done", 0, 30);
-    assertDone(0, "done");
-  }
-
   @Test
   void waitsOnceForLaunchThatIsFinishedAnew() {
     failedTest(1, TO_INVESTIGATE);
-    waiter.runAfterAnalysis(1L, Map.of(waiting(3, 30), () -> done.add("first"), waiting(0, 0), () -> done.add("at once"),
-        waiting(5, 30), () -> done.add("first, later")));
-    waiter.runAfterAnalysis(2L, Map.of(waiting(0, 0), () -> done.add("another launch")));
-    assertDone(2, "at once", "another launch");
-    wait("second", 3, 30);
-    assertDone(2, "at once", "another launch");
-    assertDone(60, "at once", "another launch", "second");
+    wait("first");
+    waiter.runAfterAnalysis(2L, () -> done.add("another launch"));
+    assertDone(2, "another launch");
+    wait("second");
+    assertDone(2, "another launch");
+    assertDone(60, "another launch", "second");
   }
 
   @Test
   void forgetsLaunchWithNothingToSend() {
     failedTest(1, TO_INVESTIGATE);
-    wait("first", 3, 30);
-    waiter.runAfterAnalysis(1L, Map.of());
+    wait("first");
+    waiter.forget(1L);
     assertDone(60);
   }
 
   @Test
-  void runsNothingAfterItIsClosed() {
+  void runsNothingAfterItIsClosedAndNamesLaunchOnce() {
     failedTest(1, TO_INVESTIGATE);
-    wait("before", 3, 30);
-    assertDone(1);
-    waiter.close();
-    wait("after", 0, 0);
-    assertDone(60);
+    try (TestLog log = new TestLog(StoppedLaunches.class)) {
+      wait("before");
+      assertDone(1);
+      waiter.close();
+      wait("after");
+      assertDone(60);
+      assertEquals(List.of("The messages of launch 1 are not sent yet: the plugin is stopped"), log.getMessages());
+    }
   }
 
-  private void wait(String name, int quiet, int limit) {
-    waiter.runAfterAnalysis(1L, Map.of(waiting(quiet, limit), () -> done.add(name)));
+  private void wait(String name) {
+    waiter.runAfterAnalysis(1L, () -> done.add(name));
   }
 
   /**
@@ -246,10 +217,6 @@ class AnalysisWaiterTest extends DatabaseFixture {
   private void assertDone(int minutes, String... expected) {
     executor.advance(Duration.ofMinutes(minutes));
     assertEquals(Stream.of(expected).sorted().toList(), done.stream().sorted().toList());
-  }
-
-  private static Waiting waiting(int quiet, int limit) {
-    return new Waiting(Duration.ofMinutes(quiet), Duration.ofMinutes(limit));
   }
 
   private static void failedTest(int id, int issueType) {

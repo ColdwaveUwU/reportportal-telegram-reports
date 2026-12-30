@@ -68,6 +68,14 @@ class ConditionMistakesTest {
   }
 
   @Test
+  void saysWhatIsNoTime() {
+    for (String time : List.of("22:00", "24.12.2026", "2026-13-01", "2026-12-24T25:00", "yesterday",
+        "5", "2026T22", "2026-12T10:00", "2026-12-24T22.5")) {
+      assertProblem("\"" + time + "\" is no time; write it as 2026-12-24 or 2026-12-24T22:00", "{startTime} > " + time);
+    }
+  }
+
+  @Test
   void namesMistakeWhateverLaunchHas() {
     LaunchValues first = TestLaunches.values(launchWithCounts(1, 0, 0, 0, 0, 0));
     for (String condition : List.of("{newFailures} > many", "{previous.duration} > 10%", "{passingRate} = high",

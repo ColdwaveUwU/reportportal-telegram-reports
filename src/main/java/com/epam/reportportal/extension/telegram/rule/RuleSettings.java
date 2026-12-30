@@ -1,6 +1,5 @@
 package com.epam.reportportal.extension.telegram.rule;
 
-import com.epam.reportportal.extension.telegram.analysis.Waiting;
 import com.epam.reportportal.extension.telegram.template.MessageStyle;
 import com.epam.ta.reportportal.entity.enums.StatusEnum;
 import java.util.ArrayList;
@@ -54,7 +53,7 @@ public record RuleSettings(Address address, AutoReport autoReport, Content conte
    * @param condition a text for {@code Condition}. Without it the plugin uses the "In case" setting of ReportPortal, see
    *                  {@link SendCases}
    */
-  public record AutoReport(boolean isOn, String condition, Waiting waiting) {
+  public record AutoReport(boolean isOn, String condition) {
 
   }
 

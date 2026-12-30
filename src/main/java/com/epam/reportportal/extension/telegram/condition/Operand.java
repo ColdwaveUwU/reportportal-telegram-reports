@@ -16,22 +16,22 @@ import java.time.ZoneId;
 import java.util.Optional;
 
 /**
- * An operand of a comparison or of a calculation: a text or a number.
+ * An operand of a comparison or of a calculation: a text, a number or a time.
  */
-sealed interface Operand permits Texts, Quantity {
+sealed interface Operand permits Texts, Quantity, Moment {
 
   double SECONDS_IN_MINUTE = 60;
 
   /**
    * A duration becomes a number of minutes.
    *
-   * @param zone the time zone of the rule: a time is compared as the message shows it
+   * @param zone the time zone of the rule
    */
   static Operand of(Value value, ZoneId zone) {
     return switch (value) {
       case Text text -> Texts.ofLaunch(text.parts());
       case Flag flag -> Texts.ofLaunch(String.valueOf(flag.isOn()));
-      case Time time -> Texts.ofLaunch(time.writeIn(zone));
+      case Time time -> new Moment(time.moment(), zone);
       case TestCount tests -> Quantity.ofTests(tests.count(), tests.total());
       case TestList list -> Quantity.ofTests(list.lines().size(), list.total());
       case Percent percent -> Quantity.of(Kind.PERCENT, percent.getPart());

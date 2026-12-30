@@ -3,18 +3,15 @@ package com.epam.reportportal.extension.telegram.analysis;
 import com.epam.reportportal.extension.telegram.analysis.AnalysisMarks.Marks;
 import java.time.Duration;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.LongSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Waits until the auto-analysis of a launch is over, then runs actions.
+ * Waits until the auto-analysis of a launch is over, then runs an action.
  *
  * <p>ReportPortal only queues the analysis before it tells the plugins that a launch has finished. It never tells when the
  * results are ready. The results come in portions, and the analyzer gives no answer for a test it cannot match.
@@ -25,6 +22,8 @@ import org.slf4j.LoggerFactory;
 public class AnalysisWaiter {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(AnalysisWaiter.class);
+  private static final Duration QUIET = Duration.ofMinutes(3);
+  private static final Duration LIMIT = Duration.ofMinutes(30);
 
   private final AnalysisMarks analysisMarks;
   private final ScheduledExecutorService executor;
@@ -34,7 +33,7 @@ public class AnalysisWaiter {
   /**
    * The checks that are still waiting, by launch id.
    */
-  private final Map<Long, Set<Check>> checks = new HashMap<>();
+  private final Map<Long, Check> checks = new HashMap<>();
   private boolean closed;
 
   /**
@@ -50,22 +49,25 @@ public class AnalysisWaiter {
   }
 
   /**
-   * Replaces everything that still waits for the same launch: after a rerun the launch finishes again.
+   * Replaces the action that still waits for the same launch: after a rerun the launch finishes again.
    *
-   * @param actions each one runs once, after its own wait
+   * @param action runs once
    */
-  public synchronized void runAfterAnalysis(Long launchId, Map<Waiting, Runnable> actions) {
-    checks.remove(launchId);
+  public synchronized void runAfterAnalysis(Long launchId, Runnable action) {
     if (closed) {
       stopped.name(launchId);
-    } else if (!actions.isEmpty()) {
-      long now = time.getAsLong();
-      AtomicBoolean isWarned = new AtomicBoolean();
-      Set<Check> started = new HashSet<>();
-      actions.forEach((waiting, action) -> started.add(new Check(launchId, waiting, action, now, isWarned)));
-      checks.put(launchId, started);
-      started.forEach(executor::execute);
+      return;
     }
+    Check check = new Check(launchId, action, time.getAsLong());
+    checks.put(launchId, check);
+    executor.execute(check);
+  }
+
+  /**
+   * Gives up the action that still waits for the launch, if there is one.
+   */
+  public synchronized void forget(Long launchId) {
+    checks.remove(launchId);
   }
 
   /**
@@ -78,7 +80,7 @@ public class AnalysisWaiter {
   }
 
   private synchronized boolean isWaitedFor(Check check) {
-    return checks.getOrDefault(check.launchId, Set.of()).contains(check);
+    return checks.get(check.launchId) == check;
   }
 
   private synchronized void checkLater(Check check) {
@@ -91,39 +93,25 @@ public class AnalysisWaiter {
    * @return whether the action of the check still has to run
    */
   private synchronized boolean finish(Check check) {
-    if (!isWaitedFor(check)) {
-      return false;
-    }
-    Set<Check> ofLaunch = checks.get(check.launchId);
-    ofLaunch.remove(check);
-    if (ofLaunch.isEmpty()) {
-      checks.remove(check.launchId);
-    }
-    return true;
+    return checks.remove(check.launchId, check);
   }
 
   /**
-   * One wait of one launch. It looks at the marks again and again until the analysis is over.
+   * The wait of one launch. It looks at the marks again and again until the analysis is over.
    */
   private class Check implements Runnable {
 
     private final Long launchId;
-    private final Waiting waiting;
     private final Runnable action;
     private final long started;
     private final QuietTime quietTime;
-    /**
-     * Shared by all the waits of a launch, so the log has one warning.
-     */
-    private final AtomicBoolean isWarned;
+    private boolean isWarned;
 
-    private Check(Long launchId, Waiting waiting, Runnable action, long started, AtomicBoolean isWarned) {
+    private Check(Long launchId, Runnable action, long started) {
       this.launchId = launchId;
-      this.waiting = waiting;
       this.action = action;
       this.started = started;
       this.quietTime = new QuietTime(started);
-      this.isWarned = isWarned;
     }
 
     @Override
@@ -136,11 +124,8 @@ public class AnalysisWaiter {
     }
 
     private boolean isOver() {
-      if (waiting.quiet().isZero()) {
-        return true;
-      }
       long now = time.getAsLong();
-      return isAnalyzed(now) || Duration.ofNanos(now - started).compareTo(waiting.limit()) >= 0;
+      return isAnalyzed(now) || Duration.ofNanos(now - started).compareTo(LIMIT) >= 0;
     }
 
     /**
@@ -149,7 +134,7 @@ public class AnalysisWaiter {
     private boolean isAnalyzed(long now) {
       try {
         Marks marks = analysisMarks.read(launchId);
-        return quietTime.add(marks.digest(), now).compareTo(waiting.quiet()) >= 0 || marks.toInvestigate() == 0;
+        return quietTime.add(marks.digest(), now).compareTo(QUIET) >= 0 || marks.toInvestigate() == 0;
       } catch (RuntimeException | Error e) {
         quietTime.leaveOut(now);
         warnOnce(e);
@@ -158,9 +143,10 @@ public class AnalysisWaiter {
     }
 
     private void warnOnce(Throwable error) {
-      if (isWaitedFor(this) && !isWarned.getAndSet(true)) {
+      if (isWaitedFor(this) && !isWarned) {
         LOGGER.warn("The analysis of launch {} cannot be seen now, it is looked at again every {} s", launchId,
             poll.toSeconds(), error);
+        isWarned = true;
       }
     }
   }

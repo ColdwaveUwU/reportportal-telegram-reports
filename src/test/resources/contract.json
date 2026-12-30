@@ -17,8 +17,6 @@
     "automatic",
     "condition",
     "comparedBy",
-    "analysisQuietMinutes",
-    "analysisLimitMinutes",
     "timeZone",
     "language",
     "failureLine",
@@ -42,8 +40,6 @@
   ],
   "previewSettings": [
     "comparedBy",
-    "analysisQuietMinutes",
-    "analysisLimitMinutes",
     "timeZone",
     "language",
     "failureLine"

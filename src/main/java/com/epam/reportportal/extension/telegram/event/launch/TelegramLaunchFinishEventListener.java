@@ -20,13 +20,11 @@ package com.epam.reportportal.extension.telegram.event.launch;
 
 import com.epam.reportportal.extension.event.LaunchFinishedPluginEvent;
 import com.epam.reportportal.extension.telegram.analysis.AnalysisWaiter;
-import com.epam.reportportal.extension.telegram.analysis.Waiting;
 import com.epam.reportportal.extension.telegram.event.launch.AutomaticReports.ReportPlan;
 import com.epam.reportportal.extension.telegram.event.launch.ReportJournal.MissedLaunch;
 import com.epam.reportportal.extension.telegram.sender.MessageQueue;
 import com.epam.reportportal.extension.telegram.sender.MessageQueue.Report;
 import com.epam.reportportal.extension.telegram.sender.TelegramMessage;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -39,8 +37,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationListener;
 
 /**
- * Sends the automatic reports about a finished launch. When the project has the auto-analysis on, every rule waits for it as
- * long as its settings say.
+ * Sends the automatic reports about a finished launch: at once, or after the auto-analysis when the project has it on.
  *
  * <p>The work runs in the threads of the plugin. ReportPortal has few threads for events, and other events need them too.
  *
@@ -105,8 +102,8 @@ public class TelegramLaunchFinishEventListener implements
   private void plan(LaunchFinishedPluginEvent event, Claim claim, boolean isMissed) {
     tasks.restart(event.getSource(), () -> {
       ReportPlan plan = reports.plan(event, claim.getQueued());
-      claim.expect(plan.waitings().keySet());
-      if (plan.waitings().isEmpty()) {
+      claim.expect(plan.rules());
+      if (plan.rules().isEmpty()) {
         journal.mark(claim, Set.of());
       } else if (isMissed) {
         LOGGER.info("The plugin reports launch {} without an event: ReportPortal has not told about its end, or the plugin "
@@ -117,32 +114,35 @@ public class TelegramLaunchFinishEventListener implements
   }
 
   /**
-   * Every rule waits as long as its settings said when the launch finished, even when a user changes them during the wait. A
-   * rule created during the wait is sent together with the rules that have the same wait. When there are none, it is not
-   * sent.
+   * A rule created during the wait is sent together with the others. When there are none, it is not sent.
    */
   private void waitForAnalysis(LaunchFinishedPluginEvent event, Claim claim, ReportPlan plan) {
-    Map<Waiting, Runnable> sendings = new HashMap<>();
-    for (Waiting waiting : Set.copyOf(plan.waitings().values())) {
-      sendings.put(waiting, () -> tasks.add(event.getSource(), () -> build(event, claim, plan, waiting),
-          messages -> messages.forEach(message -> send(message, claim))));
+    Runnable sending = () -> tasks.add(event.getSource(), () -> build(event, claim, plan),
+        messages -> messages.forEach(message -> send(message, claim)));
+    analysisWaiter.forget(event.getSource());
+    if (plan.rules().isEmpty()) {
+      return;
     }
-    analysisWaiter.runAfterAnalysis(event.getSource(), sendings);
+    if (plan.isAnalyzed()) {
+      analysisWaiter.runAfterAnalysis(event.getSource(), sending);
+    } else {
+      sending.run();
+    }
   }
 
   /**
    * The rules that have nothing to send are done at once. The others are done when Telegram has their messages.
    */
-  private List<TelegramMessage> build(LaunchFinishedPluginEvent event, Claim claim, ReportPlan plan, Waiting waiting) {
+  private List<TelegramMessage> build(LaunchFinishedPluginEvent event, Claim claim, ReportPlan plan) {
     if (!journal.keep(claim)) {
       LOGGER.info("The messages of launch {} are left to another plugin: this one is stopped, or another server has taken "
           + "the launch while the database was down", event.getSource());
       return List.of();
     }
-    List<TelegramMessage> messages = reports.build(event, plan, waiting);
+    List<TelegramMessage> messages = reports.build(event, plan);
     Set<Long> sending = messages.stream().map(TelegramMessage::ruleId).collect(Collectors.toSet());
     claim.expect(sending);
-    Set<Long> silent = new HashSet<>(plan.findRules(waiting));
+    Set<Long> silent = new HashSet<>(plan.rules());
     silent.removeAll(sending);
     journal.mark(claim, silent);
     return messages;
