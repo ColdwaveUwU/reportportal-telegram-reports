@@ -25,14 +25,16 @@ import com.epam.ta.reportportal.entity.enums.SendCase;
 import com.epam.ta.reportportal.entity.launch.Launch;
 import com.epam.ta.reportportal.entity.project.email.LaunchAttributeRule;
 import com.epam.ta.reportportal.entity.project.email.SenderCase;
+import com.epam.ta.reportportal.entity.project.email.SenderCaseOptions;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
 /**
- * A saved Telegram rule with its settings.
+ * A Telegram rule with its settings: a saved one, or a draft that a user tries before saving it.
  *
  * @author <a href="mailto:andrei_piankouski@epam.com">Andrei Piankouski</a>
  */
@@ -51,6 +53,21 @@ public final class TelegramRule {
     this.settings = RuleDetails.read(saved);
   }
 
+  /**
+   * @param details the settings as a saved rule has them. The chat and the token may be encrypted or not
+   */
+  public static TelegramRule ofDraft(String name, Map<String, Object> details) {
+    SenderCaseOptions options = new SenderCaseOptions();
+    options.setOptions(details);
+    SenderCase draft = new SenderCase();
+    draft.setRuleName(name);
+    draft.setRuleDetails(options);
+    return new TelegramRule(draft);
+  }
+
+  /**
+   * @return null for a draft
+   */
   public Long getId() {
     return saved.getId();
   }

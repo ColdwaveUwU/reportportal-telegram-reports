@@ -2,6 +2,8 @@ package com.epam.reportportal.extension.telegram.command;
 
 import com.epam.reportportal.extension.telegram.rule.RuleDetails;
 import com.epam.reportportal.extension.telegram.rule.RuleSettings;
+import com.epam.reportportal.extension.telegram.rule.TelegramRule;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -18,6 +20,9 @@ final class CommandParams {
   private static final String LAUNCH_ID = "launchId";
   private static final String LAUNCH_LINK = "launchLink";
   private static final String RULE_ID = "ruleId";
+  private static final String DRAFT = "draft";
+  private static final String DRAFT_NAME = "ruleName";
+  private static final String DRAFT_DETAILS = "ruleDetails";
   private static final String TEXT = "text";
   private static final String TEMPLATE = "template";
   private static final String PREVIEW = "preview";
@@ -58,6 +63,24 @@ final class CommandParams {
 
   Optional<String> getRuleId() {
     return find(RULE_ID);
+  }
+
+  boolean hasDraft() {
+    return params.containsKey(DRAFT);
+  }
+
+  /**
+   * @return a rule that is not saved: the user tries it before saving
+   */
+  Optional<TelegramRule> getDraft() {
+    if (!(params.get(DRAFT) instanceof Map<?, ?> draft)) {
+      return Optional.empty();
+    }
+    Map<String, Object> details = new HashMap<>();
+    if (draft.get(DRAFT_DETAILS) instanceof Map<?, ?> given) {
+      given.forEach((name, value) -> details.put(String.valueOf(name), value));
+    }
+    return Optional.of(TelegramRule.ofDraft(Objects.toString(draft.get(DRAFT_NAME), ""), details));
   }
 
   /**

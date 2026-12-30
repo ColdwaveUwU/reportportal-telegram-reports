@@ -46,10 +46,10 @@ public class PreviewMessageCommand implements CommonPluginCommand<Map<String, Ob
 
   /**
    * @param given {@code launchId}, {@code launchLink} and the settings of a rule: {@code messageTemplate},
-   *              {@code condition}, {@code comparedBy}, {@code timeZone}, {@code language}, {@code failureLine},
-   *              {@code triage}, {@code triageText}, {@code triageReply}. With {@code reply} the command builds the reply
-   *              about the finished triage. ReportPortal adds the project. Without a launch only the names of the values,
-   *              the problems and the settings are useful
+   *              {@code passedTemplate}, {@code condition}, {@code comparedBy}, {@code timeZone}, {@code language},
+   *              {@code failureLine}, {@code triage}, {@code triageText}, {@code triageReply}. With {@code reply} the
+   *              command builds the reply about the finished triage. ReportPortal adds the project. Without a launch only
+   *              the names of the values, the problems and the settings are useful
    * @return {@code message}, its {@code length} and the {@code limit}; {@code problems} and {@code notes}; {@code isDue} -
    *     whether the launch meets the condition - and {@code conditionProblem}; {@code values} - all the values by their
    *     keys; {@code settings} - the settings with the defaults; {@code defaultTemplate} and {@code defaultReply} - the

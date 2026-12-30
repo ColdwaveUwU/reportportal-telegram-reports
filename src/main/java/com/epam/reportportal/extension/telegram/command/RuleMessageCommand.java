@@ -66,7 +66,8 @@ abstract class RuleMessageCommand implements CommonPluginCommand<Map<String, Obj
 
   /**
    * @param given {@code launchId}; optional: {@code ruleId}, {@code launchLink}, {@code text} - sent instead of the message
-   *              of the rule, {@code preview} - send nothing
+   *              of the rule, {@code preview} - send nothing, {@code draft} - a rule that is not saved, with
+   *              {@code ruleName} and {@code ruleDetails}: used in place of the saved rules, by those who may change them
    * @return {@code sent} - the names of the rules; {@code failed} - the reasons by the names of the rules; with
    *     {@code preview} only {@code messages} - the text and the chat of each rule
    */
@@ -74,6 +75,10 @@ abstract class RuleMessageCommand implements CommonPluginCommand<Map<String, Obj
   public final Map<String, Object> executeCommand(Map<String, Object> given) {
     CommandParams params = new CommandParams(given);
     rights.checkMaySendReports(params.getProjectId());
+    if (params.hasDraft()) {
+      /* A draft has any chat and any bot, as a saved rule of a manager may have. */
+      rights.checkMayChangeRules(params.getProjectId());
+    }
     ChatDisclosure disclosure = new ChatDisclosure(rights.mayChangeRules(params.getProjectId()));
     if (params.isPreview()) {
       return Map.of("messages", requests.read(params, getChoice(), request -> request.rules().stream()

@@ -34,12 +34,13 @@ class RuleDetailsTest {
   @Test
   void readsDetailsOfRule() {
     RuleSettings settings = RuleDetails.read(Map.of("chatId", " @reports ", "apiKey", "key", "messageTemplate", "{name}\n",
-        "automatic", true, "condition", "{fixed} > 0", "comparedBy", List.of("suite", "branch?"),
+        "passedTemplate", " ok ", "condition", "{fixed} > 0", "comparedBy", List.of("suite", "branch?"),
         "analysisQuietMinutes", 0.5, "analysisLimitMinutes", "10", "telegramOptions", Map.of("disable_notification", true)));
+    assertTrue(RuleDetails.read(Map.of("automatic", true)).autoReport().isOn());
 
     assertEquals(new RuleSettings(new Address("@reports", "key"),
-        new AutoReport(true, "{fixed} > 0", new Waiting(Duration.ofSeconds(30), Duration.ofMinutes(10))),
-        new Content("{name}\n", List.of("suite", "branch?"), MessageStyle.DEFAULT, NO_TRIAGE),
+        new AutoReport(false, "{fixed} > 0", new Waiting(Duration.ofSeconds(30), Duration.ofMinutes(10))),
+        new Content("{name}\n", " ok ", List.of("suite", "branch?"), MessageStyle.DEFAULT, NO_TRIAGE),
         Map.of("disable_notification", true)), settings);
   }
 
@@ -49,7 +50,8 @@ class RuleDetailsTest {
 
     assertEquals(new RuleSettings(new Address("-100123", "key"),
         new AutoReport(false, "", new Waiting(Duration.ofMinutes(3), Duration.ofMinutes(30))),
-        new Content("", List.of("platform", "provider", "version?"), MessageStyle.DEFAULT, NO_TRIAGE), Map.of()), settings);
+        new Content("", "", List.of("platform", "provider", "version?"), MessageStyle.DEFAULT, NO_TRIAGE), Map.of()),
+        settings);
     assertEquals(List.of(), RuleDetails.read(Map.of("comparedBy", List.of())).content().comparedBy());
     assertEquals(RuleDetails.read(Map.of()), RuleDetails.read(new SenderCase()));
   }

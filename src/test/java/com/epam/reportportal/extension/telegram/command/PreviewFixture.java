@@ -10,6 +10,7 @@ import com.epam.ta.reportportal.commons.ReportPortalUser;
 import com.epam.ta.reportportal.dao.LaunchRepository;
 import com.epam.ta.reportportal.entity.ItemAttribute;
 import com.epam.ta.reportportal.entity.enums.LaunchModeEnum;
+import com.epam.ta.reportportal.entity.enums.StatusEnum;
 import com.epam.ta.reportportal.entity.launch.Launch;
 import com.epam.ta.reportportal.entity.project.ProjectRole;
 import com.epam.ta.reportportal.entity.user.UserRole;
@@ -28,6 +29,7 @@ abstract class PreviewFixture {
   Supplier<Optional<LaunchComparison>> comparison = Optional::empty;
   ReportPortalUser user = user(UserRole.USER, ProjectRole.OPERATOR, 1L);
   LaunchModeEnum mode = LaunchModeEnum.DEFAULT;
+  StatusEnum status = StatusEnum.FAILED;
   String launchDescription;
   Instant startTime;
   String platform = "windows";
@@ -50,6 +52,7 @@ abstract class PreviewFixture {
     Launch launch = new Launch(5L);
     launch.setProjectId(1L);
     launch.setMode(mode);
+    launch.setStatus(status);
     launch.setStartTime(startTime);
     launch.setName("Desktop <1>");
     launch.setDescription(launchDescription);

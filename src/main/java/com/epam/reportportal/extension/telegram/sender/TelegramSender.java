@@ -85,7 +85,7 @@ public class TelegramSender {
     RuleSettings settings = message.settings();
     return attempt(message, () -> {
       long id = telegram.sendMessage(settings.address(), message.text(), settings.options());
-      if (id != 0 && settings.content().triage().isOn()) {
+      if (id != 0 && message.ruleId() != null && settings.content().triage().isOn()) {
         sent.put(message, id);
       }
     });
@@ -94,7 +94,7 @@ public class TelegramSender {
   private Optional<Failure> reply(TelegramMessage message) {
     RuleSettings settings = message.settings();
     return attempt(message, () -> {
-      Optional<Long> replied = sentMessages.find(message);
+      Optional<Long> replied = message.ruleId() == null ? Optional.empty() : sentMessages.find(message);
       if (replied.isPresent()) {
         telegram.sendReply(replied.get(), settings.address(), message.text(), settings.options());
       } else {

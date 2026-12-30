@@ -76,10 +76,11 @@ public class MessageBuilder {
   }
 
   /**
-   * Builds a message about a launch by the template of the rule, or by the default one. The text always fits the limits of
-   * Telegram, and the notes say what was shortened.
+   * Builds a message about a launch by the template of the rule, or by the default one. A passed launch may have a template
+   * of its own. The text always fits the limits of Telegram, and the notes say what was shortened.
    */
-  public LaunchMessage build(ReportedLaunch reported, Content content) {
+  public LaunchMessage build(ReportedLaunch reported, Content ofRule) {
+    Content content = ofRule.chooseFor(reported.launch().getStatus());
     Notes notes = new Notes();
     LaunchValues values = new LaunchValues(reported,
         new NotedComparison(reported.launch(), content.comparedBy(), comparator, notes), logins, content.style());

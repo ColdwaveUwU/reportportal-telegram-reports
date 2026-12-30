@@ -14,7 +14,8 @@ import org.apache.commons.lang3.StringUtils;
 /**
  * Sends the report about a launch at once. A user calls it by a button in ReportPortal, a tool calls it after a review.
  *
- * <p>It has one more parameter, {@code template}: it replaces the template of the rule and keeps the triage text.
+ * <p>It has one more parameter, {@code template}: it replaces the template of the rule and keeps the triage text,
+ * except for a passed launch with a message of its own.
  */
 public class SendReportCommand extends RuleMessageCommand {
 

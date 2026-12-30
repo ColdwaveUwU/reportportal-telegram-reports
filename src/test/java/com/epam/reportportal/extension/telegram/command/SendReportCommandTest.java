@@ -10,6 +10,7 @@ import com.epam.reportportal.extension.telegram.comparison.LaunchComparison.Fail
 import com.epam.reportportal.extension.telegram.rule.RuleDetails;
 import com.epam.reportportal.rules.exception.ReportPortalException;
 import com.epam.ta.reportportal.commons.ReportPortalUser;
+import com.epam.ta.reportportal.entity.enums.StatusEnum;
 import com.epam.ta.reportportal.entity.project.ProjectRole;
 import com.epam.ta.reportportal.entity.user.UserRole;
 import java.util.List;
@@ -150,6 +151,50 @@ class SendReportCommandTest extends SendingFixture {
     send(Map.of("launchId", 5, "ruleId", 1, "text", "2 new bugs in {name}", "template", "{name} now"));
     assertEquals(List.of("key 1: Desktop now\n\n<code>/check</code>", "key 1: rule of Desktop\n\n<code>/check</code>",
         "key 1: 2 new bugs in Desktop"), sent);
+  }
+
+  /**
+   * A manager could save such a rule anyway. A member could send to any chat by it.
+   */
+  @Test
+  void sendsByDraftForThoseWhoMayChangeRules() {
+    Map<String, Object> details = Map.of("chatId", "-77", "apiKey", "9:new", "messageTemplate", "try {name}", "triage", true,
+        "triageText", "/check");
+    Map<String, Object> request = Map.of("launchId", 5, "draft", Map.of("ruleName", "New", "ruleDetails", details));
+    assertThrows(ReportPortalException.class, () -> send(request));
+    assertThrows(ReportPortalException.class, () -> reply(request));
+    assertEquals(List.of(), sent);
+
+    user = user(UserRole.USER, ProjectRole.PROJECT_MANAGER, 1L);
+    assertEquals(Map.of("sent", List.of("New"), "failed", Map.of()), send(request));
+    reply(request);
+    assertEquals(List.of("9:new -77: try Desktop\n\n<code>/check</code>"), sent.subList(0, 1));
+    assertTrue(sent.get(1).startsWith("9:new -77: ") && !sent.get(1).contains("in reply to"), sent.get(1));
+    assertEquals(Map.of(), remembered);
+  }
+
+  @Test
+  void draftIsNeverReplacedBySavedRules() {
+    user = user(UserRole.USER, ProjectRole.PROJECT_MANAGER, 1L);
+    Map<String, Object> empty = send(Map.of("launchId", 5, "ruleId", 1, "draft", Map.of("ruleName", "Empty")));
+    assertEquals(List.of(), empty.get("sent"));
+    assertTrue(empty.get("failed").toString().contains("has no bot token"), empty.toString());
+    assertThrows(ReportPortalException.class, () -> send(Map.of("launchId", 5, "draft", "text")));
+    assertThrows(ReportPortalException.class, () -> reply(Map.of("launchId", 5, "draft", Map.of())));
+    assertEquals(List.of(), sent);
+  }
+
+  @Test
+  void passedLaunchHasMessageOfItsOwn() {
+    settings.putAll(Map.of("triage", true, "triageText", "/check", "passedTemplate", "{name} is fine"));
+    send(Map.of("launchId", 5, "ruleId", 1));
+    status = StatusEnum.PASSED;
+    send(Map.of("launchId", 5, "ruleId", 1));
+    send(Map.of("launchId", 5, "ruleId", 1, "template", "{name} now"));
+    settings.put("passedTemplate", " ");
+    send(Map.of("launchId", 5, "ruleId", 1));
+    assertEquals(List.of("key 1: rule of Desktop\n\n<code>/check</code>", "key 1: Desktop is fine", "key 1: Desktop now",
+        "key 1: rule of Desktop\n\n<code>/check</code>"), sent);
   }
 
   @Test

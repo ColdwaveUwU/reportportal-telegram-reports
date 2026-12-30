@@ -69,7 +69,9 @@ final class ConditionParser {
   private MistakeException describeRest() {
     String rest = tokens.getRest();
     String advice;
-    if (last instanceof LaunchValue || last instanceof Calculation) {
+    if (rest.startsWith(")")) {
+      advice = "this bracket closes nothing";
+    } else if (last instanceof LaunchValue || last instanceof Calculation) {
       advice = "a sign is expected there: " + Sign.list();
     } else if (last instanceof Written || !(rest.startsWith("{") || rest.startsWith("("))) {
       advice = "a text with spaces goes in quotes";

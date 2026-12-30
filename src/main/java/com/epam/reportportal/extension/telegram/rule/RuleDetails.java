@@ -25,6 +25,7 @@ public final class RuleDetails {
   public static final String CHAT = "chatId";
   public static final String TOKEN = "apiKey";
   private static final String TEMPLATE = "messageTemplate";
+  private static final String PASSED_TEMPLATE = "passedTemplate";
   private static final String AUTOMATIC = "automatic";
   private static final String CONDITION = "condition";
   private static final String COMPARED_BY = "comparedBy";
@@ -84,7 +85,8 @@ public final class RuleDetails {
     MessageStyle style = MessageStyle.of(getText(TIME_ZONE), getText(LANGUAGE), getWritten(FAILURE_LINE));
     return new RuleSettings(new Address(getText(CHAT), getText(TOKEN)),
         new AutoReport(isOn(AUTOMATIC), getText(CONDITION), waiting),
-        new Content(getWritten(TEMPLATE), getComparedBy(), style, getTriage()), getOptions());
+        new Content(getWritten(TEMPLATE), getWritten(PASSED_TEMPLATE), getComparedBy(), style, getTriage()),
+        getOptions());
   }
 
   private Triage getTriage() {

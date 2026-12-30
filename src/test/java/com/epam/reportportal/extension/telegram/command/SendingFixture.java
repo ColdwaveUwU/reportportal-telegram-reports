@@ -23,6 +23,7 @@ import com.epam.ta.reportportal.commons.ReportPortalUser;
 import com.epam.ta.reportportal.dao.LaunchRepository;
 import com.epam.ta.reportportal.dao.ProjectRepository;
 import com.epam.ta.reportportal.entity.enums.SendCase;
+import com.epam.ta.reportportal.entity.enums.StatusEnum;
 import com.epam.ta.reportportal.entity.launch.Launch;
 import com.epam.ta.reportportal.entity.project.Project;
 import com.epam.ta.reportportal.entity.project.ProjectRole;
@@ -58,6 +59,7 @@ abstract class SendingFixture {
   boolean isUnreachable;
   int tries;
   final TestTransactions transactions = new TestTransactions();
+  StatusEnum status = StatusEnum.FAILED;
   ReportPortalUser user = user(UserRole.USER, ProjectRole.MEMBER, 1L);
 
   /**
@@ -92,9 +94,11 @@ abstract class SendingFixture {
     Map<String, Object> params = new HashMap<>(request);
     params.put("projectId", 1L);
     params.put("projectName", "demo");
+    Launch launch = launch(5L, 1L);
+    launch.setStatus(status);
     MessageRequests requests = new MessageRequests(new EntityFinder(
         repository(ProjectRepository.class, Map.of(1L, project)::get),
-        repository(LaunchRepository.class, Map.of(5L, launch(5L, 1L), 6L, launch(6L, 2L))::get)), transactions);
+        repository(LaunchRepository.class, Map.of(5L, launch, 6L, launch(6L, 2L))::get)), transactions);
     return maker.make(new Rights(() -> user), requests, new RuleAddresses(SECRETS), builder, sender).executeCommand(params);
   }
 

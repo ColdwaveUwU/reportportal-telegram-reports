@@ -38,6 +38,8 @@ class ConditionMistakesTest {
     assertProblem("\"5\" is not understood; a sign is expected there: < <= > >= = !=", "{fixed} 5");
     assertProblem("\"less than 95\" is not understood; a sign is expected there: < <= > >= = !=",
         "{fixed} = 1 and {passingRate} less than 95");
+    assertProblem("\")\" is not understood; this bracket closes nothing", "not {previous.number})");
+    assertProblem("\")\" is not understood; this bracket closes nothing", "({fixed} > 0))");
     assertProblem("\"5)\" is not understood; a sign is expected there: < <= > >= = !=", "({fixed} 5)");
     assertProblem("\"tests)\" is not understood; a text with spaces goes in quotes", "({name} = Desktop tests)");
     assertProblem("\"tests = {name}\" is not understood; a text with spaces goes in quotes", "Desktop tests = {name}");

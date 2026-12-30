@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison.FailedTest;
+import com.epam.ta.reportportal.entity.enums.StatusEnum;
 import com.epam.ta.reportportal.entity.launch.Launch;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -34,6 +35,20 @@ class PreviewOfTriageTest extends PreviewFixture {
     Map<String, Object> off = new HashMap<>(details);
     off.remove("triage");
     assertEquals("Desktop &lt;1&gt;", preview(5, off, 1L).get("message"));
+  }
+
+  /**
+   * There is nothing to investigate in such a launch. The reply is the same for any launch.
+   */
+  @Test
+  void messageAboutPassedLaunchHasNothingToCopy() {
+    Map<String, Object> details = new HashMap<>(triage("{name}", "/check"));
+    details.putAll(Map.of("passedTemplate", "fine", "triageReply", "done"));
+    assertEquals("Desktop &lt;1&gt;\n\n<code>/check</code>", preview(5, details, 1L).get("message"));
+    status = StatusEnum.PASSED;
+    assertEquals("fine", preview(5, details, 1L).get("message"));
+    details.put("reply", true);
+    assertEquals("done", preview(5, details, 1L).get("message"));
   }
 
   @Test

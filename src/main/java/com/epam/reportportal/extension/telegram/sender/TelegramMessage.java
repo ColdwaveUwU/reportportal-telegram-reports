@@ -7,7 +7,7 @@ import com.epam.reportportal.extension.telegram.rule.RuleSettings;
  * A built message with everything that is needed to send it.
  *
  * @param launch   the launch the message is about
- * @param ruleId   stays the same when a user renames the rule
+ * @param ruleId   stays the same when a user renames the rule; null for a rule that is not saved
  * @param rule     the name of the rule at the time of building
  * @param settings the settings of the rule with the decrypted address
  * @param text     Telegram HTML

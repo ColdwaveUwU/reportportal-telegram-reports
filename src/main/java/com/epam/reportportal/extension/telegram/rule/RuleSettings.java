@@ -2,6 +2,7 @@ package com.epam.reportportal.extension.telegram.rule;
 
 import com.epam.reportportal.extension.telegram.analysis.Waiting;
 import com.epam.reportportal.extension.telegram.template.MessageStyle;
+import com.epam.ta.reportportal.entity.enums.StatusEnum;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -60,26 +61,39 @@ public record RuleSettings(Address address, AutoReport autoReport, Content conte
   /**
    * What the messages of a rule say.
    *
-   * @param template   empty for the default one
-   * @param comparedBy the attributes that must have the same values in the previous launch. An attribute with {@code ?} is
-   *                   only preferred. Without attributes the launches are compared by name
-   * @param style      how to write the values
-   * @param triage     additions for the people who investigate the failures
+   * @param template       empty for the default one
+   * @param passedTemplate the template for launches that have passed, empty when they have the same message as the others
+   * @param comparedBy     the attributes that must have the same values in the previous launch. An attribute with
+   *                       {@code ?} is only preferred. Without attributes the launches are compared by name
+   * @param style          how to write the values
+   * @param triage         additions for the people who investigate the failures
    */
-  public record Content(String template, List<String> comparedBy, MessageStyle style, Triage triage) {
+  public record Content(String template, String passedTemplate, List<String> comparedBy, MessageStyle style,
+      Triage triage) {
 
     /**
-     * @param another a new template; a blank one is ignored
+     * Chooses the template by the result of a launch. A message of its own about a passed launch has no text for copying:
+     * there is nothing to investigate.
+     *
+     * @param status may be null when there is no launch
+     */
+    public Content chooseFor(StatusEnum status) {
+      return status == StatusEnum.PASSED && !StringUtils.isBlank(passedTemplate) ? withWholeText(passedTemplate) : this;
+    }
+
+    /**
+     * @param another a new template for any launch; a blank one is ignored
      */
     public Content withTemplate(String another) {
-      return StringUtils.isBlank(another) ? this : new Content(another, comparedBy, style, triage);
+      return StringUtils.isBlank(another) ? this
+          : new Content(another, StringUtils.isBlank(passedTemplate) ? "" : another, comparedBy, style, triage);
     }
 
     /**
      * Uses the text as the whole message. The triage is switched off, so no text for copying is added.
      */
     public Content withWholeText(String text) {
-      return new Content(text, comparedBy, style, Triage.OFF);
+      return new Content(text, "", comparedBy, style, Triage.OFF);
     }
   }
 
