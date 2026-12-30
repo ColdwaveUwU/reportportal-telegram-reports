@@ -259,7 +259,7 @@ export const RuleEditor = ({
             </TabPanel>
           </fieldset>
           <div className={styles.end}>
-            <RuleSummary lib={lib} form={form} goTo={goTo} />
+            <RuleSummary lib={lib} form={form} messageProblem={answers.problem} goTo={goTo} />
             <FormButtons form={form} onLeave={leaving.back} />
           </div>
           <LeaveDialog lib={lib} form={form} leaving={leaving} />

@@ -1,7 +1,7 @@
 import { findAttributeKeys } from '../../common/api';
 import common from '../../common/common.scss';
 import { formatOptions, parseOptions } from '../../rules/options';
-import { isAutomatic, RuleDefaults } from '../../rules/ruleSettings';
+import { RuleDefaults } from '../../rules/ruleSettings';
 import { Portal } from '../../types';
 import { ChipsInput } from '../controls/chipsInput';
 import styles from './form.scss';
@@ -21,8 +21,8 @@ interface MoreFieldsProps {
 const withPreferred = (keys: string[]) => keys.flatMap((key) => [key, `${key}?`]);
 
 /**
- * The settings that users rarely change: the previous launch to compare with, the waiting times,
- * the dates and the Telegram options.
+ * The settings that users rarely change: the previous launch to compare with, the dates
+ * and the Telegram options.
  */
 export const MoreFields = ({ portal, form, defaults, attributeKeys }: MoreFieldsProps) => {
   const { lib } = portal;
@@ -30,28 +30,6 @@ export const MoreFields = ({ portal, form, defaults, attributeKeys }: MoreFields
   const { details, drafts, comparedBy, changeDetails, changeDrafts } = form;
   const comparedOptions = useMemo(() => withPreferred(attributeKeys), [attributeKeys]);
   const options = useMemo(() => formatOptions(details.telegramOptions), [details.telegramOptions]);
-
-  const minutes = (
-    name: 'analysisQuietMinutes' | 'analysisLimitMinutes',
-    label: string,
-    step: number
-  ) => (
-    <label className={common.field} htmlFor={`telegram-${name}`}>
-      <span className={common.label}>{label}</span>
-      <input
-        id={`telegram-${name}`}
-        className={common.input}
-        type="number"
-        min={0}
-        step={step}
-        defaultValue={details[name]}
-        placeholder={String(defaults[name] ?? '')}
-        onChange={({ target }) =>
-          changeDetails({ [name]: target.value ? Math.max(0, Number(target.value)) : undefined })
-        }
-      />
-    </label>
-  );
 
   const text = (name: 'timeZone' | 'language' | 'failureLine', label: string, hint: string) => (
     <label className={common.field} htmlFor={`telegram-${name}`}>
@@ -66,7 +44,7 @@ export const MoreFields = ({ portal, form, defaults, attributeKeys }: MoreFields
           changeDetails({ [name]: target.value.trim() ? target.value : undefined })
         }
       />
-      <span className={styles.key}>{hint}</span>
+      <span className={styles.tip}>{hint}</span>
     </label>
   );
 
@@ -93,12 +71,6 @@ export const MoreFields = ({ portal, form, defaults, attributeKeys }: MoreFields
           onChange={(keys) => changeDetails({ comparedBy: keys })}
         />
       </div>
-      {isAutomatic(details) && (
-        <div className={styles.pair}>
-          {minutes('analysisQuietMinutes', 'Send when auto-analysis is quiet for, minutes', 0.5)}
-          {minutes('analysisLimitMinutes', 'Wait for it at most, minutes', 1)}
-        </div>
-      )}
       <div className={styles.pair}>
         {text('timeZone', 'Time zone of dates', 'Such as UTC or +05:00')}
         {text('language', 'Language of months and days', 'Such as en or ru')}
@@ -116,7 +88,7 @@ export const MoreFields = ({ portal, form, defaults, attributeKeys }: MoreFields
           values={options}
           draft={drafts.option}
           options={NO_VALUES}
-          placeholder="disable_notification:true, message_thread_id:12 or any field of sendMessage"
+          placeholder="Such as disable_notification:true or message_thread_id:12"
           onDraft={(draft) => changeDrafts({ option: draft })}
           onChange={(texts) => changeDetails({ telegramOptions: parseOptions(texts) })}
         />

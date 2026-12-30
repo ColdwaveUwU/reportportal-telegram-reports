@@ -73,14 +73,13 @@ describe('a new rule', () => {
       makeRule({ ruleName: 'No bot', details: { apiKey: ' ' } }),
       makeRule({
         ruleName: 'With a bot',
-        details: { apiKey: '2:bot', comparedBy: ['platform'], analysisQuietMinutes: 7 },
+        details: { apiKey: '2:bot', comparedBy: ['platform'] },
       }),
     ]);
     expect(source?.ruleName).toBe('With a bot');
     expect(createRule(source).ruleDetails).toMatchObject({
       apiKey: '2:bot',
       comparedBy: [],
-      analysisQuietMinutes: 7,
     });
     expect(createRule().ruleDetails.apiKey).toBe('');
   });

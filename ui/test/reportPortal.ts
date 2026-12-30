@@ -22,8 +22,6 @@ export const SERVER_REPLY = 'Triage is done: {name}';
 /** The defaults of the server. */
 export const SERVER_DEFAULTS = {
   comparedBy: ['platform', 'version?'],
-  analysisQuietMinutes: 4,
-  analysisLimitMinutes: 40,
   timeZone: 'Europe/Moscow',
   language: 'en',
   failureLine: '• <a href="{link}">{name}</a>',

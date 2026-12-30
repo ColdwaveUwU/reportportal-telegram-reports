@@ -25,8 +25,6 @@ const toOptional = (value: unknown) => (String(value).trim() ? String(value) : u
 const toSwitch = (value: unknown): boolean | undefined =>
   String(value).trim() === 'true' || undefined;
 const toKeys = (value: unknown) => (Array.isArray(value) ? value.map(String) : undefined);
-const toMinutes = (value: unknown) =>
-  String(value).trim() && Number.isFinite(Number(value)) ? Number(value) : undefined;
 const toOptions = (value: unknown) =>
   typeof value === 'object' && !Array.isArray(value)
     ? (value as { [name: string]: unknown })
@@ -69,9 +67,6 @@ export const RULE_SETTINGS = {
    * launch meets it.
    */
   condition: { ...COMMON, read: toOptional, preview: 'message', isOfTriage: false },
-  /** How long the server waits for the auto-analysis. Sending by hand does not wait. */
-  analysisQuietMinutes: { ...DEFAULTED, read: toMinutes, isOfTriage: false },
-  analysisLimitMinutes: { ...DEFAULTED, read: toMinutes, isOfTriage: false },
   /**
    * The attributes that the previous launch must share. A key with "?" at the end is preferred, not
    * required. When the form saves a rule without this setting, it writes the default of the server.
@@ -129,6 +124,9 @@ const UNKNOWN: Setting<unknown> = {
 const settings = new Map<string, Setting<unknown>>(Object.entries(RULE_SETTINGS));
 const find = (name: string) => settings.get(name) || UNKNOWN;
 
+/** Settings of the versions up to 1.0.8. The server does not read them any more. */
+const FORMER = ['analysisQuietMinutes', 'analysisLimitMinutes'];
+
 const pick = (
   details: RuleDetails,
   isPicked: (setting: Setting<unknown>, value: unknown) => boolean
@@ -144,12 +142,13 @@ export const isEncrypted = (value = '') => value.startsWith('enc:');
 
 /**
  * Converts the settings of a saved rule for the form. The chat is always present, but it can be
- * empty.
+ * empty. The next save removes the former settings from the rule.
  */
 export const tidyDetails = (details: RuleDetails | null): RuleDetails => ({
   chatId: '',
   ...Object.fromEntries(
     Object.entries(details || {})
+      .filter(([name]) => !FORMER.includes(name))
       .map(([name, value]) => [name, value === null ? undefined : find(name).read(value)])
       .filter(([, value]) => value !== undefined)
   ),

@@ -71,6 +71,7 @@ const ProjectSettings = ({ portal, selectors, actions }: ProjectSettingsProps) =
           ` Any rule can also be sent by hand${
             canEdit ? ': from its form here or' : ''
           } from the list of launches.`}
+        {!canEdit && ' Only project managers and administrators can change the rules.'}
       </p>
       {error && (
         <p role="alert" className={common.problem}>

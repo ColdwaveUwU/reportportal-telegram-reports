@@ -1,8 +1,13 @@
-/* Styles for both the list of rules and the form. */
+/* Styles for both the list of rules and the form. ReportPortal gives the page its margins. */
 .page {
-  padding: 24px 32px;
   color: #3f3f3f;
-  font: 13px/20px 'OpenSans', 'Open Sans', sans-serif;
+  /* As in the other settings of ReportPortal. */
+  font: 13px/20px Roboto, Arial, sans-serif;
+
+  input[type='checkbox'] {
+    margin: 0;
+    accent-color: #00829b;
+  }
 
   /* ReportPortal resets the font of this tag. */
   code {
@@ -18,6 +23,10 @@
   font: inherit;
   cursor: pointer;
 
+  &:hover:not(:disabled) {
+    text-decoration: underline;
+  }
+
   &:disabled {
     opacity: 0.45;
     cursor: default;
@@ -32,6 +41,14 @@
 .primary {
   background: #00829b;
   color: #fff;
+
+  &:hover:not(:disabled, [aria-disabled='true']) {
+    background: #006b80;
+  }
+
+  &:active:not(:disabled, [aria-disabled='true']) {
+    background: #00566b;
+  }
 }
 
 .switch {

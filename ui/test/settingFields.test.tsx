@@ -21,8 +21,6 @@ const FIELDS: { [Name in keyof Required<RuleDetails>]: Field } = {
   passedTemplate: { label: 'Template for passed launches', typed: 'Fine', saved: 'Fine' },
   automatic: { label: 'Auto-report' },
   condition: { label: 'Condition', typed: '2 > 0', saved: '2 > 0' },
-  analysisQuietMinutes: { label: /^Send when auto-analysis is quiet/, typed: '2', saved: 2 },
-  analysisLimitMinutes: { label: /^Wait for it at most/, typed: '7', saved: 7 },
   comparedBy: { label: /^Compare with the previous launch/, typed: 'os', saved: ['os'] },
   timeZone: { label: /^Time zone of dates/, typed: 'CET', saved: 'CET' },
   language: { label: /^Language of months/, typed: 'ru', saved: 'ru' },

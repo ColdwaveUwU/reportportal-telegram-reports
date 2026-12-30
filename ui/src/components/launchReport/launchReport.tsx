@@ -115,7 +115,7 @@ export const LaunchReport = ({
             onClick={(event) => event.stopPropagation()}
             onClose={() => setOpen(false)}
           >
-            <div className={styles.window}>
+            <div className={`${styles.window} ${common.appear}`}>
               <h2 className={styles.title}>
                 {item.name} #{item.number}
               </h2>

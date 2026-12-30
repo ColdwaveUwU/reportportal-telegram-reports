@@ -32,8 +32,6 @@ describe('the settings the server has defaults for', () => {
     const portal = createReportPortal({ rules: [makeRule({ details: { language: 'ru' } })] });
     await openRule(portal);
     expect(screen.getByText('20 of 5000 characters')).toBeTruthy();
-    expect(getField('Send when auto-analysis is quiet for, minutes').placeholder).toBe('4');
-    expect(getField('Wait for it at most, minutes').placeholder).toBe('40');
     expect(screen.getByLabelText<HTMLInputElement>(/^Time zone/).placeholder).toBe('Europe/Moscow');
     expect(screen.getByLabelText<HTMLInputElement>(/^One line/).placeholder).toBe(
       SERVER_DEFAULTS.failureLine
@@ -103,8 +101,6 @@ describe('a new rule', () => {
 });
 
 describe('the auto-report', () => {
-  const WAITING = 'Send when auto-analysis is quiet for, minutes';
-
   it('takes the settings of the time with it and brings them back', async () => {
     const condition = '{number} > 1';
     const portal = createReportPortal({ rules: [makeRule({ details: { condition } })] });
@@ -112,7 +108,7 @@ describe('the auto-report', () => {
     const asked = portal.getSent('put', 'previewMessage').length;
     await userEvent.click(getField('Auto-report'));
     expect(screen.getByText(/^The message is sent only by hand/)).toBeTruthy();
-    ['When to send', 'Condition', WAITING].forEach((label) =>
+    ['When to send', 'Condition'].forEach((label) =>
       expect(screen.queryByLabelText(label)).toBeNull()
     );
     expect(getButton('Send to the chat of the rule').disabled).toBe(false);
@@ -120,7 +116,6 @@ describe('the auto-report', () => {
 
     await userEvent.click(getField('Auto-report'));
     expect(getField('Condition').value).toBe(condition);
-    expect(getField(WAITING)).toBeTruthy();
     expect(isChanged()).toBe(false);
 
     await userEvent.click(getField('Auto-report'));
@@ -152,16 +147,6 @@ describe('the auto-report', () => {
     portal.release();
     await waitFor(() => expect(portal.held).toHaveLength(0));
     expect(screen.queryByText(/^The condition is not understood/)).toBeNull();
-  });
-});
-
-describe('the waiting for the auto-analysis', () => {
-  it('is nothing to sending by hand, so it need not be saved first', async () => {
-    await openRule(createReportPortal());
-    setText('Wait for it at most, minutes', '7');
-    setText('Send when auto-analysis is quiet for, minutes', '2');
-    expect(isChanged()).toBe(true);
-    await waitFor(() => expect(getButton('Send to the chat of the rule').disabled).toBe(false));
   });
 });
 

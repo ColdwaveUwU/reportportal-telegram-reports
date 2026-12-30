@@ -45,7 +45,9 @@ describe('the list of rules', () => {
     expect(await screen.findByText('Nightly')).toBeTruthy();
     expect(screen.queryAllByRole('button')).toEqual([]);
     expect(getRuleSwitch().disabled).toBe(true);
-    expect(screen.getByText(/can also be sent by hand from the list of launches\.$/)).toBeTruthy();
+    expect(
+      screen.getByText(/can also be sent by hand from the list of launches\. Only project managers/)
+    ).toBeTruthy();
   });
 });
 

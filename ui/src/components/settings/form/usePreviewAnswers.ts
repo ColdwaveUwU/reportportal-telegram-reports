@@ -41,6 +41,12 @@ const describeCondition = (condition: string, check: ConditionCheck | null) => {
 };
 
 /**
+ * The words of the server. An empty message is no mistake: a template may hide everything when there
+ * is nothing to tell.
+ */
+const EMPTY_MESSAGE = 'the message is empty';
+
+/**
  * Collects what the form needs from the previews. These are the values of the launch, the defaults
  * of the server and the check of the condition. If a preview fails, only the check is lost.
  */
@@ -50,9 +56,11 @@ export const usePreviewAnswers = ({ React }: Portal['lib']) => {
   const [defaults, setDefaults] = useState<RuleDefaults>({});
   const [texts, setTexts] = useState({ message: '', reply: '' });
   const [check, setCheck] = useState<ConditionCheck | null>(null);
+  const [problem, setProblem] = useState('');
 
   const take = (preview: Preview | null, launchId: string, asked: RuleDetails) => {
     setCheck({ condition: asked.condition || '', launchId, preview });
+    setProblem(preview?.problems.find((found) => found !== EMPTY_MESSAGE) || '');
     if (!preview) {
       return;
     }
@@ -94,6 +102,8 @@ export const usePreviewAnswers = ({ React }: Portal['lib']) => {
     defaultTexts: texts,
     /** Whether the first request for a preview has ended, even if it failed. */
     isAnswered: check !== null,
+    /** The mistake in the message of the preview. Empty if there is none. */
+    problem,
     getCondition,
     describe,
     take,

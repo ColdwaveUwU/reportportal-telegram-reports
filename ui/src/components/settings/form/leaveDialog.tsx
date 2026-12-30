@@ -38,7 +38,7 @@ export const LeaveDialog = ({ lib, form, leaving }: LeaveDialogProps) => {
   return (
     <dialog
       ref={dialog}
-      className={styles.question}
+      className={`${styles.question} ${common.appear}`}
       aria-labelledby="telegram-leave-title"
       aria-describedby="telegram-leave-text"
       /** The event comes a moment later. By then the window may be open with a newer question. */

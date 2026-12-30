@@ -18,8 +18,6 @@ const FULL: Required<RuleDetails> = {
   triageReply: 'Done',
   condition: '1 > 0',
   comparedBy: ['platform'],
-  analysisQuietMinutes: 5,
-  analysisLimitMinutes: 50,
   timeZone: 'UTC',
   language: 'en',
   failureLine: '{name}',
@@ -91,6 +89,11 @@ describe('the settings of a rule', () => {
     expect(areTwins(later, { chatId: '-1001' })).toBe(false);
   });
 
+  it('of the former versions are left out', () => {
+    const old = { chatId: '1', analysisQuietMinutes: 5, analysisLimitMinutes: 1 } as RuleDetails;
+    expect(tidyDetails(old)).toEqual({ chatId: '1' });
+  });
+
   it('are not mixed up with what every object has', () => {
     const odd = { chatId: '1', constructor: 'a', toString: 'b' } as unknown as RuleDetails;
     expect(tidyDetails(odd)).toEqual(odd);
@@ -99,8 +102,6 @@ describe('the settings of a rule', () => {
 
   it('are left to the server when they are of no use, and there is always a chat', () => {
     const useless = {
-      analysisQuietMinutes: '  ',
-      analysisLimitMinutes: '',
       telegramOptions: ['silent'],
       condition: ' ',
       comparedBy: { a: 1 },

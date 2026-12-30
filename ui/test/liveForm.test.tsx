@@ -72,6 +72,33 @@ describe('the line before the button', () => {
     expect(screen.getByText('To correct:').textContent).toBe('To correct: Chat');
   });
 
+  it('does not call an empty message a mistake', async () => {
+    const portal = createReportPortal();
+    portal.state.preview = { message: '', length: 0, problems: ['the message is empty'] };
+    await openRule(portal);
+    expect(await screen.findByText('Cannot be sent: the message is empty')).toBeTruthy();
+    expect(screen.getByText('To -1001: All launches · Always')).toBeTruthy();
+    const others = ['the message is empty', 'there is no time zone "MSK"'];
+    portal.state.preview = { message: '', length: 0, problems: others };
+    await openTab('Message');
+    setText('Message template', 'x');
+    expect(
+      await screen.findByText('The message has a mistake: there is no time zone "MSK"')
+    ).toBeTruthy();
+  });
+
+  it('names the mistake of the message on whatever tab', async () => {
+    const portal = createReportPortal();
+    portal.state.preview = { problems: ['<b> is not closed'] };
+    await openRule(portal);
+    expect(await screen.findByText('The message has a mistake: <b> is not closed')).toBeTruthy();
+    expect(getButton('Save').disabled).toBe(false);
+    portal.state.preview = {};
+    await openTab('Message');
+    setText('Message template', 'Fine');
+    expect(await screen.findByText('To -1001: All launches · Always')).toBeTruthy();
+  });
+
   it('asks so for a condition that is not understood, while the rule reports by itself', async () => {
     const rules = [makeRule({ details: { condition: 'broken' } })];
     await openRule(createReportPortal({ rules }));
@@ -172,7 +199,7 @@ describe('the steps after a rule is created', () => {
     await waitFor(() => expect(send.disabled).toBe(false));
     await userEvent.click(send);
   };
-  const SENT = 'The message is sent: look at the chat.';
+  const SENT = 'The chat and the bot work: a message is sent, look at the chat.';
 
   it('follow what the user does', async () => {
     await create();

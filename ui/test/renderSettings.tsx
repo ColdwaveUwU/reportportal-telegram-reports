@@ -37,7 +37,7 @@ export const findField = (label: string) => screen.findByLabelText<HTMLInputElem
 export const getButton = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
 
 /** Whether the form says that something in it is not saved. */
-export const isChanged = () => Boolean(screen.queryByText('There are unsaved changes.'));
+export const isChanged = () => Boolean(screen.queryByText('Unsaved changes'));
 
 /** The end of the URL of the rules. */
 export const RULES = 'settings/notification';

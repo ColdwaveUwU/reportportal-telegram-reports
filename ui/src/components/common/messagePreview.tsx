@@ -172,7 +172,8 @@ export const MessagePreview = ({
             disabled={sending || isStale || Boolean(preview.problems.length)}
             onClick={() => send(text)}
           >
-            {isReply ? 'Send the reply' : 'Send to the chat of the rule'}
+            {sending && 'Sending...'}
+            {!sending && (isReply ? 'Send the reply' : 'Send to the chat of the rule')}
           </button>
           {result && (
             <p role="status" className={`${common.note} ${result.failed ? common.problem : ''}`}>

@@ -28,6 +28,11 @@
   text-align: left;
   overflow-wrap: anywhere;
   cursor: pointer;
+  transition: border-color 0.15s;
+
+  &:hover:not(:disabled) {
+    border-color: #00829b;
+  }
 
   &:disabled {
     opacity: 0.45;
@@ -46,10 +51,21 @@
   background: #fff;
   color: #00829b;
   font: inherit;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
 
-  &[aria-pressed='true'] {
+  &:hover:not(:disabled) {
+    background: #e5f3f5;
+  }
+
+  &:active:not(:disabled) {
+    background: #cce7eb;
+  }
+
+  &[aria-pressed='true']:not(:disabled) {
     background: #00829b;
     color: #fff;
   }
@@ -61,6 +77,7 @@
 }
 
 .keys {
+  scroll-margin: 114px 0 140px;
   max-height: 360px;
   margin-bottom: 16px;
   padding: 12px 12px 0;
@@ -70,9 +87,14 @@
   background: #fff;
 }
 
+/* The keys that fit what the user types: the text stays in sight above them. */
+.found {
+  max-height: 200px;
+}
+
 .group {
   flex-basis: 100%;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .first {
@@ -98,14 +120,35 @@
     margin-bottom: 12px;
     color: #00829b;
     cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  /* The browser shows the content at once, without this. */
+  &[open] > :not(summary) {
+    animation: unfold 0.2s ease-out;
+  }
+}
+
+@keyframes unfold {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fold[open] > :not(summary) {
+    animation: none;
   }
 }
 
 .tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 20px;
-  margin-bottom: 12px;
+  gap: 4px 24px;
+  margin-bottom: 16px;
   border-bottom: 1px solid #c1c7d0;
 }
 
@@ -117,12 +160,24 @@
   background: none;
   color: inherit;
   font: inherit;
+  font-weight: 500;
   cursor: pointer;
+  transition:
+    border-color 0.15s,
+    color 0.15s;
 
+  &:hover {
+    color: #00829b;
+  }
+
+  &:active {
+    color: #006b80;
+  }
+
+  /* The weight stays the same, so the other tabs do not move. */
   &[aria-selected='true'] {
     border-bottom-color: #00829b;
     color: #00829b;
-    font-weight: 600;
   }
 }
 

@@ -1,5 +1,6 @@
 import common from '../../common/common.scss';
 import shared from '../shared.scss';
+import styles from './form.scss';
 import { keepInPlace } from './keepInPlace';
 import { RuleForm } from './useRuleForm';
 
@@ -17,7 +18,7 @@ export const FormButtons = ({ form, onLeave }: FormButtonsProps) => {
   return (
     <>
       {error && (
-        <p role="alert" className={common.problem}>
+        <p role="alert" className={`${common.field} ${common.problem} ${common.appear}`}>
           {error}
         </p>
       )}
@@ -45,7 +46,7 @@ export const FormButtons = ({ form, onLeave }: FormButtonsProps) => {
       >
         Back to the rules
       </button>
-      {isDirty && <span>There are unsaved changes.</span>}
+      {isDirty && <span className={styles.unsaved}>Unsaved changes</span>}
     </>
   );
 };

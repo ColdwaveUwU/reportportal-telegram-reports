@@ -49,7 +49,7 @@ describe('the tabs of the form', () => {
     const tabs = screen.getAllByRole('tab').map(({ textContent }) => textContent);
     expect(tabs.slice(1, 5)).toEqual([
       'Sending by hand',
-      'Message except passed',
+      'Message',
       'Passed launch own text',
       'Triage and reply on',
     ]);

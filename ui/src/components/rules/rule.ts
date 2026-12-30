@@ -87,11 +87,11 @@ export const findTokenSource = (rules: Rule[]) =>
   rules.find(({ ruleDetails }) => ruleDetails.apiKey?.trim());
 
 /**
- * Creates an empty rule. The bot token and the waiting times come from an existing rule. The
- * previous launch is found by name only.
+ * Creates an empty rule. The bot token comes from an existing rule. The previous launch is found by
+ * name only.
  */
 export const createRule = (source?: Rule): Rule => {
-  const { apiKey = '', analysisQuietMinutes, analysisLimitMinutes } = source?.ruleDetails || {};
+  const { apiKey = '' } = source?.ruleDetails || {};
   return {
     ruleName: '',
     type: PLUGIN,
@@ -105,8 +105,6 @@ export const createRule = (source?: Rule): Rule => {
       apiKey,
       messageTemplate: '',
       comparedBy: [],
-      analysisQuietMinutes,
-      analysisLimitMinutes,
     },
   };
 };

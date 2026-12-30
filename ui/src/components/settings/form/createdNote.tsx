@@ -20,7 +20,7 @@ interface CreatedNoteProps {
 
 const describeCheck = ({ isSent, hasLaunches }: CheckState) => {
   if (isSent) {
-    return 'The message is sent: look at the chat.';
+    return 'The chat and the bot work: a message is sent, look at the chat.';
   }
   if (hasLaunches === null) {
     return 'Check the chat and the bot: send a message.';

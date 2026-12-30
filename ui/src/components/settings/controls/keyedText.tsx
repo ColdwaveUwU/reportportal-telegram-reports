@@ -103,7 +103,7 @@ export const KeyedText = ({
   const help = (
     <>
       {children}
-      {groups.length > 0 && <KeyList groups={groups} first={first} onChoose={take} />}
+      {groups.length > 0 && <KeyList lib={lib} groups={groups} first={first} onChoose={take} />}
       {missing && <p className={controls.hint}>No value has “{missing}” in its name</p>}
     </>
   );

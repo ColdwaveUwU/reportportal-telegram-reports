@@ -7,6 +7,10 @@
   font: inherit;
   font-size: 12px;
   cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
 }
 
 .overlay {
@@ -35,8 +39,14 @@
   border-radius: 8px;
   background: #f7f7f8;
   color: #3f3f3f;
-  font: 13px/20px 'OpenSans', 'Open Sans', sans-serif;
+  font: 13px/20px Roboto, Arial, sans-serif;
   white-space: normal;
+
+  /* A long message scrolls on its own, so what stands under it is in sight. */
+  [aria-busy] {
+    max-height: 45vh;
+    overflow-y: auto;
+  }
 }
 
 .title {

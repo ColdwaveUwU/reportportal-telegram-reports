@@ -89,11 +89,17 @@ describe('a rule that has just been created', () => {
     await screen.findByText('Sent to the chat as a test.');
     await userEvent.click(getButton('Create'));
     await screen.findByText('The rule is saved');
-    expect(await screen.findByText('The message is sent: look at the chat.')).toBeTruthy();
+    expect(
+      await screen.findByText('The chat and the bot work: a message is sent, look at the chat.')
+    ).toBeTruthy();
     await userEvent.click(getField('Auto-report'));
-    expect(screen.getByText('The message is sent: look at the chat.')).toBeTruthy();
+    expect(
+      screen.getByText('The chat and the bot work: a message is sent, look at the chat.')
+    ).toBeTruthy();
     setText('Chat', '-1006');
-    expect(screen.queryByText('The message is sent: look at the chat.')).toBeNull();
+    expect(
+      screen.queryByText('The chat and the bot work: a message is sent, look at the chat.')
+    ).toBeNull();
   });
 
   it('is not said to be created when it is opened again', async () => {

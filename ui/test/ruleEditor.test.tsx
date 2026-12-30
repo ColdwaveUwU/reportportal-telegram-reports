@@ -431,18 +431,17 @@ describe('what the form saves', () => {
     });
   });
 
-  it('has the options, the way attributes are matched, a trimmed name and no negative time', async () => {
+  it('has the options, the way attributes are matched and a trimmed name', async () => {
     const attributes = [{ value: 'dev' }, { value: 'prod' }];
     const portal = createReportPortal({ rules: [makeRule({ attributes })] });
     await openRule(portal);
     await userEvent.type(getField('Options of Telegram'), 'message_thread_id:12{Enter}');
     await userEvent.selectOptions(getField('How attributes are matched'), 'OR');
     setText('Name', '  Evening ');
-    setText('Wait for it at most, minutes', '-5');
     expect(await saveRule(portal)).toMatchObject({
       ruleName: 'Evening',
       attributesOperator: 'OR',
-      ruleDetails: { telegramOptions: { message_thread_id: 12 }, analysisLimitMinutes: 0 },
+      ruleDetails: { telegramOptions: { message_thread_id: 12 } },
     });
   });
 

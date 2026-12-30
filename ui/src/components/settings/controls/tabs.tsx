@@ -1,5 +1,6 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 
+import common from '../../common/common.scss';
 import { Portal } from '../../types';
 import controls from './controls.scss';
 
@@ -86,11 +87,15 @@ interface TabPanelProps {
   children: ReactNode;
 }
 
-/** The content of a tab. It stays in the page while another tab is open, so it keeps its state. */
+/**
+ * The content of a tab. It stays in the page while another tab is open, so it keeps its state.
+ * The browser plays the animation each time the panel is shown again.
+ */
 export const TabPanel = ({ name, id, chosen, children }: TabPanelProps) => (
   <div
     id={`${name}-${id}`}
     role="tabpanel"
+    className={common.appear}
     aria-labelledby={`${name}-${id}-tab`}
     hidden={id !== chosen}
   >

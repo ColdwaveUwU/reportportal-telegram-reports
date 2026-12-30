@@ -36,6 +36,11 @@ const FieldLinks = ({ title, fields, goTo }: FieldLinksProps) => (
 interface RuleSummaryProps extends Pick<FieldLinksProps, 'goTo'> {
   lib: Portal['lib'];
   form: Pick<RuleForm, 'whole' | 'mistakes' | 'isConditionWrong'>;
+  /**
+   * The mistake in the message of the preview. Such a rule can be saved, but its message may be
+   * refused by Telegram or come with a part that is not filled in.
+   */
+  messageProblem: string;
 }
 
 /**
@@ -45,6 +50,7 @@ interface RuleSummaryProps extends Pick<FieldLinksProps, 'goTo'> {
 export const RuleSummary = ({
   lib,
   form: { whole, mistakes, isConditionWrong },
+  messageProblem,
   goTo,
 }: RuleSummaryProps) => {
   const describeCase = useSendCases(lib);
@@ -62,7 +68,11 @@ export const RuleSummary = ({
   ];
 
   if (!empty.length && !wrong.length) {
-    return (
+    return messageProblem ? (
+      <p className={`${common.field} ${common.problem} ${common.appear}`}>
+        The message has a mistake: {messageProblem}
+      </p>
+    ) : (
       <p className={`${common.field} ${styles.summary}`}>
         To {chatId.trim()}: {describeRule(whole, describeCase)}
       </p>

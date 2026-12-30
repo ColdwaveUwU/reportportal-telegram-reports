@@ -38,7 +38,7 @@ export const getTabs = (
     {
       id: 'message',
       title: 'Message',
-      state: hasPassedMessage(details) ? 'except passed' : '',
+      state: '',
     },
     {
       id: 'passed',
@@ -54,7 +54,8 @@ export const getTabs = (
  * Shows the whole field. For a field of many lines the browser itself shows only the cursor, and the
  * rest stays under the buttons.
  */
-const showField = (field: Element | null) => field?.scrollIntoView?.({ block: 'nearest' });
+const showField = (field: Element | null | undefined) =>
+  field?.scrollIntoView?.({ block: 'nearest' });
 
 const focusOn = (id: string) => {
   const field = document.getElementById(id);
@@ -63,7 +64,7 @@ const focusOn = (id: string) => {
 };
 
 /**
- * Shows the field that the Tab key leads to, and returns a function that moves the focus to a field,
+ * Shows the field that the Tab key leads to and what Enter has added, and returns a function that moves the focus to a field,
  * on whatever tab it is. A field on a closed tab cannot get the focus before the tab is open.
  */
 export const useFieldFocus = ({ React }: Portal['lib'], openTab: (tab: FormTab) => void) => {
@@ -83,6 +84,9 @@ export const useFieldFocus = ({ React }: Portal['lib'], openTab: (tab: FormTab) 
       const field = target as Element;
       if (key === 'Tab' && field.closest?.('[role=tabpanel]')) {
         showField(field);
+      } else if (key === 'Enter') {
+        /** What Enter has added stands under the field. */
+        showField(field.closest?.('[role=tabpanel] > div'));
       }
     };
     document.addEventListener('keyup', onKeyUp);

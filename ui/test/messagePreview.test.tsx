@@ -37,7 +37,7 @@ describe('the message of the preview', () => {
     portal.control.holds = ({ url }) => url.endsWith('sendReport');
     expect(screen.queryByText(/first, then this message can be sent/)).toBeNull();
     await userEvent.click(getButton(SEND));
-    expect(getButton(SEND).disabled).toBe(true);
+    expect(getButton('Sending...').disabled).toBe(true);
     setText('Message template', 'Changed');
     await screen.findByText('Changed / launch 35');
     await act(async () => portal.release());

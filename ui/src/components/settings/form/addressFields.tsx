@@ -53,7 +53,7 @@ const TokenField = ({ lib, form, tokenSource }: TokenFieldProps) => {
       input={{
         type: isShown ? 'text' : 'password',
         autoComplete: 'new-password',
-        placeholder: encrypted && 'Saved; type to replace it',
+        placeholder: encrypted && 'Saved; type to replace',
       }}
       onChange={(value) => form.changeDetails({ apiKey: value || encrypted })}
     >

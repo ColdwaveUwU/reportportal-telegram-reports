@@ -44,8 +44,6 @@ describe('fetchRules', () => {
       timeZone: 3,
       language: null,
       comparedBy: 'platform',
-      analysisQuietMinutes: '5',
-      analysisLimitMinutes: 'soon',
       telegramOptions: 'loud',
       automatic: 'yes',
       triage: ' true ',
@@ -63,7 +61,6 @@ describe('fetchRules', () => {
       messageTemplate: '7',
       condition: '0',
       timeZone: '3',
-      analysisQuietMinutes: 5,
       triage: true,
       triageText: '5',
     });
