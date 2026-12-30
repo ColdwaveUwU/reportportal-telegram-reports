@@ -65,6 +65,7 @@ describe('the settings the server has defaults for', () => {
     const old = makeRule({ details: { comparedBy: undefined } });
     const portal = createReportPortal({ rules: [old] });
     await openRule(portal);
+    await openTab('More');
     expect(getButton('platform ×')).toBeTruthy();
     await userEvent.type(getField('Name'), ' 2');
     expect((await saveRule(portal)).ruleDetails.comparedBy).toEqual(SERVER_DEFAULTS.comparedBy);
@@ -86,6 +87,7 @@ describe('a rule with settings of a wrong type', () => {
       rules: [{ ...rule, ruleDetails: { ...rule.ruleDetails, comparedBy: 'platform' } } as any],
     });
     await openRule(portal);
+    await openTab('More');
     expect(await screen.findByRole('button', { name: 'version? ×' })).toBeTruthy();
   });
 });
@@ -342,6 +344,7 @@ describe('when to send', () => {
   it('is named as in ReportPortal, and a choice not known here is kept', async () => {
     const portal = createReportPortal({ rules: [makeRule({ sendCase: 'more75' })] });
     await openRule(portal);
+    await openTab('Sending');
     const choice = getField('When to send');
     expect(choice.value).toBe('more75');
     expect(

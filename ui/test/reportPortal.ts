@@ -83,6 +83,8 @@ interface State {
   pageSize: number;
   /** Whether the server cannot decrypt the chats, for example because the key has changed. */
   unreadable: boolean;
+  /** Why Telegram refuses a rule that is not saved. Empty if it takes the message. */
+  refusal: string;
   /** The real chats for encrypted values that do not contain them. */
   chats: { [encrypted: string]: string };
 }
@@ -110,6 +112,7 @@ export const createReportPortal = (given: Partial<State> = {}) => {
     preview: {},
     pageSize: 30,
     unreadable: false,
+    refusal: '',
     chats: {},
     ...given,
   };
@@ -194,7 +197,9 @@ export const createReportPortal = (given: Partial<State> = {}) => {
       case 'sendReport':
       case 'sendReply':
         if (data.draft) {
-          return { sent: [data.draft.ruleName], failed: {} };
+          return state.refusal
+            ? { sent: [], failed: { [data.draft.ruleName]: state.refusal } }
+            : { sent: [data.draft.ruleName], failed: {} };
         }
         return {
           sent: state.rules

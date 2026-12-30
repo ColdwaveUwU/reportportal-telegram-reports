@@ -1,10 +1,11 @@
 import { sendDraft, sendReport } from '../../common/api';
 import common from '../../common/common.scss';
 import { RulePreview } from '../../common/rulePreview';
-import { isAutomatic, pickMessage } from '../../rules/ruleSettings';
+import { isAutomatic, pickMessage, RuleDetails } from '../../rules/ruleSettings';
 import { getCheckedCondition } from '../../rules/sendCase';
 import { Rule } from '../../rules/types';
 import { DefectTypes, Portal } from '../../types';
+import { TabList, TabPanel } from '../controls/tabs';
 import shared from '../shared.scss';
 import { AddressFields } from './addressFields';
 import { CreatedNote } from './createdNote';
@@ -13,10 +14,12 @@ import { FormButtons } from './formButtons';
 import { LaunchChoice } from './launchChoice';
 import { LaunchFields } from './launchFields';
 import { LeaveDialog } from './leaveDialog';
-import { MessageTabs } from './messageTabs';
+import { MessageFields, PassedFields } from './messageFields';
 import { MoreFields } from './moreFields';
 import { RuleSummary } from './ruleSummary';
 import { ScheduleFields } from './scheduleFields';
+import { TriageFields } from './triageFields';
+import { FormTab, getTabs, TABS, useFieldFocus } from './useFormTabs';
 import { useLaunches } from './useLaunches';
 import { useLeavingForm } from './useLeavingForm';
 import { usePreviewAnswers } from './usePreviewAnswers';
@@ -75,6 +78,10 @@ const SendingNote = ({ isForeign, isPassed, canTry }: SendingNoteProps) => (
   </>
 );
 
+/** Two rules with the same address send with the same bot to the same place. */
+const identifyAddress = ({ chatId, apiKey, telegramOptions }: RuleDetails) =>
+  JSON.stringify([chatId, apiKey, telegramOptions]);
+
 /** The form of a rule, with a preview of its message next to it. */
 export const RuleEditor = ({
   portal,
@@ -91,7 +98,11 @@ export const RuleEditor = ({
   const [checkedAddress, setCheckedAddress] = useState('');
   const title = useRef<HTMLHeadingElement>(null);
   const answers = usePreviewAnswers(lib);
-  const { values, attributeKeys, defaults, getCondition, describe } = answers;
+  const { values, attributeKeys, defaults, defaultTexts, isAnswered, getCondition, describe } =
+    answers;
+  /** The tabs need the launches, and these need the form. */
+  const openTab = useRef<(tab: FormTab) => void>(() => {});
+  const goTo = useFieldFocus(lib, (tab) => openTab.current(tab));
   const form = useRuleForm(lib, {
     saved,
     names: ruleNames,
@@ -99,14 +110,16 @@ export const RuleEditor = ({
     getCondition,
     onSave,
     onClose,
+    goTo,
   });
   const leaving = useLeavingForm(lib, form.isDirty, onClose);
   const launches = useLaunches(portal, form.rule);
   const keys = { values, defectTypes };
   const shown = useShownMessage(lib, form.rule, launches);
+  openTab.current = shown.openTab;
+  const tab = shown.openedTab;
   const shownDetails = pickMessage(form.details, shown.isPassedShown);
-  const { chatId, apiKey, telegramOptions } = form.whole.ruleDetails;
-  const address = JSON.stringify([chatId, apiKey, telegramOptions]);
+  const address = identifyAddress(form.whole.ruleDetails);
 
   /**
    * A changed rule is sent as a draft, so the user can try it without saving. A saved rule is sent
@@ -119,7 +132,7 @@ export const RuleEditor = ({
     if (!form.canTry) {
       return null;
     }
-    const isDraft = !id || form.isDirty || (shown.isForeign && !isReply);
+    const isDraft = !id || form.isDirty || shown.isForeign;
     return {
       id: address,
       send: () =>
@@ -151,91 +164,129 @@ export const RuleEditor = ({
    * The button that opened the form has disappeared, so the focus moves to the title. After the rule
    * is created, the title leads to what is left to do.
    */
-  useEffect(() => title.current?.focus(), [saved.id]);
+  useEffect(() => {
+    title.current?.focus();
+    /** The address is the same, but its token has been encrypted. */
+    if (checkedAddress === address) {
+      setCheckedAddress(identifyAddress(saved.ruleDetails));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the rule has been created
+  }, [saved.id]);
 
   /** After a failed attempt to save, the error is more important. */
   const isNoteShown = isCreated && !form.error;
 
   return (
-    <div className={`${shared.page} ${styles.editor}`}>
-      <div className={styles.column}>
-        <h3
-          id={TITLE}
-          ref={title}
-          tabIndex={-1}
-          className={styles.title}
-          aria-describedby={isNoteShown ? CREATED : undefined}
-        >
-          {saved.id ? saved.ruleName : 'New rule'}
-        </h3>
-        {isNoteShown && (
-          <CreatedNote
-            id={CREATED}
-            form={form}
-            isTelegramOn={isTelegramOn}
-            check={{
-              isSent: checkedAddress === address,
-              hasLaunches: launches.launches && launches.launches.length > 0,
-            }}
-          />
-        )}
-        <fieldset className={styles.fields} aria-labelledby={TITLE} disabled={form.busy}>
-          <AddressFields lib={lib} form={form} tokenSource={tokenSource} />
-          <ScheduleFields
-            lib={lib}
-            form={form}
-            keys={keys}
-            isTelegramOn={isTelegramOn}
-            verdict={describe(checked || '', launches.launchId)}
-            isVerdictShown={Boolean(checked && launches.launchId)}
-          />
-          <LaunchFields
-            portal={portal}
-            form={form}
-            launchNames={launchNames}
-            attributeKeys={attributeKeys}
-          />
-          <MessageTabs
-            lib={lib}
-            form={form}
-            keys={keys}
-            answers={answers}
-            chosen={shown.kind}
-            onChoose={shown.openTab}
-          />
-          <MoreFields
-            portal={portal}
-            form={form}
-            defaults={defaults}
-            attributeKeys={attributeKeys}
-          />
-        </fieldset>
-        <RuleSummary lib={lib} form={form} />
-        <FormButtons form={form} onLeave={leaving.back} />
-        <LeaveDialog lib={lib} form={form} leaving={leaving} />
-      </div>
-      <div className={`${styles.column} ${styles.preview}`}>
-        <LaunchChoice
-          state={launches}
-          launchNames={form.rule.launchNames}
-          onChoose={shown.openLaunch}
+    <div className={shared.page}>
+      <h3
+        id={TITLE}
+        ref={title}
+        tabIndex={-1}
+        className={styles.title}
+        aria-describedby={isNoteShown ? CREATED : undefined}
+      >
+        {saved.id ? saved.ruleName : 'New rule'}
+      </h3>
+      {isNoteShown && (
+        <CreatedNote
+          id={CREATED}
+          form={form}
+          isTelegramOn={isTelegramOn}
+          check={{
+            isSent: checkedAddress === address,
+            hasLaunches: launches.launches && launches.launches.length > 0,
+          }}
         />
-        <RulePreview
-          portal={portal}
-          details={form.details}
-          shown={{ ...shownDetails, condition: checked ?? form.details.condition }}
-          launchId={launches.launchId}
-          reply={shown.kind === 'triage' ? 'above' : 'none'}
-          senders={{ message: getSender(false), reply: getSender(true) }}
-          onPreview={answers.take}
-          onSent={() => setCheckedAddress(address)}
-        >
-          <SendingNote
-            isForeign={shown.isForeign}
-            isPassed={shown.isPassedShown}
-            canTry={form.canTry}
+      )}
+      <TabList
+        lib={lib}
+        name={TABS}
+        label="Settings of the rule"
+        tabs={getTabs(form, isTelegramOn)}
+        chosen={tab}
+        onChoose={shown.openTab}
+      />
+      <div className={styles.editor}>
+        <div className={styles.column}>
+          <fieldset className={styles.fields} aria-labelledby={TITLE} disabled={form.busy}>
+            <TabPanel name={TABS} id="main" chosen={tab}>
+              <AddressFields lib={lib} form={form} tokenSource={tokenSource} />
+            </TabPanel>
+            <TabPanel name={TABS} id="sending" chosen={tab}>
+              <ScheduleFields
+                lib={lib}
+                form={form}
+                keys={keys}
+                isTelegramOn={isTelegramOn}
+                verdict={describe(checked || '', launches.launchId)}
+                isVerdictShown={Boolean(checked && launches.launchId)}
+              />
+              <LaunchFields
+                portal={portal}
+                form={form}
+                launchNames={launchNames}
+                attributeKeys={attributeKeys}
+              />
+            </TabPanel>
+            <TabPanel name={TABS} id="message" chosen={tab}>
+              <MessageFields
+                lib={lib}
+                form={form}
+                keys={keys}
+                defaultTemplate={defaultTexts.message}
+                isAnswered={isAnswered}
+              />
+            </TabPanel>
+            <TabPanel name={TABS} id="passed" chosen={tab}>
+              <PassedFields lib={lib} form={form} keys={keys} />
+            </TabPanel>
+            <TabPanel name={TABS} id="triage" chosen={tab}>
+              <TriageFields
+                lib={lib}
+                form={form}
+                keys={keys}
+                defaultReply={defaultTexts.reply}
+                isAnswered={isAnswered}
+              />
+            </TabPanel>
+            <TabPanel name={TABS} id="more" chosen={tab}>
+              <MoreFields
+                portal={portal}
+                form={form}
+                defaults={defaults}
+                attributeKeys={attributeKeys}
+              />
+            </TabPanel>
+          </fieldset>
+          <div className={styles.end}>
+            <RuleSummary lib={lib} form={form} goTo={goTo} />
+            <FormButtons form={form} onLeave={leaving.back} />
+          </div>
+          <LeaveDialog lib={lib} form={form} leaving={leaving} />
+        </div>
+        <div className={`${styles.column} ${styles.preview}`}>
+          <LaunchChoice
+            state={launches}
+            launchNames={form.rule.launchNames}
+            onChoose={shown.openLaunch}
           />
-        </RulePreview>
+          <RulePreview
+            portal={portal}
+            details={form.details}
+            shown={{ ...shownDetails, condition: checked ?? form.details.condition }}
+            launchId={launches.launchId}
+            reply={tab === 'triage' ? 'above' : 'none'}
+            senders={{ message: getSender(false), reply: getSender(true) }}
+            onPreview={answers.take}
+            onSent={() => setCheckedAddress(address)}
+          >
+            <SendingNote
+              isForeign={shown.isForeign}
+              isPassed={shown.isPassedShown}
+              canTry={form.canTry}
+            />
+          </RulePreview>
+        </div>
       </div>
     </div>
   );

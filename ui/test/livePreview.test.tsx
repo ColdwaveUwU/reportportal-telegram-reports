@@ -2,7 +2,7 @@ import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getButton, getField, openRule, openSettings } from './renderSettings';
+import { getButton, getField, openRule, openSettings, openTab } from './renderSettings';
 import { createReportPortal, makeLaunch, makeRule } from './reportPortal';
 
 describe('the launches of the preview', () => {
@@ -124,10 +124,20 @@ describe('the launches of the preview', () => {
     await waitFor(() => expect(getLaunches()).toEqual(['4', '5']));
   });
 
+  it('may be none, and a mistake in the settings is told without them', async () => {
+    const portal = createReportPortal({ launches: [] });
+    portal.state.preview = { problems: ['there is no time zone "MSK"'] };
+    await openSettings(portal);
+    await userEvent.click(getButton('Edit'));
+    expect(await screen.findByText('Cannot be sent: there is no time zone "MSK"')).toBeTruthy();
+  });
+
   it('may be none, and the values are known without them', async () => {
     const portal = createReportPortal({ launches: [] });
     await openSettings(portal);
     await userEvent.click(getButton('Edit'));
+    await screen.findByRole('tablist');
+    await openTab('Message');
     expect(await screen.findByRole('button', { name: 'name Desktop Tests' })).toBeTruthy();
     expect(getField('Preview for the launch').textContent).toBe('No finished launches');
     expect(screen.queryByText(/characters$/)).toBeNull();
@@ -180,7 +190,10 @@ describe('the launches of the preview', () => {
     const rules = [makeRule({ details: { triage: true } })];
     await openSettings(createReportPortal({ rules, launches: [] }));
     await userEvent.click(getButton('Edit'));
+    await screen.findByRole('tablist');
+    await openTab('Message');
     await screen.findByRole('button', { name: 'name Desktop Tests' });
+    await openTab('Triage and reply');
     expect(screen.queryByText('The reply after the triage')).toBeNull();
   });
 
@@ -190,6 +203,7 @@ describe('the launches of the preview', () => {
       launches: [makeLaunch(1), makeLaunch(2, { name: 'Web' })],
     });
     await openRule(portal);
+    await openTab('Sending');
     await userEvent.selectOptions(getField('Launches to choose from'), 'Web');
     await waitFor(() => expect(getLaunches()).toEqual(['2']));
     await userEvent.click(getButton('Web ×'));

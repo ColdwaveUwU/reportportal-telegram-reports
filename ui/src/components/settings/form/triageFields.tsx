@@ -13,7 +13,7 @@ import { RuleForm } from './useRuleForm';
 
 interface TriageFieldsProps {
   lib: Portal['lib'];
-  form: Pick<RuleForm, 'saved' | 'details' | 'changeDetails'>;
+  form: Pick<RuleForm, 'details' | 'changeDetails'>;
   keys: TextKeys;
   /** The default reply of the server. It is empty until the server has returned it. */
   defaultReply: string;
@@ -31,7 +31,6 @@ export const TriageFields = ({ lib, form, keys, defaultReply, isAnswered }: Tria
   const { triageText = '' } = details;
   const reply = useDefaultText(lib, {
     text: details.triageReply,
-    saved: form.saved.ruleDetails.triageReply,
     byDefault: defaultReply,
     onChange: (triageReply) => changeDetails({ triageReply }),
   });

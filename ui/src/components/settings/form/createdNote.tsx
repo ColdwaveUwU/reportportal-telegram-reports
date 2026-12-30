@@ -40,11 +40,11 @@ const describeReports = ({
     return `Auto-report is switched ${isOn ? 'on' : 'off'} but not saved yet: press “Save”.`;
   }
   if (!isOn) {
-    return 'The rule sends nothing by itself yet: tick Auto-report and press “Save”.';
+    return 'The rule sends nothing by itself yet: tick Auto-report on the tab “Sending” and press “Save”.';
   }
   return isTelegramOn && rule.enabled
     ? 'Auto-report is on: the next launches are reported by themselves.'
-    : 'Auto-report is on, but nothing is sent by itself now: the line under it says why.';
+    : 'Auto-report is on, but nothing is sent by itself now: the tab “Sending” says why.';
 };
 
 /** Leads through what is left to do with a rule that has just been created. */

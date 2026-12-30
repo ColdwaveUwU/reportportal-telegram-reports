@@ -71,8 +71,7 @@ export const MoreFields = ({ portal, form, defaults, attributeKeys }: MoreFields
   );
 
   return (
-    <details className={styles.more}>
-      <summary>More settings</summary>
+    <>
       <div className={common.field}>
         <ChipsInput
           lib={lib}
@@ -122,6 +121,6 @@ export const MoreFields = ({ portal, form, defaults, attributeKeys }: MoreFields
           onChange={(texts) => changeDetails({ telegramOptions: parseOptions(texts) })}
         />
       </div>
-    </details>
+    </>
   );
 };

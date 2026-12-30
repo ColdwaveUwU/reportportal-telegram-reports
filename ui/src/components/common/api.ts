@@ -214,7 +214,10 @@ const send = async (server: Server, command: Command, launchId: string, data: ob
     ...data,
     launchLink: getLaunchLink(server.project, launchId),
   });
-  const reasons = Object.entries(failed).map(([rule, reason]) => `${rule}: ${reason}`);
+  /** A rule that is not saved may have no name yet. */
+  const reasons = Object.entries(failed).map(([rule, reason]) =>
+    rule ? `${rule}: ${reason}` : reason
+  );
   if (reasons.length) {
     throw new Error(`Not sent. ${reasons.join('; ')}`);
   }
@@ -235,7 +238,11 @@ export const sendReport = async (
   })}"`;
 };
 
-/** Tries a rule that is not saved. The rule in ReportPortal does not change. */
+/**
+ * Tries a rule that is not saved. The rule in ReportPortal does not change. An older version of the
+ * plugin does not know drafts and would send by the saved rules. The id that no rule has makes it
+ * refuse.
+ */
 export const sendDraft = async (
   server: Server,
   launchId: string,
@@ -243,7 +250,8 @@ export const sendDraft = async (
   isReply: boolean
 ) => {
   await send(server, isReply ? 'sendReply' : 'sendReport', launchId, {
+    ruleId: 'draft',
     draft: { ruleName, ruleDetails },
   });
-  return 'Sent to the chat as a test. Save the rule to keep the changes.';
+  return 'Sent to the chat as a test.';
 };

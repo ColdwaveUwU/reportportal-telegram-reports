@@ -13,10 +13,9 @@ interface FormButtonsProps {
  * saved.
  */
 export const FormButtons = ({ form, onLeave }: FormButtonsProps) => {
-  const { saved, mistakes, error, busy, canSave, isDirty, save } = form;
+  const { saved, error, busy, canSave, isDirty, save } = form;
   return (
     <>
-      {mistakes.condition && <p className={common.problem}>The condition is not understood</p>}
       {error && (
         <p role="alert" className={common.problem}>
           {error}

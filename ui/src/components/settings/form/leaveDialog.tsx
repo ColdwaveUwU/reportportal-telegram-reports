@@ -41,7 +41,8 @@ export const LeaveDialog = ({ lib, form, leaving }: LeaveDialogProps) => {
       className={styles.question}
       aria-labelledby="telegram-leave-title"
       aria-describedby="telegram-leave-text"
-      onClose={stay}
+      /** The event comes a moment later. By then the window may be open with a newer question. */
+      onClose={({ currentTarget }) => !currentTarget.open && stay(asked)}
     >
       <h3 id="telegram-leave-title" className={styles.title}>
         Leave without saving?
@@ -61,7 +62,7 @@ export const LeaveDialog = ({ lib, form, leaving }: LeaveDialogProps) => {
         type="button"
         className={common.button}
         onClick={() => {
-          stay();
+          stay(asked);
           asked.go();
         }}
       >

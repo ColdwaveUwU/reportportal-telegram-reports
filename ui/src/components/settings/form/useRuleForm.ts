@@ -1,4 +1,4 @@
-import { findMistakes, isNameTaken, Mistakes } from '../../rules/rule';
+import { findMistakes, hasSameSettings, isNameTaken, Mistakes } from '../../rules/rule';
 import { isAutomatic, RuleDetails } from '../../rules/ruleSettings';
 import { Rule } from '../../rules/types';
 import { Portal } from '../../types';
@@ -18,11 +18,6 @@ export const FIELD_IDS: { [Field in keyof Required<Mistakes>]: string } = {
 /** A mistake is shown when the text has not changed for this many milliseconds. */
 export const MISTAKE_DELAY = 1000;
 
-const focusFirst = (mistakes: Mistakes) => {
-  const wrong = Object.entries(FIELD_IDS).find(([field]) => field in mistakes);
-  document.getElementById(wrong?.[1] || '')?.focus();
-};
-
 interface RuleFormOptions {
   saved: Rule;
   names: string[];
@@ -31,12 +26,14 @@ interface RuleFormOptions {
   getCondition: (condition: string | undefined) => ConditionState;
   onSave: (rule: Rule) => Promise<void>;
   onClose: () => void;
+  /** Moves the focus to a field with a mistake. */
+  goTo: (fieldId: string) => void;
 }
 
 /** Holds the rule while the user edits it, finds its mistakes and saves it. */
 export const useRuleForm = (
   { React }: Portal['lib'],
-  { saved, names, comparedByDefault, getCondition, onSave, onClose }: RuleFormOptions
+  { saved, names, comparedByDefault, getCondition, onSave, onClose, goTo }: RuleFormOptions
 ) => {
   const { useEffect, useRef, useState } = React;
   const [rule, setRule] = useState(saved);
@@ -51,7 +48,7 @@ export const useRuleForm = (
   /** The rule to save: with the texts that the user has typed but not added. */
   const whole = addDrafts(rule, drafts, comparedByDefault);
   const isKeyAlone = Boolean(drafts.attribute.key.trim() && !drafts.attribute.value.trim());
-  const isDirty = isKeyAlone || JSON.stringify(whole) !== JSON.stringify(saved);
+  const isDirty = isKeyAlone || !hasSameSettings(whole, saved);
 
   const findAllMistakes = (): Mistakes => ({
     ...findMistakes(whole, condition.problem),
@@ -130,12 +127,12 @@ export const useRuleForm = (
     });
   }, [saved]);
 
-  /** Returns whether the rule is saved now. */
-  const save = async () => {
+  const saveOnce = async () => {
     setTried(true);
     const mistakes = findAllMistakes();
     if (Object.keys(mistakes).length) {
-      focusFirst(mistakes);
+      const wrong = Object.entries(FIELD_IDS).find(([field]) => field in mistakes);
+      goTo(wrong?.[1] || '');
       return false;
     }
     if (saved.id && !isDirty) {
@@ -164,12 +161,28 @@ export const useRuleForm = (
     }
   };
 
+  /**
+   * Returns whether the rule is saved now. While it is being saved, another call waits for the same
+   * answer.
+   */
+  const saving = useRef<Promise<boolean> | null>(null);
+  const save = () => {
+    saving.current =
+      saving.current ||
+      saveOnce().finally(() => {
+        saving.current = null;
+      });
+    return saving.current;
+  };
+
   return {
     saved,
     rule,
     details,
     drafts,
     condition,
+    /** The form marks a mistake in the condition at once, but only while the condition is in use. */
+    isConditionWrong: isAutomatic(details) && Boolean(condition.problem),
     whole,
     mistakes: isTried ? findAllMistakes() : findShownMistakes(),
     /** An old rule may not have this setting. The default of the server is shown then. */

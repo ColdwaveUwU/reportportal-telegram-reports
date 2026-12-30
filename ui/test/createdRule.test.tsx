@@ -78,6 +78,24 @@ describe('a rule that has just been created', () => {
     expect(title.getAttribute('aria-describedby')).toBe(note.id);
   });
 
+  it('need not be checked again when it has been tried before it was created', async () => {
+    await openSettings(createReportPortal({ rules: [] }));
+    await userEvent.click(getButton('Add a rule'));
+    await screen.findByText(/characters$/);
+    setText('Name', 'New');
+    setText('Chat', '-1005');
+    setText('Bot token', '5:new');
+    await userEvent.click(getButton('Send to the chat of the rule'));
+    await screen.findByText('Sent to the chat as a test.');
+    await userEvent.click(getButton('Create'));
+    await screen.findByText('The rule is saved');
+    expect(await screen.findByText('The message is sent: look at the chat.')).toBeTruthy();
+    await userEvent.click(getField('Auto-report'));
+    expect(screen.getByText('The message is sent: look at the chat.')).toBeTruthy();
+    setText('Chat', '-1006');
+    expect(screen.queryByText('The message is sent: look at the chat.')).toBeNull();
+  });
+
   it('is not said to be created when it is opened again', async () => {
     await createRule();
     await userEvent.click(getButton('Back to the rules'));

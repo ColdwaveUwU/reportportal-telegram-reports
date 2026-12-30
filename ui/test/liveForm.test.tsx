@@ -35,7 +35,7 @@ describe('a mistake in a field', () => {
     expect(screen.queryByText(WRONG_CHAT)).toBeNull();
     await waitOut(MISTAKE_DELAY / 2);
     expect(screen.getByText(WRONG_CHAT)).toBeTruthy();
-    expect(screen.queryByText(/^To /)).toBeNull();
+    expect(screen.queryByText(/^To My team/)).toBeNull();
     expect(getField('Chat').getAttribute('aria-invalid')).toBe('true');
     setText('Chat', '@');
     expect(screen.queryByText(WRONG_CHAT)).toBeNull();
@@ -69,13 +69,13 @@ describe('the line before the button', () => {
     expect(screen.getByText('To -1001: All launches · Always')).toBeTruthy();
     setText('Chat', 'team');
     await waitOut(MISTAKE_DELAY);
-    expect(screen.getByText('Correct the marked fields to save the rule.')).toBeTruthy();
+    expect(screen.getByText('To correct:').textContent).toBe('To correct: Chat');
   });
 
   it('asks so for a condition that is not understood, while the rule reports by itself', async () => {
     const rules = [makeRule({ details: { condition: 'broken' } })];
     await openRule(createReportPortal({ rules }));
-    expect(await screen.findByText('Correct the marked fields to save the rule.')).toBeTruthy();
+    expect((await screen.findByText('To correct:')).textContent).toBe('To correct: Condition');
     await userEvent.click(getField('Auto-report'));
     expect(screen.getByText('To -1001: All launches · Only by hand')).toBeTruthy();
   });

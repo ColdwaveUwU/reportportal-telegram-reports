@@ -104,7 +104,7 @@
 .tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 20px;
+  gap: 4px 20px;
   margin-bottom: 12px;
   border-bottom: 1px solid #c1c7d0;
 }
@@ -126,8 +126,13 @@
   }
 }
 
-.state {
-  margin-left: 6px;
+.state,
+.wrong {
+  margin-left: 2px;
   color: #6b7280;
   font-weight: 400;
+}
+
+.wrong {
+  color: #c4291a;
 }

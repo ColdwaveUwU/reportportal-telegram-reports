@@ -25,9 +25,10 @@ export const openRule = async (portal: Portal) => {
   await screen.findByText(/characters$/);
 };
 
-/** Opens a tab of the messages. */
-export const openTab = (name: 'Message' | 'Passed launch' | 'Triage and reply') =>
-  userEvent.click(screen.getByRole('tab', { name: new RegExp(`^${name}`) }));
+/** Opens a tab of the form. */
+export const openTab = (
+  name: 'Bot and chat' | 'Sending' | 'Message' | 'Passed launch' | 'Triage and reply' | 'More'
+) => userEvent.click(screen.getByRole('tab', { name: new RegExp(`^${name}`) }));
 
 export const getField = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
 

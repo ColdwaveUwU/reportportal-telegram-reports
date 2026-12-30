@@ -35,6 +35,26 @@ const toText = ({
 /** Whether nobody has changed the rule since it was loaded. */
 export const isSameRule = (rule: Rule, before: Rule) => toText(rule) === toText(before);
 
+/**
+ * Whether two rules have the same settings, however they are written: an empty value equals an
+ * absent one, and the order does not matter.
+ */
+export const hasSameSettings = (rule: Rule, other: Rule) => {
+  const [one, two] = [rule, other].map(({ ruleDetails, ...parts }) =>
+    toText({
+      ...parts,
+      ruleDetails: Object.fromEntries(
+        Object.entries(ruleDetails)
+          .filter(
+            ([, value]) => value !== undefined && !['""', '{}'].includes(JSON.stringify(value))
+          )
+          .sort(([first], [second]) => (first < second ? -1 : 1))
+      ),
+    })
+  );
+  return one === two;
+};
+
 /** The part of a rule that chooses the launches. */
 const describeLaunches = ({ launchNames, attributes, attributesOperator, sendCase }: Rule) =>
   JSON.stringify([toText({ launchNames, attributes }), attributesOperator, sendCase]);

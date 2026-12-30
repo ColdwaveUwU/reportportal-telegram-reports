@@ -8,12 +8,13 @@ export interface Tab<Id extends string> {
   title: string;
   /** A short state after the title. Empty if there is nothing to tell. */
   state: string;
-  content: ReactNode;
+  /** Whether something on the tab has to be corrected. It is told in place of the state. */
+  isWrong?: boolean;
 }
 
-interface TabsProps<Id extends string> {
+interface TabListProps<Id extends string> {
   lib: Portal['lib'];
-  /** The ids of the elements begin with it. */
+  /** The ids of the tabs and of their panels begin with it. */
   name: string;
   label: string;
   tabs: Tab<Id>[];
@@ -23,18 +24,15 @@ interface TabsProps<Id extends string> {
 
 const STEPS: { [key: string]: number } = { ArrowLeft: -1, ArrowRight: 1 };
 
-/**
- * Shows one of several parts. The others stay in the page but hidden, so they keep their state. The
- * arrow keys go from tab to tab.
- */
-export const Tabs = <Id extends string>({
+/** The row of tabs. The arrow keys go from tab to tab. */
+export const TabList = <Id extends string>({
   lib,
   name,
   label,
   tabs,
   chosen,
   onChoose,
-}: TabsProps<Id>) => {
+}: TabListProps<Id>) => {
   const { useRef } = lib.React;
   const list = useRef<HTMLDivElement>(null);
 
@@ -51,37 +49,51 @@ export const Tabs = <Id extends string>({
   };
 
   return (
-    <>
-      <div ref={list} role="tablist" aria-label={label} className={controls.tabs}>
-        {tabs.map(({ id, title, state }) => (
-          <button
-            key={id}
-            id={`${name}-${id}-tab`}
-            type="button"
-            role="tab"
-            className={controls.tab}
-            aria-selected={id === chosen}
-            aria-controls={`${name}-${id}`}
-            tabIndex={id === chosen ? 0 : -1}
-            onClick={() => onChoose(id)}
-            onKeyDown={onKeyDown}
-          >
-            {title}
-            {state && <span className={controls.state}>{state}</span>}
-          </button>
-        ))}
-      </div>
-      {tabs.map(({ id, content }) => (
-        <div
+    <div ref={list} role="tablist" aria-label={label} className={controls.tabs}>
+      {tabs.map(({ id, title, state, isWrong = false }) => (
+        <button
           key={id}
-          id={`${name}-${id}`}
-          role="tabpanel"
-          aria-labelledby={`${name}-${id}-tab`}
-          hidden={id !== chosen}
+          id={`${name}-${id}-tab`}
+          type="button"
+          role="tab"
+          className={controls.tab}
+          aria-selected={id === chosen}
+          aria-controls={`${name}-${id}`}
+          tabIndex={id === chosen ? 0 : -1}
+          onClick={() => onChoose(id)}
+          onKeyDown={onKeyDown}
         >
-          {content}
-        </div>
+          {title}
+          {(isWrong || state) && (
+            <>
+              {' '}
+              <span className={isWrong ? controls.wrong : controls.state}>
+                {isWrong ? 'to correct' : state}
+              </span>
+            </>
+          )}
+        </button>
       ))}
-    </>
+    </div>
   );
 };
+
+interface TabPanelProps {
+  /** The same as of the row of tabs. */
+  name: string;
+  id: string;
+  chosen: string;
+  children: ReactNode;
+}
+
+/** The content of a tab. It stays in the page while another tab is open, so it keeps its state. */
+export const TabPanel = ({ name, id, chosen, children }: TabPanelProps) => (
+  <div
+    id={`${name}-${id}`}
+    role="tabpanel"
+    aria-labelledby={`${name}-${id}-tab`}
+    hidden={id !== chosen}
+  >
+    {children}
+  </div>
+);

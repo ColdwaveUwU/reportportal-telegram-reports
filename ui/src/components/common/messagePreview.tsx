@@ -77,8 +77,9 @@ const usePreview = ({
 
   return {
     text,
-    /** An answer without a launch has nothing to show. */
+    /** An answer without a launch has no message to show. */
     shown: shown?.launchId ? shown : null,
+    problems: shown?.preview.problems || [],
     error: failure.asked === asked ? failure.error : '',
     hasFailed: Boolean(failure.error),
   };
@@ -121,8 +122,8 @@ const useSending = ({
 
 /**
  * Shows the message of a rule for a launch. The button to send it and the result are above the
- * message, because a long message would push them off the screen. Without a launch it shows
- * nothing. It still requests a preview then: the form needs the checks and the names of the values.
+ * message, because a long message would push them off the screen. Without a launch it shows only what
+ * is wrong with the settings.
  */
 export const MessagePreview = ({
   portal,
@@ -134,7 +135,7 @@ export const MessagePreview = ({
   onPreview = null,
   onSent = null,
 }: MessagePreviewProps) => {
-  const { text, shown, error, hasFailed } = usePreview({
+  const { text, shown, problems, error, hasFailed } = usePreview({
     portal,
     details,
     launchId,
@@ -147,8 +148,13 @@ export const MessagePreview = ({
   if (error) {
     return <p className={common.problem}>{error}</p>;
   }
+  const wrong = problems.map((problem) => (
+    <p key={problem} className={common.problem}>
+      Cannot be sent: {problem}
+    </p>
+  ));
   if (!launchId) {
-    return null;
+    return <div>{wrong}</div>;
   }
   if (!shown || hasFailed) {
     return <p className={common.note}>The message is being prepared...</p>;
@@ -175,11 +181,7 @@ export const MessagePreview = ({
           )}
         </div>
       )}
-      {preview.problems.map((problem) => (
-        <p key={problem} className={common.problem}>
-          Cannot be sent: {problem}
-        </p>
-      ))}
+      {wrong}
       <div className={`${common.bubble} ${isStale ? common.stale : ''}`} aria-busy={isStale}>
         <TelegramMessage html={preview.message} />
       </div>

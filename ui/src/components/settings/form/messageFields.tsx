@@ -12,7 +12,7 @@ import { RuleForm } from './useRuleForm';
 
 interface FieldsProps {
   lib: Portal['lib'];
-  form: Pick<RuleForm, 'saved' | 'rule' | 'details' | 'changeDetails'>;
+  form: Pick<RuleForm, 'rule' | 'details' | 'changeDetails'>;
   keys: TextKeys;
 }
 
@@ -43,7 +43,6 @@ export const MessageFields = ({
 }: MessageFieldsProps) => {
   const { text, onChange } = useDefaultText(lib, {
     text: form.details.messageTemplate,
-    saved: form.saved.ruleDetails.messageTemplate,
     byDefault: defaultTemplate,
     onChange: (messageTemplate) => form.changeDetails({ messageTemplate }),
   });

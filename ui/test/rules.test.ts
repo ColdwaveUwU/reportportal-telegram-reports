@@ -9,6 +9,7 @@ import {
   findMistakes,
   findTokenSource,
   findTwin,
+  hasSameSettings,
   NAME_LIMIT,
 } from '../src/components/rules/rule';
 import { CONDITIONS, SEND_CASES } from '../src/components/rules/sendCase';
@@ -211,6 +212,30 @@ describe('findMistakes', () => {
     expect(findMistakes(makeRule({ ruleName: 'a'.repeat(NAME_LIMIT + 1) }), '').ruleName).toContain(
       '55'
     );
+  });
+});
+
+describe('the settings of a rule', () => {
+  const rule = makeRule({ launchNames: ['a', 'b'], details: { triage: true } });
+
+  it('are the same however they are written', () => {
+    const { ruleDetails } = rule;
+    const same = { ...rule, launchNames: ['b', 'a'] };
+    expect(hasSameSettings(rule, same)).toBe(true);
+    const written = { triageReply: '', telegramOptions: {}, language: undefined, ...ruleDetails };
+    expect(hasSameSettings(rule, { ...rule, ruleDetails: written })).toBe(true);
+    const reversed = Object.fromEntries(Object.entries(ruleDetails).reverse());
+    expect(hasSameSettings(rule, { ...rule, ruleDetails: reversed })).toBe(true);
+  });
+
+  it('are not the same when they do different things', () => {
+    const { ruleDetails } = rule;
+    [
+      { ...rule, ruleName: 'Other' },
+      { ...rule, launchNames: ['a'] },
+      { ...rule, ruleDetails: { ...ruleDetails, comparedBy: undefined } },
+      { ...rule, ruleDetails: { ...ruleDetails, triageReply: 'Done' } },
+    ].forEach((other) => expect(hasSameSettings(rule, other)).toBe(false));
   });
 });
 

@@ -13,30 +13,105 @@ const PASSED_35 = makeLaunch(35, { status: 'PASSED' });
 const getChosenTab = () => screen.getByRole('tab', { selected: true }).textContent;
 const getLaunch = () => getField('Preview for the launch').value;
 
-describe('the tabs of the messages', () => {
-  it('show one text at a time, and the arrow keys go through them', async () => {
+describe('the tabs of the form', () => {
+  it('open the bot and the chat first, and show one part at a time', async () => {
     await openRule(createReportPortal());
-    const [message, passed, triage] = within(screen.getByRole('tablist')).getAllByRole('tab');
+    const tabs = within(screen.getByRole('tablist')).getAllByRole('tab');
+    expect(tabs.map(({ textContent }) => textContent?.trim())).toEqual([
+      'Bot and chat',
+      'Sending by itself',
+      'Message',
+      'Passed launch',
+      'Triage and reply',
+      'More',
+    ]);
+    const [main, sending] = tabs;
     expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
-    expect(message.getAttribute('aria-selected')).toBe('true');
-    message.focus();
+    expect(screen.getByRole('tabpanel').contains(getField('Chat'))).toBe(true);
+    expect(main.getAttribute('aria-selected')).toBe('true');
+    /** They are of use on every tab. */
+    await openTab('More');
+    expect(getButton('Save')).toBeTruthy();
+    expect(getButton(SEND)).toBeTruthy();
+    await openTab('Bot and chat');
+    main.focus();
     await userEvent.keyboard('{ArrowRight}');
-    expect(document.activeElement).toBe(passed);
-    expect(passed.getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(passed.id);
+    expect(document.activeElement).toBe(sending);
+    expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(sending.id);
     await userEvent.keyboard('{ArrowLeft}{ArrowLeft}');
-    expect(document.activeElement).toBe(triage);
-    expect(message.tabIndex).toBe(-1);
+    expect(getChosenTab()).toBe('More');
+    expect(main.tabIndex).toBe(-1);
   });
 
-  it('say which of them the rule has', async () => {
-    const details = { passedTemplate: 'Fine', triage: true };
+  it('say what the rule has', async () => {
+    const details = { passedTemplate: 'Fine', triage: true, automatic: undefined };
     await openRule(createReportPortal({ rules: [makeRule({ details })] }));
-    expect(screen.getAllByRole('tab').map(({ textContent }) => textContent)).toEqual([
-      'Messageexcept passed',
-      'Passed launchown text',
-      'Triage and replyon',
+    const tabs = screen.getAllByRole('tab').map(({ textContent }) => textContent);
+    expect(tabs.slice(1, 5)).toEqual([
+      'Sending by hand',
+      'Message except passed',
+      'Passed launch own text',
+      'Triage and reply on',
     ]);
+  });
+
+  it('say that nothing is sent by itself now', async () => {
+    await openRule(createReportPortal({ rules: [makeRule({ enabled: false })] }));
+    expect(screen.getByRole('tab', { name: 'Sending off now' })).toBeTruthy();
+  });
+
+  it('say so when Telegram is off in the project', async () => {
+    await openRule(createReportPortal({ switches: { 'notifications.telegram.enabled': 'false' } }));
+    expect(screen.getByRole('tab', { name: 'Sending off now' })).toBeTruthy();
+  });
+
+  it.each([
+    ['Name', '', 'Name', 'telegram-name'],
+    ['Chat', 'team', 'Chat', 'telegram-chat'],
+    ['Bot token', 'abc', 'Bot token', 'telegram-token'],
+  ])('mark the first one for a mistake in the %s', async (field, text, label, id) => {
+    await openRule(createReportPortal());
+    setText(field, text);
+    await userEvent.click(getButton('Save'));
+    await openTab('More');
+    expect(screen.getByRole('tab', { name: 'Bot and chat to correct' })).toBeTruthy();
+    await userEvent.click(getButton(label));
+    expect(document.activeElement?.id).toBe(id);
+  });
+
+  it('mark a condition that is not understood at once, and lead to it', async () => {
+    await openRule(createReportPortal({ rules: [makeRule({ details: { condition: 'broken' } })] }));
+    expect(await screen.findByRole('tab', { name: 'Sending to correct' })).toBeTruthy();
+    expect(getChosenTab()).toBe('Bot and chat');
+    await userEvent.click(getButton('Condition'));
+    expect(document.activeElement).toBe(getField('Condition'));
+    /** The focus is moved once, and then it is the user who moves it. */
+    getField('Launches').focus();
+    setText('Condition', 'broken too');
+    expect(document.activeElement).toBe(getField('Launches'));
+  });
+
+  it('have a panel each', async () => {
+    await openRule(createReportPortal());
+    screen.getAllByRole('tab').forEach((tab) => {
+      const panel = document.getElementById(tab.getAttribute('aria-controls') || '');
+      expect(panel?.getAttribute('aria-labelledby')).toBe(tab.id);
+    });
+  });
+
+  it('lead to the field to correct, wherever it is', async () => {
+    await openRule(createReportPortal());
+    setText('Launch attributes: key', 'os');
+    await openTab('Message');
+    await userEvent.click(getButton('Save'));
+    expect(getChosenTab()).toBe('Sending to correct');
+    expect(getButton('Launch attributes')).toBeTruthy();
+    expect(document.activeElement).toBe(getField('Value'));
+    setText('Launch attributes: key', '');
+    setText('Chat', '');
+    await userEvent.click(getButton('Chat'));
+    expect(getChosenTab()).toBe('Bot and chat to correct');
+    expect(document.activeElement).toBe(getField('Chat'));
   });
 });
 
@@ -128,9 +203,9 @@ describe('the message about a passed launch', () => {
 describe('the arrow keys with a modifier', () => {
   it('are left to the browser', async () => {
     await openRule(createReportPortal());
-    const tab = screen.getByRole('tab', { name: 'Message' });
+    const tab = screen.getByRole('tab', { name: 'Bot and chat' });
     expect(fireEvent.keyDown(tab, { key: 'ArrowRight', altKey: true })).toBe(true);
-    expect(getChosenTab()).toBe('Message');
+    expect(getChosenTab()).toBe('Bot and chat');
   });
 });
 
@@ -139,6 +214,7 @@ describe('a launch of the preview', () => {
     const launches = [FAILED_36, PASSED_35, makeLaunch(34, { status: 'FAILED' })];
     const portal = createReportPortal({ launches });
     await openRule(portal);
+    await openTab('Message');
     await userEvent.selectOptions(getField('Preview for the launch'), '34');
     await openTab('Passed launch');
     expect(getLaunch()).toBe('35');
@@ -159,6 +235,7 @@ describe('a launch of the preview', () => {
     const fitting = makeLaunch(35, { status: 'PASSED', attributes });
     const rule = makeRule({ attributes, details: { passedTemplate: 'Fine' } });
     await openRule(createReportPortal({ rules: [rule], launches: [FAILED_36, fitting] }));
+    await openTab('Message');
     expect(getLaunch()).toBe('35');
     expect(screen.getByText(/^All the loaded launches have passed/)).toBeTruthy();
   });
@@ -167,6 +244,7 @@ describe('a launch of the preview', () => {
 
   it('opens the tab of its message', async () => {
     await openRule(createReportPortal({ rules, launches: [FAILED_36, PASSED_35] }));
+    await openTab('Message');
     await userEvent.selectOptions(getField('Preview for the launch'), '35');
     expect(getChosenTab()).toMatch(/^Passed launch/);
     expect(await screen.findByText('Fine / launch 35')).toBeTruthy();
@@ -178,6 +256,7 @@ describe('a launch of the preview', () => {
   it('is one with the message of the open tab from the start', async () => {
     const launches = [makeLaunch(37, { status: 'PASSED' }), FAILED_36];
     await openRule(createReportPortal({ rules, launches }));
+    await openTab('Message');
     expect(getLaunch()).toBe('36');
     expect(getChosenTab()).toMatch(/^Message/);
   });
@@ -186,6 +265,7 @@ describe('a launch of the preview', () => {
     await openRule(
       createReportPortal({ launches: [PASSED_35, makeLaunch(34, { status: 'FAILED' })] })
     );
+    await openTab('Message');
     expect(getLaunch()).toBe('35');
     expect(getButton(SEND)).toBeTruthy();
     await openTab('Triage and reply');
@@ -194,10 +274,55 @@ describe('a launch of the preview', () => {
 
   it('is shown with a word about it when all have passed', async () => {
     await openRule(createReportPortal({ rules, launches: [PASSED_35] }));
+    await openTab('Message');
     expect(screen.getByText(/^All the loaded launches have passed/)).toBeTruthy();
     expect(screen.queryByText('The reply after the triage')).toBeNull();
     await openTab('Triage and reply');
     expect(await screen.findByText('Fine / launch 35')).toBeTruthy();
     expect(getButton(SEND)).toBeTruthy();
+  });
+
+  it('stays on every tab it is right for, once the user has chosen it', async () => {
+    const failed = [36, 34, 33].map((id) => makeLaunch(id, { status: 'FAILED' }));
+    await openRule(
+      createReportPortal({ rules, launches: [failed[0], PASSED_35, failed[1], failed[2]] })
+    );
+    await openTab('Message');
+    await userEvent.selectOptions(getField('Preview for the launch'), '34');
+    await openTab('Bot and chat');
+    expect(getLaunch()).toBe('34');
+    await openTab('Passed launch');
+    expect(getLaunch()).toBe('35');
+    await openTab('Sending');
+    expect(getLaunch()).toBe('34');
+  });
+
+  it('is the same on the tabs that are not about a message', async () => {
+    await openRule(createReportPortal({ rules, launches: [FAILED_36, PASSED_35] }));
+    await openTab('Passed launch');
+    expect(getLaunch()).toBe('35');
+    await openTab('Sending');
+    expect(getLaunch()).toBe('36');
+    await openTab('More');
+    expect(getLaunch()).toBe('36');
+  });
+
+  it('may be any when none is right for the tab', async () => {
+    const launches = [FAILED_36, makeLaunch(34, { status: 'FAILED' })];
+    await openRule(createReportPortal({ rules, launches }));
+    await openTab('Passed launch');
+    await userEvent.selectOptions(getField('Preview for the launch'), '34');
+    expect(getChosenTab()).toMatch(/^Passed launch/);
+    expect(getLaunch()).toBe('34');
+  });
+
+  it('stays, and so does the tab, while the user is not at the messages', async () => {
+    await openRule(createReportPortal({ rules, launches: [PASSED_35, FAILED_36] }));
+    expect(getLaunch()).toBe('35');
+    expect(await screen.findByText('Fine / launch 35')).toBeTruthy();
+    await openTab('Sending');
+    await userEvent.selectOptions(getField('Preview for the launch'), '36');
+    expect(getChosenTab()).toMatch(/^Sending/);
+    expect(await screen.findByText('Hello / launch 36')).toBeTruthy();
   });
 });

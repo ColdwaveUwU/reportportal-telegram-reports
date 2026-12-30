@@ -13,6 +13,7 @@ const draw = (first = makeRule(), condition = KNOWN) => {
   const { lib } = createReportPortal().props;
   const onSave = vi.fn<(rule: Rule) => Promise<void>>(async () => {});
   const onClose = vi.fn();
+  const goTo = vi.fn();
   const { result, rerender } = renderHook(
     (saved: Rule) =>
       useRuleForm(lib, {
@@ -22,6 +23,7 @@ const draw = (first = makeRule(), condition = KNOWN) => {
         getCondition: () => condition,
         onSave,
         onClose,
+        goTo,
       }),
     { initialProps: first }
   );
@@ -35,6 +37,7 @@ const draw = (first = makeRule(), condition = KNOWN) => {
     replace: rerender,
     onSave,
     onClose,
+    goTo,
   };
 };
 

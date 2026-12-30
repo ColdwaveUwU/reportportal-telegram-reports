@@ -12,6 +12,7 @@ import {
   leaveWindow,
   openRule,
   openSettings,
+  openTab,
   pressWhileComposing,
   RULES,
   saveRule,
@@ -71,6 +72,7 @@ describe('launch attributes', () => {
       rules: [makeRule({ attributes: [...ODD, { key: 'x', value: 'y' }] })],
     });
     await openRule(portal);
+    await openTab('Sending');
     await userEvent.click(getButton('x: y ×'));
     await userEvent.type(getField('Launch attributes: key'), 'platform{Enter}');
     expect(document.activeElement).toBe(getField('Value'));
@@ -327,9 +329,9 @@ describe('the parts of the form', () => {
   it('tell of a mistake in the condition beside the button too', async () => {
     await openRule(createReportPortal({ rules: [makeRule({ details: { condition: 'broken' } })] }));
     await waitFor(() => expect(getButton('Save').disabled).toBe(false));
-    expect(screen.queryByText('The condition is not understood')).toBeNull();
+    expect(screen.getByText('To correct:')).toBeTruthy();
     await userEvent.click(getButton('Save'));
-    expect(screen.getByText('The condition is not understood')).toBeTruthy();
+    expect(document.activeElement).toBe(getField('Condition'));
   });
 
   it('stay in place while a button that leaves the form is pressed', async () => {
@@ -366,6 +368,7 @@ describe('the parts of the form', () => {
     await openSettings(portal);
     await userEvent.click(getButton('Edit'));
     await findField('Name');
+    await openTab('More');
     const compared = getField('Compare with the previous launch of the same');
     expect(compared.disabled).toBe(true);
     await waitFor(() => expect(portal.held).not.toHaveLength(0));
@@ -379,6 +382,8 @@ describe('the parts of the form', () => {
 describe('an offered value', () => {
   it('is taken at once from the list, but not when it is only typed', async () => {
     await openRule(createReportPortal({ launchNames: ['Web', 'Web 2'] }));
+    await openTab('More');
+    await openTab('Sending');
     await userEvent.type(getField('Launches'), 'Web');
     expect(screen.queryByRole('button', { name: 'Web ×' })).toBeNull();
     /** This is how Chrome reports a value picked from the list: without inputType. */
@@ -390,6 +395,7 @@ describe('an offered value', () => {
   /** This is how Firefox and Safari report a value picked from the list. */
   it('is taken when the browser says that it has replaced the text', async () => {
     await openRule(createReportPortal({ launchNames: ['Web'] }));
+    await openTab('Sending');
     const target = { value: 'Web' };
     fireEvent.input(getField('Launches'), { target, inputType: 'insertText' });
     expect(screen.queryByRole('button', { name: 'Web ×' })).toBeNull();
@@ -500,19 +506,39 @@ describe('the message', () => {
     const portal = createReportPortal();
     await openRule(portal);
     setText('Chat', '-1002');
-    await userEvent.type(getField('Options of Telegram'), 'a:1');
-    await userEvent.click(getButton(SEND));
+    /** fireEvent does not move the focus, so the field has not added its text yet. */
+    setText('Options of Telegram', 'a:1');
+    fireEvent.click(getButton(SEND));
     expect(await screen.findByText(/^Sent to the chat as a test/)).toBeTruthy();
     const [{ draft, ruleId }] = portal.getSent('put', 'sendReport');
-    expect(ruleId).toBeUndefined();
+    /** No rule has this id. An older version of the plugin refuses it and sends nothing. */
+    expect(ruleId).toBe('draft');
     expect(draft).toMatchObject({
       ruleName: 'Nightly',
       ruleDetails: { chatId: '-1002', apiKey: '1:token', telegramOptions: { a: 1 } },
     });
     expect(portal.getSent('put', RULES)).toEqual([]);
     /** The result is about the chat that has got the message. */
-    setText('Chat', '-1003');
+    setText('Options of Telegram', 'a:2');
     expect(screen.queryByText(/^Sent to the chat as a test/)).toBeNull();
+  });
+
+  it('names the reason of Telegram for a rule without a name', async () => {
+    const portal = createReportPortal();
+    portal.state.refusal = 'chat not found';
+    await openRule(portal);
+    setText('Name', '');
+    await userEvent.click(getButton(SEND));
+    expect(await screen.findByText('Not sent. chat not found')).toBeTruthy();
+  });
+
+  it('is the same as before when a ready text is pressed again', async () => {
+    const details = { messageTemplate: undefined, triage: true, triageReply: undefined };
+    await openRule(createReportPortal({ rules: [makeRule({ details })] }));
+    await openTab('Message');
+    await userEvent.click(getButton('Full'));
+    fireEvent.click(screen.getByText('English'));
+    expect(isChanged()).toBe(false);
   });
 
   it('is sent by the rule itself while nothing is changed, so that it may get a reply', async () => {
@@ -530,6 +556,7 @@ describe('the message', () => {
     expect(screen.queryByRole('button', { name: SEND })).toBeNull();
     expect(screen.getByText(/^Enter the chat and the bot token/)).toBeTruthy();
     setText('Chat', '-1002');
+    expect(screen.queryByRole('button', { name: SEND })).toBeNull();
     setText('Bot token', '1:new');
     expect(screen.queryByText(/^Enter the chat and the bot token/)).toBeNull();
     await userEvent.click(getButton(SEND));
@@ -556,6 +583,7 @@ describe('the message', () => {
 
   it('gets a value at its end until the user has chosen a place', async () => {
     await openRule(createReportPortal());
+    await openTab('Message');
     const template = getField('Message template');
     template.setSelectionRange(0, 0);
     await userEvent.click(getButton('name Desktop Tests'));
@@ -564,6 +592,7 @@ describe('the message', () => {
 
   it('gets a value where the user has put the cursor', async () => {
     await openRule(createReportPortal());
+    await openTab('Message');
     const template = getField('Message template');
     await userEvent.click(template);
     template.setSelectionRange(0, 0);
@@ -573,6 +602,7 @@ describe('the message', () => {
 
   it('keeps its editor closed until the user has a text of their own', async () => {
     await openRule(createReportPortal({ rules: [makeRule({ details: { messageTemplate: '' } })] }));
+    await openTab('Message');
     const fold = screen.getByText('Edit the text').closest('details') as HTMLDetailsElement;
     expect(fold.open).toBe(false);
     expect(getButton('Full').getAttribute('aria-pressed')).toBe('true');
@@ -614,6 +644,7 @@ describe('the message', () => {
     await openRule(
       createReportPortal({ rules: [makeRule({ details: { messageTemplate: 'Mine' } })] })
     );
+    await openTab('Message');
     const fold = screen.getByText('Edit the text').closest('details') as HTMLDetailsElement;
     await waitFor(() => expect(fold.open).toBe(true));
     await userEvent.click(screen.getByText('Edit the text'));
@@ -644,16 +675,18 @@ describe('the message', () => {
   it('can be sent as the default one in place of a saved text', async () => {
     const portal = createReportPortal();
     await openRule(portal);
+    await openTab('Message');
     await userEvent.click(getButton('Full'));
     await waitFor(() => expect(getButton(SEND).disabled).toBe(false));
     await userEvent.click(getButton(SEND));
     expect(portal.getSent('put', 'sendReport')).toMatchObject([
-      { draft: { ruleDetails: { messageTemplate: SERVER_TEMPLATE } } },
+      { draft: { ruleDetails: { messageTemplate: '' } } },
     ]);
   });
 
   it('is filled by every button with the text of its language', async () => {
     await openRule(createReportPortal());
+    await openTab('Message');
     const template = getField('Message template');
     const fill = async (name: string) => {
       await userEvent.click(getButton(name));
@@ -674,6 +707,8 @@ describe('the message', () => {
     portal.control.holds = ({ url }) => url.endsWith('previewMessage');
     await openSettings(portal);
     await userEvent.click(getButton('Edit'));
+    await screen.findByRole('tablist');
+    await openTab('Message');
     expect(getButton('Full').disabled).toBe(true);
     expect(getButton('Полное').disabled).toBe(false);
     await waitFor(() => expect(portal.held).not.toHaveLength(0));

@@ -20,6 +20,7 @@ const openText = async (template: string) => {
   await openRule(
     createReportPortal({ rules: [makeRule({ details: { messageTemplate: template } })] })
   );
+  await openTab('Message');
   return getField('Message template');
 };
 
@@ -122,8 +123,9 @@ describe('the list of values under the condition', () => {
     async (way) => {
       const details = { condition: '1 > 0' };
       await openRule(createReportPortal({ rules: [makeRule({ details })] }));
+      await openTab('Sending');
       await userEvent.type(getField('Condition'), ' {{na');
-      expect(countLists()).toBe(2);
+      expect(countLists()).toBe(1);
       if (way === 'by Escape') {
         await userEvent.keyboard('{Escape}');
       } else if (way === 'when the field is left') {
@@ -132,40 +134,42 @@ describe('the list of values under the condition', () => {
         const user = userEvent.setup();
         await user.pointer({ keys: '[MouseLeft>]', target: getField('Name') });
         /** The list stays open until the mouse button is released. */
-        expect(countLists()).toBe(2);
+        expect(countLists()).toBe(1);
         await user.pointer({ keys: '[/MouseLeft]', target: getField('Name') });
       }
-      expect(countLists()).toBe(1);
+      expect(countLists()).toBe(0);
     }
   );
 
   it('stays closed when the key that closed it tells where the cursor is', async () => {
     const details = { condition: '1 > 0' };
     await openRule(createReportPortal({ rules: [makeRule({ details })] }));
+    await openTab('Sending');
     const condition = getField('Condition');
     condition.focus();
     /**
      * This is how pasting works: no key is pressed, so React does not know the new cursor position.
      */
     setText('Condition', '1 > 0 {na');
-    expect(countLists()).toBe(2);
+    expect(countLists()).toBe(1);
     fireEvent.keyDown(condition, { key: 'Escape' });
     fireEvent.keyUp(condition, { key: 'Escape' });
-    expect(countLists()).toBe(1);
+    expect(countLists()).toBe(0);
   });
 
   it('stays while its heading is pressed and while the user looks into another window', async () => {
     const details = { condition: '1 > 0' };
     await openRule(createReportPortal({ rules: [makeRule({ details })] }));
+    await openTab('Sending');
     const condition = getField('Condition');
     await userEvent.type(condition, ' {{na');
     await userEvent.click(screen.getAllByText('Launch')[0]);
     expect(document.activeElement).toBe(condition);
     leaveWindow(condition);
-    expect(countLists()).toBe(2);
+    expect(countLists()).toBe(1);
     /** Tab without Shift would insert the first value. */
     await userEvent.tab({ shift: true });
-    expect(countLists()).toBe(1);
+    expect(countLists()).toBe(0);
   });
 
   it('does not hold the Tab key', async () => {
@@ -178,17 +182,18 @@ describe('the list of values under the condition', () => {
   it('is opened again when the cursor has gone and come back, and is closed by a choice', async () => {
     const details = { condition: '1 > 0' };
     await openRule(createReportPortal({ rules: [makeRule({ details })] }));
+    await openTab('Sending');
     const condition = getField('Condition');
     await userEvent.type(condition, ' {{na');
     await userEvent.keyboard('{Escape}');
-    expect(countLists()).toBe(1);
+    expect(countLists()).toBe(0);
     await userEvent.keyboard('{Home}');
-    expect(countLists()).toBe(1);
+    expect(countLists()).toBe(0);
     await userEvent.keyboard('{End}');
-    expect(countLists()).toBe(2);
+    expect(countLists()).toBe(1);
     await userEvent.click(screen.getAllByRole('button', { name: 'name Desktop Tests' })[0]);
     expect(condition.value).toBe('1 > 0 {name}');
-    expect(countLists()).toBe(1);
+    expect(countLists()).toBe(0);
   });
 
   it('says that nothing is found only when the values are known', async () => {
