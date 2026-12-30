@@ -248,7 +248,7 @@ describe('the triage', () => {
     expect(getButton(SEND)).toBeTruthy();
     fireEvent.change(getField(TEXT), { target: { value: '/look' } });
     expect(screen.queryByRole('button', { name: SEND })).toBeNull();
-    expect(screen.getByText(/^Save the rule to send/)).toBeTruthy();
+    expect(screen.getByText(/first, then this message can be sent/)).toBeTruthy();
   });
 
   it('sends the reply as it is shown, by a rule that has the triage saved', async () => {
@@ -350,6 +350,7 @@ describe('when to send', () => {
         .map(({ textContent }) => textContent)
     ).toEqual([
       'Always',
+      'There are failed tests',
       '> 10% of items have issues',
       '> 20% of items have issues',
       '> 50% of items have issues',
@@ -360,6 +361,33 @@ describe('when to send', () => {
     ]);
     await userEvent.type(getField('Name'), ' 2');
     expect((await saveRule(portal)).sendCase).toBe('more75');
+  });
+
+  it('has a ready choice for failed tests, which is saved as a condition', async () => {
+    const portal = createReportPortal();
+    await openRule(portal);
+    const choice = getField('When to send');
+    await userEvent.selectOptions(choice, 'There are failed tests');
+    expect(screen.queryByLabelText('Condition')).toBeNull();
+    const { sendCase, ruleDetails } = await saveRule(portal);
+    expect(sendCase).toBe('always');
+    expect(ruleDetails.condition).toBe('{statistics$executions$failed} > 0');
+    expect(screen.getByText('All launches · There are failed tests')).toBeTruthy();
+  });
+
+  it('shows the ready choice again, and gives its text to an own condition', async () => {
+    const condition = '{statistics$executions$failed} > 0';
+    await openRule(createReportPortal({ rules: [makeRule({ details: { condition } })] }));
+    const choice = getField('When to send');
+    expect(choice.value).toBe('failedTests');
+    await userEvent.selectOptions(choice, 'By a condition of my own');
+    expect(getField('Condition').value).toBe(condition);
+    setText('Condition', '1 > 0');
+    setText('Condition', condition);
+    expect(getField('Condition').value).toBe(condition);
+    await userEvent.selectOptions(choice, 'Always');
+    await userEvent.selectOptions(choice, 'There are failed tests');
+    expect(screen.queryByLabelText('Condition')).toBeNull();
   });
 
   it('is changed to a condition that says the same as the choice before', async () => {

@@ -219,8 +219,8 @@ cd reportportal-telegram-reports
 </ol>
 <p><b>Project Settings → Notifications</b> has a Telegram block too, with the same switch and the same rules, but without the chat, the bot token, <b>Auto-report</b>, the message and the preview. A rule added there has no chat and no token and sends nothing until you enter them on the Telegram tab. Until you have finished it, ReportPortal refuses there a second rule that differs from it by the name alone. A duplicate made there sends to the same chat at once if its original has <b>Auto-report</b> on. In a project created after the plugin was installed, that page may show the switch off although messages are sent.</p>
 <figure>
-  <img src="images/rules.en.png" width="836" height="396" loading="lazy" alt="The Telegram tab: the main checkbox, three rules with the Auto-report checkbox and Edit, Copy and Delete, and the Add a rule button">
-  <figcaption>The Telegram tab. The checkbox on the left switches the whole rule, <b>Auto-report</b> only the sending after launches.</figcaption>
+  <img src="images/rules.en.png" width="836" height="396" loading="lazy" alt="The Telegram tab: the main checkbox, three rules with the Active and Auto-report checkboxes and Edit, Copy and Delete, and the Add a rule button">
+  <figcaption>The Telegram tab. <b>Active</b> switches the whole rule, <b>Auto-report</b> only the sending after launches.</figcaption>
 </figure>
 
 <h3 id="fields"><a href="#fields">Fill in the fields</a></h3>
@@ -229,13 +229,13 @@ cd reportportal-telegram-reports
 <tbody>
   <tr><td><b>Name</b></td><td>Up to 55 characters, not the same as in another Telegram rule of the project.</td></tr>
   <tr><td><b>Chat</b></td><td><a href="#chat-id">The chat ID</a>: a number or <code>@channel</code>.</td></tr>
-  <tr><td><b>Bot token</b></td><td>The token from BotFather. A new rule takes it from the first rule that has one, and names that rule under the field. A saved token is <a href="#secrets">not shown again</a>: a new one can only take its place.</td></tr>
+  <tr><td><b>Bot token</b></td><td>The token from <a href="#create-bot">BotFather</a>, such as <code>1234567890:AAE…</code>. A new rule takes it from the first rule that has one, and names that rule under the field. A saved token is <a href="#secrets">not shown again</a>: a new one can only take its place.</td></tr>
   <tr><td><b>Auto-report</b></td><td>With this on, the message is sent by itself when a launch is finished and its auto-analysis is over. At first it is off: the rule is sent only <a href="#by-hand">by hand</a>, and <b>When to send</b> and the wait for auto-analysis are hidden. Every rule that has it on and fits a launch sends a message, so switch it on only where you need it. It can be switched in the list of rules too.</td></tr>
-  <tr><td><b>When to send</b></td><td><b>Always</b>, one of the choices of ReportPortal by the number of defects, or <b>By a condition of my own</b>. See <a href="#conditions">the conditions</a>.</td></tr>
+  <tr><td><b>When to send</b></td><td><b>Always</b>, <b>There are failed tests</b>, one of the choices of ReportPortal by the number of defects, or <b>By a condition of my own</b>. See <a href="#conditions">the conditions</a>.</td></tr>
   <tr><td><b>Launches</b></td><td>Names of launches, each added with Enter. Names must match exactly. Empty means all launches.</td></tr>
   <tr><td><b>Launch attributes</b></td><td>A key and a value, such as <code>platform</code> and <code>linux</code>; Enter adds the pair. Without a key, any attribute with this value fits. The match is exact too. With several attributes, choose whether the launch must have all of them or any.</td></tr>
-  <tr><td><b>Message template</b></td><td><a href="#templates">The text of the message</a>. Empty means <a href="#default">the default message</a>.</td></tr>
-  <tr><td><b>Triage</b></td><td>With this on, the message ends with a text to copy and gets a reply when the failures are sorted out. At first it is off. See <a href="#triage">how to connect the triage</a>.</td></tr>
+  <tr><td><b>Message</b></td><td>One of <a href="#ready">the ready messages</a>. To write <a href="#templates">your own</a>, open <b>Edit the text</b>. An empty text means <a href="#default">the default message</a>.</td></tr>
+  <tr><td><b>Triage</b></td><td>For teams where a person or a bot reviews the failures. With this on, the message ends with a text to copy and gets a reply when the review is done. At first it is off. See <a href="#triage">how to connect the triage</a>.</td></tr>
   <tr><td><b>More settings</b></td><td>The comparison, the wait for auto-analysis, the dates and the options of Telegram. <a href="#more">They can stay as they are.</a> A new rule takes the waiting times from the same rule as the token.</td></tr>
 </tbody>
 </table>
@@ -247,12 +247,12 @@ cd reportportal-telegram-reports
 <h3 id="preview"><a href="#preview">Check the preview and save</a></h3>
 <ol>
   <li>Choose a launch in <b>Preview for the launch</b>. The launches that fit the rule are there, older ones behind <b>Show older launches</b>. The message is built from real results and changes as you type.</li>
-  <li>Click <b>Create</b>. Later changes to the rule are saved with <b>Save</b>.</li>
-  <li>Open the rule again with <b>Edit</b> and click <b>Send to the chat of the rule</b>. The message of the chosen launch should appear in the chat at once.</li>
+  <li>Click <b>Create</b>. The line above the button names the fields that are still empty, and then tells in short what the rule does. The rule is saved and stays open, with the steps that are left. Later changes to it are saved with <b>Save</b>.</li>
+  <li>Click <b>Send to the chat of the rule</b> above the message. The message of the chosen launch should appear in the chat at once.</li>
 </ol>
 <p>If it does, the rule is ready: with <b>Auto-report</b> on, the next launch that fits it will be reported by itself. If not, see <a href="#problems">what to check</a>.</p>
 <figure>
-  <img src="images/preview.en.png" width="544" height="423" loading="lazy" alt="The preview of a message for the launch Desktop Tests #35 and the Send to the chat of the rule button">
+  <img src="images/preview.en.png" width="544" height="431" loading="lazy" alt="The choice of the launch Desktop Tests #35, the Send to the chat of the rule button and the message under it">
   <figcaption>The preview beside the form.</figcaption>
 </figure>
 
@@ -288,12 +288,12 @@ Passed: 97.7% in 1h 27m</div></div>
 </div>
 
 <h3 id="ready"><a href="#ready">Start with a ready message</a></h3>
-<p>Under the template there are four buttons: <b>Full</b> and <b>Short</b>, and the same in Russian, <b>Полное</b> and <b>Короткое</b>. Each fills the template with a ready message that you can edit.</p>
+<p>Under <b>Message</b> there are four buttons: <b>Full</b> and <b>Short</b>, and the same in Russian, <b>Полное</b> and <b>Короткое</b>. The chosen one is highlighted. To change its text, open <b>Edit the text</b>: the template is there. <b>Bring back my text</b> returns your own text after a ready one has taken its place.</p>
 <p><b>Full</b> tells everything about a launch, zeros too. It is <a href="#default">the default message</a>.</p>
-<p><b>Short</b> tells what has failed and what has changed. Its second line has the attributes the rule compares launches by. If there are none, it takes up to three attributes of the launch in the preview:</p>
+<p><b>Short</b> tells what has failed and what has changed. Its second line has the attributes of the launch:</p>
 <div class="example">
 <pre><code>{status.icon} &lt;b&gt;&lt;a href=&quot;{link}&quot;&gt;{name} #{number}&lt;/a&gt;&lt;/b&gt;
-[{attributes.branch?}][ · {attributes.platform?}][ · {attributes.version?}]
+{attributes?}
 
 Passed {statistics$executions$passed} of {statistics$executions$total} ({passingRate}) in {duration}
 &lt;b&gt;Failed: {statistics$executions$failed?}&lt;/b&gt;
@@ -305,7 +305,7 @@ Passed {statistics$executions$passed} of {statistics$executions$total} ({passing
 Since &lt;a href=&quot;{previous.link}&quot;&gt;#{previous.number?}&lt;/a&gt;: new failures {newFailures}, fixed {fixed}
 {newFailures.list?}</code></pre>
 <div class="chat"><div class="bubble">❌ <b><span class="link">Desktop Tests #35</span></b>
-release/2.4 · linux · 2.4.0
+branch:release/2.4; platform:linux; version:2.4.0
 
 Passed 1486 of 1520 (97.7%) in 1h 27m
 <b>Failed: 34</b>
@@ -318,9 +318,9 @@ Since <span class="link">#34</span>: new failures 2, fixed 6
 </div>
 
 <h3 id="values"><a href="#values">Find a value</a></h3>
-<p>All the values are listed under the template with what the chosen launch has. Click one to insert it, or type <code>{</code> and a part of a name: the list narrows, and Enter takes the first one.</p>
+<p>All the values are listed under the template, in <b>Edit the text</b>, with what the chosen launch has. Click one to insert it, or type <code>{</code> and a part of a name: the list narrows, and Enter takes the first one.</p>
 <figure>
-  <img src="images/keys.en.png" width="544" height="676" loading="lazy" alt="The template with an unfinished {prod at the end and a list of the matching values">
+  <img src="images/keys.en.png" width="544" height="666" loading="lazy" alt="Edit the text: the template with an unfinished {prod at the end and a list of the matching values">
   <figcaption>The values that have “prod” in the name. Enter takes the highlighted one.</figcaption>
 </figure>
 <p>The ones used most:</p>
@@ -470,9 +470,10 @@ Nightly run on the release branch
 ⬛ TO INVESTIGATE GROUP: 4</div></div></div>
 
 <h2 id="conditions"><a href="#conditions">Choose when to send</a></h2>
-<p>The field <b>When to send</b> appears when <a href="#fields">Auto-report</a> is on. It has the choices of ReportPortal, in the language of its interface:</p>
+<p>The field <b>When to send</b> appears when <a href="#fields">Auto-report</a> is on. It has a choice of the plugin, <b>There are failed tests</b>, and the choices of ReportPortal, in the language of its interface:</p>
 <ul>
   <li><b>Always</b></li>
+  <li><b>There are failed tests</b>: at least one test has failed, with a defect or without. A rule keeps it as the condition <code>{statistics$executions$failed} &gt; 0</code></li>
   <li><b>&gt; 10%, &gt; 20% or &gt; 50% of items have issues</b>: this part of the tests has defects</li>
   <li><b>Launch has issues</b>: any test has a defect</li>
   <li><b>Launch has "To Investigate" items</b>: some tests are left to investigate</li>
@@ -508,7 +509,7 @@ Nightly run on the release branch
   <li><b>From the list of launches</b> (Member and above): click <b>Send to Telegram</b> at a finished launch. The first rule that fits it is already chosen, and you can choose another. Look at the message and click <b>Send to the chat of the rule</b>.</li>
 </ul>
 <figure>
-  <img src="images/report.en.png" width="560" height="619" loading="lazy" alt="The window of a launch: the choice of a rule, the message, the send button and the note that it is sent">
+  <img src="images/report.en.png" width="560" height="627" loading="lazy" alt="The window of a launch: the choice of a rule, the send button, the note that it is sent and the message">
   <figcaption>The window that opens from the list of launches, after sending.</figcaption>
 </figure>
 <p>Reports can also be sent from a script: see <a href="https://github.com/ColdwaveUwU/reportportal-telegram-reports#commands">the commands</a> in the README.</p>
@@ -519,14 +520,14 @@ Nightly run on the release branch
   <li>Open the rule and tick <b>Triage</b>. Only the rules where you have ticked it work this way.</li>
   <li>In <b>Text to copy</b> enter what the triage begins with: a command for a script or an assistant, such as <code>/analyze-launch {link}</code>, or a request to a colleague. Values of the launch work as <a href="#templates">in the message</a>, HTML does not. In Telegram a tap copies this text. If the field is empty, nothing is added.</li>
   <li>Leave <b>Reply when the triage is done</b> empty for the default reply: a link to the launch and the number of its defects by their groups. <b>English</b> and <b>Русский</b> fill the field with a ready text that you can edit. The preview shows both the message and the reply.</li>
-  <li>Save the rule, open it again with <b>Edit</b> and choose a launch. Try both messages: <b>Send to the chat of the rule</b>, then <b>Send the reply</b> under the preview of the reply.</li>
+  <li>Save the rule, open it again with <b>Edit</b> and choose a launch. A new rule stays open by itself. Try both messages: <b>Send to the chat of the rule</b>, then <b>Send the reply</b> above the preview of the reply.</li>
   <li>Have the tool that does the triage run the command <code>sendReply</code> at the end:</li>
 </ol>
 <pre><code>curl -X PUT https://rp.example/api/v1/plugin/PROJECT/telegram/common/sendReply \
   -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \
   -d '{"launchId": 128, "launchLink": "https://rp.example/ui/#PROJECT/launches/all/128"}'</code></pre>
 <figure>
-  <img src="images/triage.en.png" width="544" height="530" loading="lazy" alt="The Triage checkbox, the text to copy with a command and the link of the launch, and the reply with the defects by their groups">
+  <img src="images/triage.en.png" width="544" height="550" loading="lazy" alt="The Triage checkbox, the text to copy with a command and the link of the launch, and the reply with the defects by their groups">
   <figcaption>The part of a rule about the triage.</figcaption>
 </figure>
 <p>After a triage by hand, send the reply from the list of launches: click <b>Send to Telegram</b> at the launch, then <b>Send the reply</b>.</p>
@@ -542,9 +543,9 @@ Nightly run on the release branch
 
 <h3 id="not-sent"><a href="#not-sent">It is not sent by itself</a></h3>
 <ol>
-  <li><b>The checkboxes.</b> <b>Send messages about launches to Telegram</b>, the checkbox of the rule and its <b>Auto-report</b> have to be ticked, and the plugin has to be switched on in <b>Administrate → Plugins</b>. Switching off all the notifications of the project stops Telegram too.</li>
+  <li><b>The checkboxes.</b> <b>Send messages about launches to Telegram</b>, <b>Active</b> of the rule and its <b>Auto-report</b> have to be ticked, and the plugin has to be switched on in <b>Administrate → Plugins</b>. Switching off all the notifications of the project stops Telegram too.</li>
   <li><b>The launch.</b> Its name and attributes have to match the rule exactly, letter case included. <code>*</code> does not work in these fields, only in conditions. Launches in Debug mode are not reported.</li>
-  <li><b>The condition.</b> Choose this launch in the preview of the rule; an older one is behind <b>Show older launches</b>. The line under a condition of your own says whether it is met now. If the rule has a choice of ReportPortal, switch to <b>By a condition of my own</b>: the choice is written as a condition and checked. Then click <b>Discard changes</b>.</li>
+  <li><b>The condition.</b> Choose this launch in the preview of the rule; an older one is behind <b>Show older launches</b>. The line under <b>When to send</b>, or under a condition of your own, says whether the launch meets it now. <b>Always</b> has no such line.</li>
   <li><b>The message.</b> If everything in it is hidden, there is nothing to send.</li>
   <li><b>The wait for auto-analysis.</b> If auto-analysis is on in the project, the message comes when it is quiet: after about 3 minutes and at most 30 by default. The times are in <a href="#more">More settings</a>. If the launch is run again meanwhile, one message comes after its new end, and if it is moved to Debug mode, none does. If service-api was restarted or the plugin was replaced during the wait, the message is lost, so send it by hand.</li>
 </ol>

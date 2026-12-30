@@ -24,6 +24,8 @@ interface Opened {
   tokenSource: string;
   /** The id of the button that opened the form. It gets the focus back. */
   opener: string;
+  /** Whether the rule has just been created in this form. */
+  isCreated: boolean;
 }
 
 /** Opens a rule in the form and saves it. */
@@ -47,12 +49,12 @@ export const useOpenedRule = (
 
   const open = (
     opener: string,
-    choose: (shown: Rule[], kept: Rule[]) => Omit<Opened, 'opener'>
+    choose: (shown: Rule[], kept: Rule[]) => Omit<Opened, 'opener' | 'isCreated'>
   ) => {
     focusNext(opener);
     run(async () => {
       const { shown, kept } = await read();
-      setOpened({ ...choose(shown, kept), opener });
+      setOpened({ ...choose(shown, kept), opener, isCreated: false });
     });
   };
 
@@ -116,6 +118,23 @@ export const useOpenedRule = (
     }
   };
 
+  /**
+   * Opens a new rule again after it is created, so that the user can check it by sending a message.
+   * The form needs the stored rule: with its id, the next save changes this rule and does not create
+   * another one. Returns false if the rule could not be loaded.
+   */
+  const reopen = async (id: number | undefined) => {
+    try {
+      const { shown, kept } = await read();
+      const opener = getPartId('edit', id);
+      const found = { rule: findRule(shown, id), kept: findRule(kept, id) };
+      setOpened({ ...found, tokenSource: '', opener, isCreated: true });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const write = async (rule: Rule) => {
     refuseTwin(rule);
     const encrypted = await hideSecrets(portal, rule);
@@ -124,7 +143,11 @@ export const useOpenedRule = (
      * changes.
      */
     await refuseChanged(rule.id);
-    close(getPartId('edit', await writeRule(portal, encrypted)));
+    const id = await writeRule(portal, encrypted);
+    if (!rule.id && (await reopen(id))) {
+      return;
+    }
+    close(getPartId('edit', id));
     run(() => reload('The rule is saved'));
   };
 

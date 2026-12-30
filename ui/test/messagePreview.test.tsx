@@ -32,7 +32,7 @@ describe('the message of the preview', () => {
     const portal = createReportPortal();
     await openRule(portal);
     portal.control.holds = ({ url }) => url.endsWith('sendReport');
-    expect(screen.queryByText(/^Save the rule to send/)).toBeNull();
+    expect(screen.queryByText(/first, then this message can be sent/)).toBeNull();
     await userEvent.click(getButton(SEND));
     expect(getButton(SEND).disabled).toBe(true);
     setText('Message template', 'Changed');

@@ -1,14 +1,7 @@
-import type { MouseEvent } from 'react';
-
 import common from '../../common/common.scss';
 import shared from '../shared.scss';
+import { keepInPlace } from './keepInPlace';
 import { RuleForm } from './useRuleForm';
-
-/**
- * Keeps the focus in the field while the mouse button is down. A field that loses the focus can add
- * a line to the form. The pressed button would then move away before the click.
- */
-const keepInPlace = (event: MouseEvent) => event.preventDefault();
 
 /**
  * The errors and the buttons at the end of the form. "Save" keeps the focus while the rule is being

@@ -48,6 +48,11 @@
   font-weight: 600;
   cursor: pointer;
 
+  &[aria-pressed='true'] {
+    background: #00829b;
+    color: #fff;
+  }
+
   &:disabled {
     opacity: 0.45;
     cursor: default;
@@ -83,4 +88,14 @@
   text-overflow: ellipsis;
   vertical-align: bottom;
   white-space: nowrap;
+}
+
+.fold {
+  margin-bottom: 16px;
+
+  > summary {
+    margin-bottom: 12px;
+    color: #00829b;
+    cursor: pointer;
+  }
 }

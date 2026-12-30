@@ -219,8 +219,8 @@ cd reportportal-telegram-reports
 </ol>
 <p>В <b>Project Settings → Notifications</b> тоже есть блок Telegram с тем же переключателем и теми же правилами, но без чата, токена бота, <b>Auto-report</b>, сообщения и предпросмотра. У правила, добавленного там, нет ни чата, ни токена, и оно ничего не отправит, пока вы не впишете их на вкладке Telegram. Пока вы его не закончите, ReportPortal не добавит там второе, которое отличается от него только названием. А копия, сделанная там, сразу отправляет в тот же чат, если у исходного правила включён <b>Auto-report</b>. В проекте, созданном после установки плагина, эта страница может показывать переключатель выключенным, хотя сообщения отправляются.</p>
 <figure>
-  <img src="../images/rules.ru.png" width="836" height="396" loading="lazy" alt="Вкладка Telegram: общая галочка, три правила с галочкой Auto-report и кнопками Edit, Copy и Delete, кнопка Add a rule">
-  <figcaption>Вкладка Telegram. Галочка слева включает и выключает правило целиком, <b>Auto-report</b> — только отправку после запусков.</figcaption>
+  <img src="../images/rules.ru.png" width="836" height="396" loading="lazy" alt="Вкладка Telegram: общая галочка, три правила с галочками Active и Auto-report, кнопками Edit, Copy и Delete, кнопка Add a rule">
+  <figcaption>Вкладка Telegram. <b>Active</b> включает и выключает правило целиком, <b>Auto-report</b> — только отправку после запусков.</figcaption>
 </figure>
 
 <h3 id="fields"><a href="#fields">Заполните поля</a></h3>
@@ -229,13 +229,13 @@ cd reportportal-telegram-reports
 <tbody>
   <tr><td><b>Name</b></td><td>До 55 символов, не такое, как у другого правила Telegram в проекте.</td></tr>
   <tr><td><b>Chat</b></td><td><a href="#chat-id">Id чата</a>: число или <code>@channel</code>.</td></tr>
-  <tr><td><b>Bot token</b></td><td>Токен от BotFather. Новое правило берёт его из первого правила, у которого он есть, и пишет под полем, из какого. Сохранённый токен <a href="#secrets">больше не показывается</a>, его можно только заменить.</td></tr>
+  <tr><td><b>Bot token</b></td><td>Токен от <a href="#create-bot">BotFather</a>, например <code>1234567890:AAE…</code>. Новое правило берёт его из первого правила, у которого он есть, и пишет под полем, из какого. Сохранённый токен <a href="#secrets">больше не показывается</a>, его можно только заменить.</td></tr>
   <tr><td><b>Auto-report</b></td><td>С этой галочкой сообщение уходит само, когда запуск завершён и автоанализ затих. Сначала она снята: правило отправляется только <a href="#by-hand">вручную</a>, а <b>When to send</b> и ожидание автоанализа скрыты. О запуске сообщает каждое подходящее правило с галочкой, поэтому ставьте её только там, где нужно. Её можно переключить и в списке правил.</td></tr>
-  <tr><td><b>When to send</b></td><td><b>Always</b> (всегда), один из вариантов ReportPortal по числу дефектов или <b>By a condition of my own</b> (по своему условию). Подробнее — в разделе <a href="#conditions">об условиях</a>.</td></tr>
+  <tr><td><b>When to send</b></td><td><b>Always</b> (всегда), <b>There are failed tests</b> (есть упавшие тесты), один из вариантов ReportPortal по числу дефектов или <b>By a condition of my own</b> (по своему условию). Подробнее — в разделе <a href="#conditions">об условиях</a>.</td></tr>
   <tr><td><b>Launches</b></td><td>Имена запусков, каждое добавляется клавишей Enter. Имя должно совпадать полностью. Пустое поле — все запуски.</td></tr>
   <tr><td><b>Launch attributes</b></td><td>Ключ и значение, например <code>platform</code> и <code>linux</code>; пару добавляет Enter. Без ключа подойдёт любой атрибут с таким значением. Совпадение тоже полное. Если атрибутов несколько, выберите, нужны ли все сразу или хватит любого.</td></tr>
-  <tr><td><b>Message template</b></td><td><a href="#templates">Текст сообщения</a>. Если оставить пустым, уйдёт <a href="#default">сообщение по умолчанию</a>.</td></tr>
-  <tr><td><b>Triage</b></td><td>С этой галочкой в конце сообщения есть текст для копирования, а когда падения разобраны, на сообщение приходит ответ. Сначала она снята. Подробнее — <a href="#triage">как подключить разбор</a>.</td></tr>
+  <tr><td><b>Message</b></td><td>Одно из <a href="#ready">готовых сообщений</a>. Чтобы написать <a href="#templates">своё</a>, раскройте <b>Edit the text</b>. Если текст пустой, уйдёт <a href="#default">сообщение по умолчанию</a>.</td></tr>
+  <tr><td><b>Triage</b></td><td>Для команд, где падения разбирает человек или бот. С этой галочкой в конце сообщения есть текст для копирования, а когда разбор закончен, на сообщение приходит ответ. Сначала она снята. Подробнее — <a href="#triage">как подключить разбор</a>.</td></tr>
   <tr><td><b>More settings</b></td><td>Сравнение, ожидание автоанализа, даты и параметры Telegram. <a href="#more">Их можно не трогать.</a> Время ожидания новое правило берёт оттуда же, откуда токен.</td></tr>
 </tbody>
 </table>
@@ -247,12 +247,12 @@ cd reportportal-telegram-reports
 <h3 id="preview"><a href="#preview">Проверьте предпросмотр и сохраните</a></h3>
 <ol>
   <li>Выберите запуск в <b>Preview for the launch</b>. Там запуски, которые подходят правилу, а более старые открывает <b>Show older launches</b>. Сообщение собирается по настоящим результатам и меняется, пока вы печатаете.</li>
-  <li>Нажмите <b>Create</b>. Дальнейшие изменения правила сохраняет кнопка <b>Save</b>.</li>
-  <li>Снова откройте правило кнопкой <b>Edit</b> и нажмите <b>Send to the chat of the rule</b>. Сообщение о выбранном запуске должно сразу появиться в чате.</li>
+  <li>Нажмите <b>Create</b>. Строка над кнопкой называет поля, которые ещё пусты, а потом коротко говорит, что делает правило. Правило сохранится и останется открытым, с оставшимися шагами. Дальнейшие изменения правила сохраняет кнопка <b>Save</b>.</li>
+  <li>Нажмите <b>Send to the chat of the rule</b> над сообщением. Сообщение о выбранном запуске должно сразу появиться в чате.</li>
 </ol>
 <p>Если появилось, правило готово: о следующем подходящем запуске плагин сообщит сам, когда стоит <b>Auto-report</b>. Если сообщения нет, посмотрите, <a href="#problems">что проверить</a>.</p>
 <figure>
-  <img src="../images/preview.ru.png" width="544" height="423" loading="lazy" alt="Предпросмотр сообщения о запуске Desktop Tests #35 и кнопка Send to the chat of the rule">
+  <img src="../images/preview.ru.png" width="544" height="431" loading="lazy" alt="Выбор запуска Desktop Tests #35, кнопка Send to the chat of the rule и сообщение под ней">
   <figcaption>Предпросмотр рядом с формой.</figcaption>
 </figure>
 
@@ -288,12 +288,12 @@ cd reportportal-telegram-reports
 </div>
 
 <h3 id="ready"><a href="#ready">Начните с готового сообщения</a></h3>
-<p>Под шаблоном есть четыре кнопки: <b>Полное</b> и <b>Короткое</b> и те же сообщения на английском, <b>Full</b> и <b>Short</b>. Каждая подставляет готовое сообщение, которое можно править.</p>
+<p>Под <b>Message</b> есть четыре кнопки: <b>Полное</b> и <b>Короткое</b> и те же сообщения на английском, <b>Full</b> и <b>Short</b>. Выбранная выделена цветом. Чтобы поправить текст, раскройте <b>Edit the text</b>: там шаблон. <b>Bring back my text</b> возвращает ваш текст, если его заменило готовое сообщение.</p>
 <p><b>Полное</b> рассказывает о запуске всё, в том числе нули. Это <a href="#default">сообщение по умолчанию</a>, только на русском.</p>
-<p><b>Короткое</b> говорит, что упало и что изменилось. Во второй строке — атрибуты, по которым правило сравнивает запуски. Если таких нет, туда попадут до трёх атрибутов запуска из предпросмотра:</p>
+<p><b>Короткое</b> говорит, что упало и что изменилось. Во второй строке — атрибуты запуска:</p>
 <div class="example">
 <pre><code>{status.icon} &lt;b&gt;&lt;a href=&quot;{link}&quot;&gt;{name} #{number}&lt;/a&gt;&lt;/b&gt;
-[{attributes.branch?}][ · {attributes.platform?}][ · {attributes.version?}]
+{attributes?}
 
 Прошло {statistics$executions$passed} из {statistics$executions$total} ({passingRate}) за {duration}
 &lt;b&gt;Упало: {statistics$executions$failed?}&lt;/b&gt;
@@ -305,7 +305,7 @@ cd reportportal-telegram-reports
 По сравнению с &lt;a href=&quot;{previous.link}&quot;&gt;#{previous.number?}&lt;/a&gt;: новых падений {newFailures}, починилось {fixed}
 {newFailures.list?}</code></pre>
 <div class="chat"><div class="bubble">❌ <b><span class="link">Desktop Tests #35</span></b>
-release/2.4 · linux · 2.4.0
+branch:release/2.4; platform:linux; version:2.4.0
 
 Прошло 1486 из 1520 (97.7%) за 1h 27m
 <b>Упало: 34</b>
@@ -318,9 +318,9 @@ release/2.4 · linux · 2.4.0
 </div>
 
 <h3 id="values"><a href="#values">Найдите нужное значение</a></h3>
-<p>Под шаблоном перечислены все значения с данными выбранного запуска. Нажмите на значение, чтобы вставить его, или наберите <code>{</code> и часть имени: список сузится, а Enter подставит первое.</p>
+<p>Под шаблоном, в <b>Edit the text</b>, перечислены все значения с данными выбранного запуска. Нажмите на значение, чтобы вставить его, или наберите <code>{</code> и часть имени: список сузится, а Enter подставит первое.</p>
 <figure>
-  <img src="../images/keys.ru.png" width="544" height="676" loading="lazy" alt="Шаблон, в конце которого набрано {prod, и список подходящих значений">
+  <img src="../images/keys.ru.png" width="544" height="666" loading="lazy" alt="Edit the text: шаблон, в конце которого набрано {prod, и список подходящих значений">
   <figcaption>Значения, в имени которых есть «prod». Enter подставит выделенное.</figcaption>
 </figure>
 <p>Чаще всего нужны эти:</p>
@@ -470,9 +470,10 @@ Nightly run on the release branch
 ⬛ TO INVESTIGATE GROUP: 4</div></div></div>
 
 <h2 id="conditions"><a href="#conditions">Решите, когда отправлять</a></h2>
-<p>Поле <b>When to send</b> появляется, когда стоит <a href="#fields">Auto-report</a>. В нём есть варианты самого ReportPortal, на языке его интерфейса:</p>
+<p>Поле <b>When to send</b> появляется, когда стоит <a href="#fields">Auto-report</a>. В нём есть вариант плагина, <b>There are failed tests</b>, и варианты самого ReportPortal, на языке его интерфейса:</p>
 <ul>
   <li><b>Always</b> — всегда;</li>
+  <li><b>There are failed tests</b> — упал хотя бы один тест, с дефектом или без. В правиле это хранится как условие <code>{statistics$executions$failed} &gt; 0</code>;</li>
   <li><b>&gt; 10%, &gt; 20%, &gt; 50% of items have issues</b> — дефекты больше чем у 10, 20 или 50% тестов;</li>
   <li><b>Launch has issues</b> — есть тест с дефектом;</li>
   <li><b>Launch has "To Investigate" items</b> — есть неразобранный тест.</li>
@@ -508,7 +509,7 @@ Nightly run on the release branch
   <li><b>Из списка запусков</b> (роль Member и выше): нажмите <b>Send to Telegram</b> у завершённого запуска. Первое подходящее правило уже выбрано, но можно взять и другое. Посмотрите на сообщение и нажмите <b>Send to the chat of the rule</b>.</li>
 </ul>
 <figure>
-  <img src="../images/report.ru.png" width="560" height="619" loading="lazy" alt="Окно запуска: выбор правила, сообщение, кнопка отправки и надпись, что оно отправлено">
+  <img src="../images/report.ru.png" width="560" height="627" loading="lazy" alt="Окно запуска: выбор правила, кнопка отправки, надпись, что сообщение отправлено, и само сообщение">
   <figcaption>Окно, которое открывается из списка запусков, после отправки.</figcaption>
 </figure>
 <p>Отчёты можно отправлять и из скрипта: <a href="https://github.com/ColdwaveUwU/reportportal-telegram-reports#commands">команды описаны в README</a> (на английском).</p>
@@ -519,14 +520,14 @@ Nightly run on the release branch
   <li>Откройте правило и поставьте галочку <b>Triage</b>. Так работают только те правила, где вы её поставили.</li>
   <li>В <b>Text to copy</b> впишите то, с чего начинается разбор: команду для скрипта или помощника, например <code>/analyze-launch {link}</code>, или просьбу к коллеге. Значения запуска работают так же, как <a href="#templates">в сообщении</a>, а HTML — нет. В Telegram этот текст копируется нажатием. Если поле пустое, ничего не добавится.</li>
   <li>Оставьте <b>Reply when the triage is done</b> пустым, и уйдёт ответ по умолчанию: ссылка на запуск и число дефектов по группам. Кнопки <b>English</b> и <b>Русский</b> вставляют готовый текст, который можно поправить. В предпросмотре видны и сообщение, и ответ.</li>
-  <li>Сохраните правило, снова откройте его кнопкой <b>Edit</b> и выберите запуск. Попробуйте оба сообщения: <b>Send to the chat of the rule</b>, затем <b>Send the reply</b> под предпросмотром ответа.</li>
+  <li>Сохраните правило, снова откройте его кнопкой <b>Edit</b> и выберите запуск. Новое правило остаётся открытым само. Попробуйте оба сообщения: <b>Send to the chat of the rule</b>, затем <b>Send the reply</b> над предпросмотром ответа.</li>
   <li>Добавьте в инструмент, который делает разбор, последний шаг — команду <code>sendReply</code>:</li>
 </ol>
 <pre><code>curl -X PUT https://rp.example/api/v1/plugin/PROJECT/telegram/common/sendReply \
   -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \
   -d '{"launchId": 128, "launchLink": "https://rp.example/ui/#PROJECT/launches/all/128"}'</code></pre>
 <figure>
-  <img src="../images/triage.ru.png" width="544" height="530" loading="lazy" alt="Галочка Triage, текст для копирования с командой и ссылкой на запуск, ответ с числом дефектов по группам">
+  <img src="../images/triage.ru.png" width="544" height="550" loading="lazy" alt="Галочка Triage, текст для копирования с командой и ссылкой на запуск, ответ с числом дефектов по группам">
   <figcaption>Часть правила о разборе.</figcaption>
 </figure>
 <p>Если разбирали вручную, отправьте ответ из списка запусков: нажмите <b>Send to Telegram</b> у запуска, затем <b>Send the reply</b>.</p>
@@ -542,9 +543,9 @@ Nightly run on the release branch
 
 <h3 id="not-sent"><a href="#not-sent">Само не отправляется</a></h3>
 <ol>
-  <li><b>Галочки.</b> Должны быть включены и <b>Send messages about launches to Telegram</b>, и галочка самого правила, и его <b>Auto-report</b>, а плагин — в <b>Administrate → Plugins</b>. Если в проекте выключены все уведомления, Telegram тоже молчит.</li>
+  <li><b>Галочки.</b> Должны быть включены и <b>Send messages about launches to Telegram</b>, и <b>Active</b> у самого правила, и его <b>Auto-report</b>, а плагин — в <b>Administrate → Plugins</b>. Если в проекте выключены все уведомления, Telegram тоже молчит.</li>
   <li><b>Запуск.</b> Имя и атрибуты должны полностью совпадать с указанными в правиле, включая регистр букв. <code>*</code> в этих полях не работает, только в условиях. О запусках в режиме Debug сообщения не приходят.</li>
-  <li><b>Условие.</b> Выберите этот запуск в предпросмотре правила, более старые открывает <b>Show older launches</b>. Если условие своё, строка под ним скажет, выполнено ли оно сейчас. Если в правиле выбран вариант ReportPortal, переключитесь на <b>By a condition of my own</b>: вариант запишется условием и проверится. Потом нажмите <b>Discard changes</b>.</li>
+  <li><b>Условие.</b> Выберите этот запуск в предпросмотре правила, более старые открывает <b>Show older launches</b>. Строка под <b>When to send</b> или под своим условием говорит, подходит ли запуск сейчас. У <b>Always</b> такой строки нет.</li>
   <li><b>Сообщение.</b> Если в нём скрылось всё, отправлять нечего.</li>
   <li><b>Ожидание автоанализа.</b> Если в проекте включён автоанализ, сообщение приходит, когда он затихнет: по умолчанию примерно через 3 минуты и не позже чем через 30. Время настраивается в <a href="#more">More settings</a>. Если за это время запуск перезапустили, придёт одно сообщение, после нового завершения, а если перевели в Debug, не придёт ничего. Если во время ожидания перезапустили service-api или заменили плагин, сообщение пропадёт — отправьте его вручную.</li>
 </ol>

@@ -1,6 +1,6 @@
 import common from '../../common/common.scss';
 import { isAutomatic } from '../../rules/ruleSettings';
-import { CONDITIONS, SEND_CASES } from '../../rules/sendCase';
+import { CONDITIONS, FAILED_TESTS, SEND_CASES } from '../../rules/sendCase';
 import { Portal } from '../../types';
 import { getMistakeId } from '../../utils';
 import controls from '../controls/controls.scss';
@@ -12,17 +12,23 @@ import styles from './form.scss';
 import { RuleForm } from './useRuleForm';
 
 const OWN_CONDITION = 'condition';
+const FAILED = 'failedTests';
+const VERDICT = 'telegram-case-verdict';
 
 interface ConditionFieldProps {
   lib: Portal['lib'];
   form: Pick<RuleForm, 'details' | 'condition' | 'changeDetails'>;
   keys: TextKeys;
+  /** Tells whether the launch of the preview meets the condition or the choice. */
+  verdict: string;
 }
 
 interface ScheduleFieldsProps extends ConditionFieldProps {
   form: ConditionFieldProps['form'] & Pick<RuleForm, 'saved' | 'rule' | 'change'>;
   /** Whether the project switch of Telegram is on. */
   isTelegramOn: boolean;
+  /** Whether there is something to tell about a ready choice. */
+  isVerdictShown: boolean;
 }
 
 const describeAutoReport = (
@@ -40,8 +46,8 @@ const describeAutoReport = (
     : 'The rule is off: switch it on in the list of rules, and the message is sent after launches.';
 };
 
-const ConditionField = ({ lib, form, keys }: ConditionFieldProps) => {
-  const { problem, text } = form.condition;
+const ConditionField = ({ lib, form, keys, verdict }: ConditionFieldProps) => {
+  const { problem } = form.condition;
   return (
     <KeyedText
       lib={lib}
@@ -58,7 +64,7 @@ const ConditionField = ({ lib, form, keys }: ConditionFieldProps) => {
         id={getMistakeId('telegram-condition', problem)}
         className={`${controls.hint} ${problem ? common.problem : ''}`}
       >
-        {text}
+        {verdict}
       </p>
       <p className={controls.hint}>
         Type <code>{'{'}</code> to find a value. <code>10%</code> beside a number of tests is a part
@@ -71,19 +77,43 @@ const ConditionField = ({ lib, form, keys }: ConditionFieldProps) => {
 };
 
 /** Auto-report and its condition. */
-export const ScheduleFields = ({ lib, form, keys, isTelegramOn }: ScheduleFieldsProps) => {
+export const ScheduleFields = ({
+  lib,
+  form,
+  keys,
+  isTelegramOn,
+  verdict,
+  isVerdictShown,
+}: ScheduleFieldsProps) => {
+  const { useState } = lib.React;
   const describeCase = useSendCases(lib);
   const { rule, details, saved } = form;
   const isReporting = isAutomatic(details);
-  const hasCondition = details.condition !== undefined;
+  const { condition } = details;
+  /**
+   * Whether the user writes the condition. The field must stay when the typed text becomes equal to
+   * the ready condition.
+   */
+  const [isWritten, setWritten] = useState(condition !== FAILED_TESTS.condition);
+  const isReady = condition === FAILED_TESTS.condition && !isWritten;
+  const isOwnShown = condition !== undefined && !isReady;
+  const isTold = isVerdictShown && !isOwnShown;
+  const chosen = isReady ? FAILED : OWN_CONDITION;
   /** If the rule has a choice that this page does not know, it stays in the list. */
-  const sendCases = Array.from(new Set([...Object.keys(SEND_CASES), saved.sendCase]));
+  const [always, ...sendCases] = Array.from(new Set([...Object.keys(SEND_CASES), saved.sendCase]));
 
   /** Every rule must have a choice of ReportPortal. A rule with an own condition has "always". */
   const changeCase = (sendCase: string) => {
     const isOwn = sendCase === OWN_CONDITION;
-    form.changeDetails({ condition: isOwn ? CONDITIONS[rule.sendCase] || '' : undefined });
-    form.change({ sendCase: isOwn ? 'always' : sendCase });
+    setWritten(isOwn);
+    if (sendCase === FAILED) {
+      form.changeDetails({ condition: FAILED_TESTS.condition });
+    } else {
+      form.changeDetails({
+        condition: isOwn ? condition ?? (CONDITIONS[rule.sendCase] || '') : undefined,
+      });
+    }
+    form.change({ sendCase: isOwn || sendCase === FAILED ? 'always' : sendCase });
   };
 
   return (
@@ -103,24 +133,36 @@ export const ScheduleFields = ({ lib, form, keys, isTelegramOn }: ScheduleFields
         <p className={common.note}>{describeAutoReport(form, isTelegramOn)}</p>
       </div>
       {isReporting && (
-        <label className={common.field} htmlFor="telegram-case">
-          <span className={common.label}>When to send</span>
-          <select
-            id="telegram-case"
-            className={common.input}
-            value={hasCondition ? OWN_CONDITION : rule.sendCase}
-            onChange={({ target }) => changeCase(target.value)}
-          >
-            {sendCases.map((value) => (
-              <option key={value} value={value}>
-                {describeCase(value)}
-              </option>
-            ))}
-            <option value={OWN_CONDITION}>By a condition of my own</option>
-          </select>
-        </label>
+        <div className={`${common.field} ${common.appear}`}>
+          <label htmlFor="telegram-case">
+            <span className={common.label}>When to send</span>
+            <select
+              id="telegram-case"
+              aria-describedby={isTold ? VERDICT : undefined}
+              className={common.input}
+              value={condition === undefined ? rule.sendCase : chosen}
+              onChange={({ target }) => changeCase(target.value)}
+            >
+              <option value={always}>{describeCase(always)}</option>
+              <option value={FAILED}>{FAILED_TESTS.label}</option>
+              {sendCases.map((value) => (
+                <option key={value} value={value}>
+                  {describeCase(value)}
+                </option>
+              ))}
+              <option value={OWN_CONDITION}>By a condition of my own</option>
+            </select>
+          </label>
+          {isTold && (
+            <p id={VERDICT} role="status" className={common.note}>
+              {verdict}
+            </p>
+          )}
+        </div>
       )}
-      {isReporting && hasCondition && <ConditionField lib={lib} form={form} keys={keys} />}
+      {isReporting && isOwnShown && (
+        <ConditionField lib={lib} form={form} keys={keys} verdict={verdict} />
+      )}
     </>
   );
 };

@@ -26,6 +26,8 @@ interface MessagePreviewProps {
   /** If this changes, the preview is requested again, even when the settings are the same. */
   question?: string;
   onPreview?: OnPreview | null;
+  /** Called when Telegram has accepted the message. */
+  onSent?: (() => void) | null;
 }
 
 /** Requests the preview again when the user changes the settings. */
@@ -36,35 +38,43 @@ const usePreview = ({
   isReply,
   question,
   onPreview,
-}: Omit<MessagePreviewProps, 'ruleId'>) => {
+}: Omit<MessagePreviewProps, 'ruleId' | 'onSent'>) => {
   const { useState } = portal.lib.React;
-  /** The last preview and the request it answers. */
-  const [shown, setShown] = useState<{ asked: string; preview: Preview } | null>(null);
-  const [error, setError] = useState('');
-  /** Has only what the text depends on. Other changes must not cause a new request. */
-  const asked = JSON.stringify([
-    portal.project,
-    launchId,
-    question,
-    getPreviewed(details, isReply),
-  ]);
+  /** The last preview, its launch and the text it answers. */
+  const [shown, setShown] = useState<{ text: string; launchId: string; preview: Preview } | null>(
+    null
+  );
+  const [failure, setFailure] = useState({ asked: '', error: '' });
+  /**
+   * Has only what the preview depends on. Other changes must not cause a new request. The condition
+   * is checked by the same request, but the text is the same without it.
+   */
+  const { condition, ...texts } = getPreviewed(details, isReply);
+  const text = JSON.stringify([portal.project, launchId, question, texts]);
+  const asked = JSON.stringify([text, condition]);
 
   useLatestAnswer(portal.lib, {
     key: asked,
     delay: PREVIEW_DELAY,
     ask: () => fetchPreview(portal, launchId, details, isReply),
     onAnswer: (preview) => {
-      setShown({ asked, preview });
-      setError('');
+      setShown({ text, launchId, preview });
+      setFailure({ asked: '', error: '' });
       onPreview?.(preview, launchId, details);
     },
     onFailure: (reason) => {
-      setError(describeError(reason));
+      setFailure({ asked, error: describeError(reason) });
       onPreview?.(null, launchId, details);
     },
   });
 
-  return { asked, shown, error };
+  return {
+    text,
+    /** An answer without a launch has nothing to show. */
+    shown: shown?.launchId ? shown : null,
+    error: failure.asked === asked ? failure.error : '',
+    hasFailed: Boolean(failure.error),
+  };
 };
 
 /**
@@ -77,6 +87,7 @@ const useSending = ({
   launchId,
   ruleId,
   isReply,
+  onSent,
 }: Omit<MessagePreviewProps, 'question' | 'onPreview'>) => {
   const { useState } = portal.lib.React;
   const [sending, setSending] = useState(false);
@@ -93,7 +104,10 @@ const useSending = ({
       ruleId,
       isReply ? { text: details.triageReply || '' } : { template: details.messageTemplate || '' }
     )
-      .then((text) => setResult({ sent, text, failed: false }))
+      .then((text) => {
+        setResult({ sent, text, failed: false });
+        onSent?.();
+      })
       .catch((reason) => setResult({ sent, text: describeError(reason), failed: true }))
       .finally(() => setSending(false));
   };
@@ -106,7 +120,8 @@ const useSending = ({
 };
 
 /**
- * Shows the message of a rule for a launch, with a button to send it. Without a launch it shows
+ * Shows the message of a rule for a launch. The button to send it and the result are above the
+ * message, because a long message would push them off the screen. Without a launch it shows
  * nothing. It still requests a preview then: the form needs the checks and the names of the values.
  */
 export const MessagePreview = ({
@@ -117,8 +132,9 @@ export const MessagePreview = ({
   isReply,
   question = '',
   onPreview = null,
+  onSent = null,
 }: MessagePreviewProps) => {
-  const { asked, shown, error } = usePreview({
+  const { text, shown, error, hasFailed } = usePreview({
     portal,
     details,
     launchId,
@@ -126,19 +142,52 @@ export const MessagePreview = ({
     question,
     onPreview,
   });
-  const { sending, send, getResult } = useSending({ portal, details, launchId, ruleId, isReply });
+  const { sending, send, getResult } = useSending({
+    portal,
+    details,
+    launchId,
+    ruleId,
+    isReply,
+    onSent,
+  });
 
   if (error) {
     return <p className={common.problem}>{error}</p>;
   }
-  if (!shown || !launchId) {
+  if (!launchId) {
     return null;
   }
+  if (!shown || hasFailed) {
+    return <p className={common.note}>The message is being prepared...</p>;
+  }
   const { preview } = shown;
-  const result = getResult(shown.asked);
+  const isStale = shown.text !== text;
+  const result = getResult(shown.text);
   return (
     <>
-      <div className={common.bubble}>
+      {ruleId && (
+        <div className={common.field}>
+          <button
+            type="button"
+            className={common.button}
+            disabled={sending || isStale || Boolean(preview.problems.length)}
+            onClick={() => send(text)}
+          >
+            {isReply ? 'Send the reply' : 'Send to the chat of the rule'}
+          </button>
+          {result && (
+            <p role="status" className={`${common.note} ${result.failed ? common.problem : ''}`}>
+              {result.text}
+            </p>
+          )}
+        </div>
+      )}
+      {preview.problems.map((problem) => (
+        <p key={problem} className={common.problem}>
+          Cannot be sent: {problem}
+        </p>
+      ))}
+      <div className={`${common.bubble} ${isStale ? common.stale : ''}`} aria-busy={isStale}>
         <TelegramMessage html={preview.message} />
       </div>
       <p className={common.note}>
@@ -149,26 +198,6 @@ export const MessagePreview = ({
           {note}
         </p>
       ))}
-      {preview.problems.map((problem) => (
-        <p key={problem} className={`${common.note} ${common.problem}`}>
-          Cannot be sent: {problem}
-        </p>
-      ))}
-      {ruleId && (
-        <button
-          type="button"
-          className={`${common.button} ${common.note}`}
-          disabled={sending || shown.asked !== asked || Boolean(preview.problems.length)}
-          onClick={() => send(asked)}
-        >
-          {isReply ? 'Send the reply' : 'Send to the chat of the rule'}
-        </button>
-      )}
-      {result && (
-        <p role="status" className={`${common.note} ${result.failed ? common.problem : ''}`}>
-          {result.text}
-        </p>
-      )}
     </>
   );
 };

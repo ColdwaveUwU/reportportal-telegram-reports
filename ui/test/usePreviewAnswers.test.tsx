@@ -32,20 +32,19 @@ const draw = () => {
 describe('the answers of the previews', () => {
   it('tell what is known of the condition', () => {
     const { get, take } = draw();
-    const getText = () => get().getCondition('1 > 0').text;
-    expect(get().getCondition(' ')).toEqual({
-      isPending: false,
-      problem: '',
-      text: 'An empty condition is always met.',
-    });
+    const getText = (launchId = '35') => get().describe('1 > 0', launchId);
+    expect(get().getCondition(' ')).toEqual({ isPending: false, problem: '' });
+    expect(get().describe(' ', '35')).toBe('An empty condition is always met.');
     expect(get().getCondition('1 > 0').isPending).toBe(true);
     expect(getText()).toBe('It is being checked...');
     take(PREVIEW, '35', { condition: '1 > 0' });
-    expect(getText()).toBe('The launch of the preview meets it.');
+    expect(getText()).toBe('A message about the launch in the preview would be sent.');
+    /** The user has chosen another launch meanwhile. */
+    expect(getText('36')).toBe('It is being checked...');
     take({ ...PREVIEW, isDue: false }, '35', { condition: '1 > 0' });
-    expect(getText()).toBe('The launch of the preview does not meet it.');
+    expect(getText()).toBe('A message about the launch in the preview would not be sent.');
     take(PREVIEW, '', { condition: '1 > 0' });
-    expect(getText()).toBe('It is understood.');
+    expect(getText('')).toBe('It is understood.');
     take({ ...PREVIEW, conditionProblem: 'no such value' }, '35', { condition: '1 > 0' });
     expect(get().getCondition('1 > 0').problem).toBe('no such value');
     expect(getText()).toBe('Not understood: no such value');
@@ -57,11 +56,8 @@ describe('the answers of the previews', () => {
     const { get, take } = draw();
     take(PREVIEW, '35', {});
     take(null, '35', { condition: '1 > 0' });
-    expect(get().getCondition('1 > 0')).toEqual({
-      isPending: false,
-      problem: '',
-      text: 'It could not be checked.',
-    });
+    expect(get().getCondition('1 > 0')).toEqual({ isPending: false, problem: '' });
+    expect(get().describe('1 > 0', '35')).toBe('It could not be checked.');
     expect(get().values).toBe(PREVIEW.values);
     expect(get().attributeKeys).toEqual(['os']);
     expect(get().defaultTexts).toEqual({ message: 'Message', reply: 'Reply' });

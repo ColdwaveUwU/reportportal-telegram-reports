@@ -45,6 +45,11 @@ final class ConditionParser {
   private final Set<String> keys = new LinkedHashSet<>();
   private int depth;
 
+  /**
+   * The last comparison that was read, or a value without a sign. It tells what is missing after it.
+   */
+  private Expression last;
+
   private ConditionParser(Tokens tokens) {
     this.tokens = tokens;
   }
@@ -56,10 +61,22 @@ final class ConditionParser {
     ConditionParser parser = new ConditionParser(new Tokens(text));
     Expression expression = parser.readOr();
     if (!parser.tokens.isEnd()) {
-      throw new MistakeException(Texts.quote(parser.tokens.getRest())
-          + " is not understood; a text with spaces goes in quotes");
+      throw parser.describeRest();
     }
     return new Condition(expression, parser.keys);
+  }
+
+  private MistakeException describeRest() {
+    String rest = tokens.getRest();
+    String advice;
+    if (last instanceof LaunchValue || last instanceof Calculation) {
+      advice = "a sign is expected there: " + Sign.list();
+    } else if (last instanceof Written || !(rest.startsWith("{") || rest.startsWith("("))) {
+      advice = "a text with spaces goes in quotes";
+    } else {
+      advice = "\"and\" or \"or\" is expected there";
+    }
+    return new MistakeException(Texts.quote(rest) + " is not understood; " + advice);
   }
 
   private Expression readOr() {
@@ -97,7 +114,9 @@ final class ConditionParser {
 
   private Expression readComparison() {
     Expression left = readSum();
-    return tokens.take(Sign.ANY).map(sign -> (Expression) new Comparison(left, Sign.read(sign), readSum())).orElse(left);
+    Optional<String> sign = tokens.take(Sign.ANY);
+    last = sign.isPresent() ? new Comparison(left, Sign.read(sign.get()), readSum()) : left;
+    return last;
   }
 
   private Expression readSum() {
@@ -120,7 +139,8 @@ final class ConditionParser {
   private Expression readValue() {
     if (tokens.take(OPEN).isPresent()) {
       Expression inside = readDeeper(this::readOr);
-      tokens.take(CLOSE).orElseThrow(() -> new MistakeException("a bracket is not closed"));
+      tokens.take(CLOSE).orElseThrow(
+          () -> tokens.isEnd() ? new MistakeException("a bracket is not closed") : describeRest());
       return inside;
     }
     return tokens.take(Keys.IN_CONDITION).map(this::readKey)

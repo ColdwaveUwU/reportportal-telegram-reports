@@ -23,6 +23,17 @@ export const useInsertion = (
    * directly.
    */
   const put = (changed: string, cursor: number) => {
+    /** The browser cannot type in a field that is hidden in a closed fold. */
+    if (field.current?.closest('details:not([open])')) {
+      onChange(changed);
+      /** A text of the user opens the fold. The button that has brought it back is gone then. */
+      setTimeout(() => {
+        if (field.current?.closest('details[open]')) {
+          field.current.focus();
+        }
+      });
+      return;
+    }
     if (field.current && typeText(field.current, changed, cursor)) {
       return;
     }

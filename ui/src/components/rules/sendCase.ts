@@ -1,3 +1,5 @@
+import type { Rule } from './types';
+
 /** The choices of ReportPortal for when to send, with its own labels. */
 export const SEND_CASES: { [sendCase: string]: string } = {
   always: 'Always',
@@ -6,6 +8,15 @@ export const SEND_CASES: { [sendCase: string]: string } = {
   more50: '> 50% of items have issues',
   failed: 'Launch has issues',
   toInvestigate: 'Launch has "To Investigate" items',
+};
+
+/**
+ * A ready condition of this plugin, offered next to the choices of ReportPortal. A rule stores it as
+ * an own condition.
+ */
+export const FAILED_TESTS = {
+  label: 'There are failed tests',
+  condition: '{statistics$executions$failed} > 0',
 };
 
 const TO_INVESTIGATE = '{statistics$defects$to_investigate$total}';
@@ -26,3 +37,13 @@ export const CONDITIONS: { [sendCase: string]: string } = {
   more20: `${DEFECTIVE_TESTS} > 20%`,
   more50: `${DEFECTIVE_TESTS} > 50%`,
 };
+
+/**
+ * The condition to check for a rule: its own one or the one that says the same as its choice. It is
+ * undefined if there is nothing to check.
+ */
+export const getCheckedCondition = ({
+  sendCase,
+  ruleDetails,
+}: Pick<Rule, 'sendCase' | 'ruleDetails'>) =>
+  ruleDetails.condition ?? (CONDITIONS[sendCase] || undefined);

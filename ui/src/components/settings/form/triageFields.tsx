@@ -52,12 +52,12 @@ export const TriageFields = ({ lib, form, keys, defaultReply }: TriageFieldsProp
         </label>
         <p className={common.note}>
           {isOn
-            ? 'The message ends with a text to copy, and a reply to it tells when the triage is done.'
-            : 'Switch this on to end the message with a text to copy for the one who looks into the failures, and to reply to it when that is done.'}
+            ? 'The message ends with a text to copy for the one who reviews the failures. When the review is done, a reply to the message says so.'
+            : 'For teams where a person or a bot reviews the failures. The message gets a text to copy, and a reply when the review is done.'}
         </p>
       </div>
       {isOn && (
-        <>
+        <div className={common.appear}>
           <KeyedText
             lib={lib}
             id="telegram-triage-text"
@@ -85,11 +85,12 @@ export const TriageFields = ({ lib, form, keys, defaultReply }: TriageFieldsProp
             onChange={(text) => changeDetails({ triageReply: text })}
           >
             <p className={controls.hint}>
-              The tool sends it at the end by the command <code>sendReply</code>. When the chat has
-              no message about the launch, it comes as an ordinary one.
+              When the review is done, open “Send to Telegram” at the launch and press “Send the
+              reply”. A bot can use the command <code>sendReply</code>. If the chat has no message
+              about the launch, the reply comes as an ordinary message.
             </p>
           </KeyedText>
-        </>
+        </div>
       )}
     </>
   );

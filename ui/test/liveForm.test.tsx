@@ -1,0 +1,229 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { CONDITIONS } from '../src/components/rules/sendCase';
+import { MISTAKE_DELAY } from '../src/components/settings/form/useRuleForm';
+import {
+  findField,
+  getButton,
+  getField,
+  openRule,
+  openSettings,
+  setText,
+  waitOut,
+} from './renderSettings';
+import { createReportPortal, makeLaunch, makeRule } from './reportPortal';
+
+const SEND = 'Send to the chat of the rule';
+const MEETS = 'A message about the launch in the preview would be sent.';
+const WRONG_CHAT = /^This is not a chat/;
+
+const openNew = async () => {
+  await openSettings(createReportPortal({ rules: [] }));
+  await userEvent.click(getButton('Add a rule'));
+  await findField('Name');
+};
+
+describe('a mistake in a field', () => {
+  it('is told once the user stops typing, and goes away with the next letter', async () => {
+    await openNew();
+    setText('Chat', 'My team');
+    expect(screen.queryByText(WRONG_CHAT)).toBeNull();
+    await waitOut(MISTAKE_DELAY / 2);
+    expect(screen.queryByText(WRONG_CHAT)).toBeNull();
+    await waitOut(MISTAKE_DELAY / 2);
+    expect(screen.getByText(WRONG_CHAT)).toBeTruthy();
+    expect(screen.queryByText(/^To /)).toBeNull();
+    expect(getField('Chat').getAttribute('aria-invalid')).toBe('true');
+    setText('Chat', '@');
+    expect(screen.queryByText(WRONG_CHAT)).toBeNull();
+    setText('Chat', '@team');
+    await waitOut(MISTAKE_DELAY);
+    expect(screen.queryByText(WRONG_CHAT)).toBeNull();
+  });
+
+  it('is not told in an empty field before the first attempt to save', async () => {
+    await openNew();
+    setText('Name', 'x');
+    setText('Name', '');
+    await waitOut(MISTAKE_DELAY);
+    expect(screen.queryByText('Name the rule')).toBeNull();
+    await userEvent.click(getButton('Create'));
+    expect(screen.getByText('Name the rule')).toBeTruthy();
+  });
+
+  it('stays while the user types in another field', async () => {
+    await openNew();
+    setText('Bot token', 'abc');
+    await waitOut(MISTAKE_DELAY);
+    setText('Name', 'Nightly');
+    expect(screen.getByText(/^This is not a whole token/)).toBeTruthy();
+  });
+});
+
+describe('the line before the button', () => {
+  it('asks to correct a mistake before it tells what the rule does', async () => {
+    await openRule(createReportPortal());
+    expect(screen.getByText('To -1001: All launches · Always')).toBeTruthy();
+    setText('Chat', 'team');
+    await waitOut(MISTAKE_DELAY);
+    expect(screen.getByText('Correct the marked fields to save the rule.')).toBeTruthy();
+  });
+
+  it('names what is left to fill in and leads there, then tells what the rule does', async () => {
+    await openNew();
+    expect(screen.getByText(/^Left to fill in/).textContent).toBe(
+      'Left to fill in: Name, Chat, Bot token'
+    );
+    ['Name', 'Chat', 'Bot token'].forEach((label) => {
+      fireEvent.click(getButton(label));
+      expect(document.activeElement).toBe(getField(label));
+    });
+    setText('Chat', '-1005');
+    expect(screen.getByText(/^Left to fill in/).textContent).toBe(
+      'Left to fill in: Name, Bot token'
+    );
+    setText('Name', 'Nightly');
+    setText('Bot token', '1:a');
+    expect(screen.getByText('To -1005: All launches · Only by hand')).toBeTruthy();
+    await userEvent.click(getField('Auto-report'));
+    await userEvent.selectOptions(getField('When to send'), 'There are failed tests');
+    expect(screen.getByText('To -1005: All launches · There are failed tests')).toBeTruthy();
+  });
+});
+
+describe('a choice of when to send', () => {
+  it('says whether the launch of the preview fits it', async () => {
+    const portal = createReportPortal({ rules: [makeRule()] });
+    await openRule(portal);
+    expect(screen.queryByText(/^A message about the launch/)).toBeNull();
+    await userEvent.selectOptions(getField('When to send'), 'failed');
+    expect(
+      await screen.findByText('A message about the launch in the preview would be sent.')
+    ).toBeTruthy();
+    const asked = portal.getSent('put', 'previewMessage').map(({ condition }) => condition);
+    expect(asked[asked.length - 1]).toBe(CONDITIONS.failed);
+    await userEvent.selectOptions(getField('When to send'), 'There are failed tests');
+    expect(
+      await screen.findByText('A message about the launch in the preview would be sent.')
+    ).toBeTruthy();
+    await userEvent.selectOptions(getField('When to send'), 'By a condition of my own');
+    expect(
+      screen.getAllByText('A message about the launch in the preview would be sent.')
+    ).toHaveLength(1);
+  });
+});
+
+describe('the preview', () => {
+  it('says that it is being prepared, and fades while a new one is on its way', async () => {
+    const portal = createReportPortal({ rules: [makeRule()] });
+    portal.control.holds = ({ url }) => url.endsWith('previewMessage');
+    await openSettings(portal);
+    await userEvent.click(getButton('Edit'));
+    expect(await screen.findByText('The message is being prepared...')).toBeTruthy();
+    await waitFor(() => expect(portal.held).not.toHaveLength(0));
+    portal.control.holds = () => false;
+    portal.release();
+    await waitFor(() => expect(document.querySelector('[aria-busy="false"]')).toBeTruthy());
+    setText('Message template', 'Another');
+    expect(document.querySelector('[aria-busy="true"]')).toBeTruthy();
+    await waitFor(() => expect(document.querySelector('[aria-busy="false"]')).toBeTruthy());
+  });
+});
+
+describe('the steps after a rule is created', () => {
+  const create = async (
+    options: Parameters<typeof createReportPortal>[0] = {},
+    isReported = false
+  ) => {
+    const portal = createReportPortal({ rules: [], ...options });
+    await openSettings(portal);
+    await userEvent.click(getButton('Add a rule'));
+    await findField('Name');
+    setText('Name', 'New');
+    setText('Chat', '-1005');
+    setText('Bot token', '5:new');
+    if (isReported) {
+      await userEvent.click(getField('Auto-report'));
+    }
+    await userEvent.click(getButton('Create'));
+    await screen.findByText('The rule is saved');
+    return portal;
+  };
+  const pressSend = async () => {
+    const send = await screen.findByRole<HTMLButtonElement>('button', { name: SEND });
+    await waitFor(() => expect(send.disabled).toBe(false));
+    await userEvent.click(send);
+  };
+  const SENT = 'The message is sent: look at the chat.';
+
+  it('follow what the user does', async () => {
+    await create();
+    expect(screen.getByText(/^The rule sends nothing by itself yet/)).toBeTruthy();
+    await pressSend();
+    expect((await screen.findByText(SENT)).closest('[role=status]')).toBeTruthy();
+    await userEvent.click(getField('Auto-report'));
+    expect(screen.getByText(/^Auto-report is switched on but not saved yet/)).toBeTruthy();
+    setText('Chat', '-1006');
+    expect(screen.queryByText(SENT)).toBeNull();
+    expect(screen.getByText(/^The settings have changed: press “Save”/)).toBeTruthy();
+  });
+
+  it('tell whether the saved rule reports by itself', async () => {
+    await create({}, true);
+    expect(screen.getByText(/^Auto-report is on: the next launches/)).toBeTruthy();
+    await userEvent.click(getField('Auto-report'));
+    expect(screen.getByText(/^Auto-report is switched off but not saved yet/)).toBeTruthy();
+  });
+
+  it('promise no reports while Telegram is off in the project', async () => {
+    await create({ switches: { 'notifications.telegram.enabled': 'false' } }, true);
+    expect(screen.getByText(/^Auto-report is on, but nothing is sent/)).toBeTruthy();
+  });
+
+  it('do not say that a message is sent when Telegram has refused it', async () => {
+    const portal = await create();
+    portal.control.fails = ({ url }) =>
+      url.endsWith('sendReport') ? 'Not sent. chat not found' : '';
+    await pressSend();
+    expect(await screen.findByText(/chat not found/)).toBeTruthy();
+    expect(screen.queryByText(SENT)).toBeNull();
+  });
+});
+
+describe('an old answer', () => {
+  it('is not told about another launch', async () => {
+    const portal = createReportPortal({
+      rules: [makeRule({ sendCase: 'failed' })],
+      launches: [makeLaunch(35), makeLaunch(34)],
+    });
+    await openRule(portal);
+    await screen.findByText(MEETS);
+    portal.control.holds = ({ url }) => url.endsWith('previewMessage');
+    await userEvent.selectOptions(getField('Preview for the launch'), '34');
+    expect(screen.queryByText(MEETS)).toBeNull();
+    expect(screen.getByText('It is being checked...')).toBeTruthy();
+  });
+
+  it('does not close the way to send when only the choice has changed', async () => {
+    const portal = createReportPortal({ rules: [makeRule()] });
+    await openRule(portal);
+    const send = await screen.findByRole<HTMLButtonElement>('button', { name: SEND });
+    await userEvent.click(send);
+    await screen.findByText(/^Sent to the chat/);
+    portal.control.holds = ({ url }) => url.endsWith('previewMessage');
+    await userEvent.selectOptions(getField('When to send'), 'failed');
+    expect(send.disabled).toBe(false);
+    expect(screen.getByText(/^Sent to the chat/)).toBeTruthy();
+  });
+
+  it('about no condition is asked for while the rule is sent by hand', async () => {
+    const rule = makeRule({ sendCase: 'failed', details: { automatic: undefined } });
+    const portal = createReportPortal({ rules: [rule] });
+    await openRule(portal);
+    await screen.findByRole('button', { name: SEND });
+    const asked = portal.getSent('put', 'previewMessage').map(({ condition }) => condition);
+    expect(asked).toEqual(asked.map(() => undefined));
+  });
+});

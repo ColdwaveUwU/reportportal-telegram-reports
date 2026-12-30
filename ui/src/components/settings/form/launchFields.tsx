@@ -30,7 +30,9 @@ export const LaunchFields = ({ portal, form, launchNames, attributeKeys }: Launc
           values={rule.launchNames}
           draft={drafts.launch}
           options={launchNames}
-          placeholder={rule.launchNames.length ? 'Add a name' : 'All launches; add a name to limit'}
+          placeholder={
+            rule.launchNames.length ? 'Add a name' : 'All launches; type a name to choose'
+          }
           onDraft={(launch) => changeDrafts({ launch })}
           onChange={(names) => change({ launchNames: names })}
         />

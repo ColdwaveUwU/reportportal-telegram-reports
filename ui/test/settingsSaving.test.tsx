@@ -196,8 +196,8 @@ describe('a rule that does the same as another', () => {
       rules: [makeRule(), makeRule({ id: 2, ruleName: 'Same', details: { apiKey: '2:other' } })],
     });
     await openRule(portal);
-    await userEvent.type(getField('Bot token'), '3:new');
-    expect((await saveRule(portal)).ruleDetails.apiKey).toBe(encrypt('1:token3:new'));
+    await userEvent.type(getField('Bot token'), '3new');
+    expect((await saveRule(portal)).ruleDetails.apiKey).toBe(encrypt('1:token3new'));
   });
 });
 

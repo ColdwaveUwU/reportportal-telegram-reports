@@ -14,7 +14,9 @@ interface RulePreviewProps {
   /** If this changes, the previews are requested again, even when the settings are the same. */
   question?: string;
   onPreview?: OnPreview | null;
-  /** Shown under the message. */
+  /** Called when Telegram has accepted the message, but not the reply. */
+  onSent?: (() => void) | null;
+  /** Shown above the message. */
   children?: ReactNode;
 }
 
@@ -26,9 +28,11 @@ export const RulePreview = ({
   senders,
   question = '',
   onPreview = null,
+  onSent = null,
   children = null,
 }: RulePreviewProps) => (
   <>
+    {children}
     <MessagePreview
       portal={portal}
       details={details}
@@ -37,8 +41,8 @@ export const RulePreview = ({
       isReply={false}
       question={question}
       onPreview={onPreview}
+      onSent={onSent}
     />
-    {children}
     {hasTriage(details) && launchId && (
       <div className={common.answer}>
         <span className={common.label}>The reply after the triage</span>

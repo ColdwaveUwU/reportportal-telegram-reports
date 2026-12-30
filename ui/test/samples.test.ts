@@ -13,7 +13,7 @@ const getShape = (text: string) =>
   text.split('\n').map((line) => line.match(/\{[^}]*\}|<[^>]*>|\p{Extended_Pictographic}/gu));
 
 describe('getSamples', () => {
-  const [full, short, fullRussian, shortRussian] = getSamples({}, [], DEFAULT);
+  const [full, short, fullRussian, shortRussian] = getSamples(DEFAULT);
 
   it('takes the full English message from the server', () => {
     expect(full).toEqual({ title: 'Full', template: DEFAULT });
