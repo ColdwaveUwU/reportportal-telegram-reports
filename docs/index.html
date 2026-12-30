@@ -221,8 +221,8 @@ cd reportportal-telegram-reports
 </ol>
 <p><b>Project Settings → Notifications</b> has a Telegram block too, with the same switch and the same rules, but without the chat, the bot token, <b>Auto-report</b>, the message and the preview. A rule added there has no chat and no token and sends nothing until you enter them on the Telegram tab. Until you have finished it, ReportPortal refuses there a second rule that differs from it by the name alone. A duplicate made there sends to the same chat at once if its original has <b>Auto-report</b> on. In a project created after the plugin was installed, that page may show the switch off although messages are sent.</p>
 <figure>
-  <img src="images/rules.en.png" width="836" height="396" loading="lazy" alt="The Telegram tab: the main checkbox, three rules with the Active and Auto-report checkboxes and Edit, Copy and Delete, and the Add a rule button">
-  <figcaption>The Telegram tab. <b>Active</b> switches the whole rule, <b>Auto-report</b> only the sending after launches.</figcaption>
+  <img src="images/rules.en.png" width="836" height="404" loading="lazy" alt="The Telegram tab: the main checkbox, three rules with the Active and Auto-report checkboxes and Edit, Copy and Delete, and the Add a rule button">
+  <figcaption>The Telegram tab. <b>Active</b> switches the whole rule, <b>Auto-report</b> only the sending after launches. <b>Copy</b> opens a new rule with the same settings: give it another chat, launches or message.</figcaption>
 </figure>
 
 <h3 id="fields"><a href="#fields">Fill in the fields</a></h3>
@@ -233,18 +233,18 @@ cd reportportal-telegram-reports
   <tr><td><b>Name</b></td><td>Up to 55 characters, not the same as in another Telegram rule of the project.</td></tr>
   <tr><td><b>Chat</b></td><td><a href="#chat-id">The chat ID</a>: a number or <code>@channel</code>.</td></tr>
   <tr><td><b>Bot token</b></td><td>The token from <a href="#create-bot">BotFather</a>, such as <code>1234567890:AAE…</code>. A new rule takes it from the first rule that has one, and names that rule under the field. A saved token is <a href="#secrets">not shown again</a>: a new one can only take its place.</td></tr>
-  <tr><td><b>Auto-report</b></td><td>With this on, the message is sent by itself when a launch is finished and its auto-analysis is over. At first it is off: the rule is sent only <a href="#by-hand">by hand</a>, and <b>When to send</b> and the wait for auto-analysis are hidden. Every rule that has it on and fits a launch sends a message, so switch it on only where you need it. It can be switched in the list of rules too.</td></tr>
+  <tr><td><b>Auto-report</b></td><td>With this on, the message is sent by itself when a launch is finished and its auto-analysis is over. At first it is off: the rule is sent only <a href="#by-hand">by hand</a>, and <b>When to send</b> is hidden. Every rule that has it on and fits a launch sends a message, so switch it on only where you need it. It can be switched in the list of rules too.</td></tr>
   <tr><td><b>When to send</b></td><td><b>Always</b>, <b>There are failed tests</b>, one of the choices of ReportPortal by the number of defects, or <b>By a condition of my own</b>. See <a href="#conditions">the conditions</a>.</td></tr>
   <tr><td><b>Launches</b></td><td>Names of launches, each added with Enter. Names must match exactly. Empty means all launches.</td></tr>
   <tr><td><b>Launch attributes</b></td><td>A key and a value, such as <code>platform</code> and <code>linux</code>; Enter adds the pair. Without a key, any attribute with this value fits. The match is exact too. With several attributes, choose whether the launch must have all of them or any.</td></tr>
   <tr><td><b>Message</b></td><td>One of <a href="#ready">the ready messages</a>. To write <a href="#templates">your own</a>, open <b>Edit the text</b>. An empty text means <a href="#default">the default message</a>.</td></tr>
   <tr><td><b>Passed launch</b></td><td>A message of its own for a launch with the status <code>PASSED</code>. At first it is the same as <b>Message</b>. See <a href="#passed">the passed launches</a>.</td></tr>
   <tr><td><b>Triage and reply</b></td><td>For teams where a person or a bot reviews the failures. With <b>Triage</b> on, the message ends with a text to copy and gets a reply when the review is done. At first it is off. See <a href="#triage">how to connect the triage</a>.</td></tr>
-  <tr><td><b>More</b></td><td>The comparison, the wait for auto-analysis, the dates and the options of Telegram. <a href="#more">They can stay as they are.</a> A new rule takes the waiting times from the same rule as the token.</td></tr>
+  <tr><td><b>More</b></td><td>The comparison, the dates and the options of Telegram. <a href="#more">They can stay as they are.</a></td></tr>
 </tbody>
 </table>
 <figure>
-  <img src="images/rule.en.png" width="544" height="720" loading="lazy" alt="The tab Sending of a rule: Auto-report, the condition, the launches and their attributes">
+  <img src="images/rule.en.png" width="544" height="727" loading="lazy" alt="The tab Sending of a rule: Auto-report, the condition, the launches and their attributes">
   <figcaption>The tab <b>Sending</b>. The line under the condition says whether the launch of the preview meets it.</figcaption>
 </figure>
 
@@ -256,19 +256,17 @@ cd reportportal-telegram-reports
 </ol>
 <p>If the message has come, the rule is ready: with <b>Auto-report</b> on, the next launch that fits it will be reported by itself. If not, see <a href="#problems">what to check</a>.</p>
 <figure>
-  <img src="images/preview.en.png" width="544" height="431" loading="lazy" alt="The choice of the launch Desktop Tests #35, the Send to the chat of the rule button and the message under it">
+  <img src="images/preview.en.png" width="544" height="434" loading="lazy" alt="The choice of the launch Desktop Tests #35, the Send to the chat of the rule button and the message under it">
   <figcaption>The preview beside the form.</figcaption>
 </figure>
 
 <h3 id="more"><a href="#more">The tab More</a></h3>
 <figure>
-  <img src="images/more.png" width="544" height="565" loading="lazy" alt="The tab More: the attributes to compare by, two waiting times, the zone and the language of dates, a line of the list and the options of Telegram">
+  <img src="images/more.png" width="544" height="479" loading="lazy" alt="The tab More: the attributes to compare by, the zone and the language of dates, a line of the list and the options of Telegram">
   <figcaption>The grey text in an empty field is the default, and it suits most projects. Here the launches are also compared by two attributes.</figcaption>
 </figure>
 <ul>
   <li><b>Compare with the previous launch of the same.</b> In a new rule the previous launch is the latest one with the same name. If launches of one name run on several platforms or branches, add such an attribute: the previous launch then has the same value of it. An attribute with <code>?</code> is preferred, not required. Only launches that ended as passed or failed count: stopped and interrupted ones are skipped. A rule made on the Notifications page or by an earlier version of the plugin compares by <code>platform</code>, <code>provider</code> and <code>version?</code> until you change that.</li>
-  <li><b>Send when auto-analysis is quiet for, minutes.</b> The message is sent when the defects of the launch have not changed for this long, or as soon as no test is left to investigate. <code>0</code> means not to wait.</li>
-  <li><b>Wait for it at most, minutes.</b> After this time the message is sent anyway.</li>
   <li><b>Time zone of dates.</b> A name, such as <code>Europe/Berlin</code> or <code>UTC</code>, or an offset, such as <code>+05:00</code>. An empty field means Moscow time.</li>
   <li><b>Language of months and days.</b> For patterns with their names, such as <code>{startTime|d MMMM}</code>.</li>
   <li><b>One line of {newFailures.list}.</b> How a test looks in the list of new failures: HTML with <code>{name}</code> and <code>{link}</code>.</li>
@@ -333,7 +331,7 @@ Fixed since <span class="link">#35</span>: 34</div></div></div>
 <h3 id="values"><a href="#values">Find a value</a></h3>
 <p>All the values are listed under the template, in <b>Edit the text</b>, with what the chosen launch has. Click one to insert it, or type <code>{</code> and a part of a name: the list narrows, and Enter takes the first one.</p>
 <figure>
-  <img src="images/keys.en.png" width="544" height="666" loading="lazy" alt="Edit the text: the template with an unfinished {prod at the end and a list of the matching values">
+  <img src="images/keys.en.png" width="544" height="660" loading="lazy" alt="Edit the text: the template with an unfinished {prod at the end and a list of the matching values">
   <figcaption>The values that have “prod” in the name. Enter takes the highlighted one.</figcaption>
 </figure>
 <p>The ones used most:</p>
@@ -381,7 +379,7 @@ Fixed since <span class="link">#35</span>: 34</div></div></div>
 <p>Some characters of your own text have to be written differently: <code>&lt;</code> as <code>&amp;lt;</code>, <code>&amp;</code> as <code>&amp;amp;</code> and <code>{</code> as <code>&amp;#123;</code>. The values are escaped by the plugin.</p>
 
 <h3 id="hide"><a href="#hide">Hide what is empty</a></h3>
-<p>A value counts as empty when there is nothing in it, or it is zero or false. <b>A question mark after a name</b> hides the whole line with an empty value. The demo launch has no skipped tests, so their line is gone:</p>
+<p>A value counts as empty when there is nothing in it, or it is zero or false. <b>A question mark after a name</b> hides the whole line with an empty value; when a line has several of them, all must be empty. The demo launch has no skipped tests, so their line is gone:</p>
 <div class="example">
 <pre><code>Passed: {statistics$executions$passed}
 Failed: {statistics$executions$failed?}
@@ -424,7 +422,7 @@ Check the test stand
   <tr><td><code>{newFailures.list|1}</code></td><td>• <span class="link">Open a recent file</span><br>… +1</td><td>at most so many tests, 10 without a format</td></tr>
   <tr><td><code>{status|PASSED=🟢|FAILED=🔴|*=⚪}</code></td><td>🔴</td><td>your own text for each value, <code>*</code> is any other</td></tr>
   <tr><td><code>{attributes.branch|release/*=release|*=feature}</code></td><td>release</td><td>the same with a part of a value</td></tr>
-  <tr><td><code>{attributes.milestone|=no milestone}</code></td><td>no milestone</td><td>a text for an empty value</td></tr>
+  <tr><td><code>{attributes.milestone|=no milestone}</code></td><td>no milestone</td><td>a text when there is nothing; for zero write <code>|0=none</code></td></tr>
 </tbody>
 </table>
 <p>The patterns of time are those of <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/format/DateTimeFormatter.html#patterns">Java</a>. A zone is any name or offset Java knows, such as <code>CET</code> or <code>+03:00</code>.</p>
@@ -526,7 +524,7 @@ Nightly run on the release branch
   <img src="images/report.en.png" width="560" height="627" loading="lazy" alt="The window of a launch: the choice of a rule, the send button, the note that it is sent and the message">
   <figcaption>The window that opens from the list of launches, after sending.</figcaption>
 </figure>
-<p>Reports can also be sent from a script: see <a href="https://github.com/ColdwaveUwU/reportportal-telegram-reports#commands">the commands</a> in the README.</p>
+<p>Reports can also be sent from a script: see <a href="https://github.com/ColdwaveUwU/reportportal-telegram-reports#commands">the commands</a> in the README. An AI assistant can set up the rules too: give it <a href="llms.txt">its instructions</a>.</p>
 
 <h2 id="triage"><a href="#triage">Connect the triage</a></h2>
 <p>With <b>Triage</b> on, the chat sees the beginning and the end of the work on a launch. The message ends with a text to copy, which starts the triage. When the failures are sorted out, a reply to this message says so. The message itself does not change.</p>
@@ -541,7 +539,7 @@ Nightly run on the release branch
   -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \
   -d '{"launchId": 128, "launchLink": "https://rp.example/ui/#PROJECT/launches/all/128"}'</code></pre>
 <figure>
-  <img src="images/triage.en.png" width="544" height="449" loading="lazy" alt="The tab Triage and reply: the Triage checkbox, the text to copy with a command and the link of the launch, and the ready replies">
+  <img src="images/triage.en.png" width="544" height="453" loading="lazy" alt="The tab Triage and reply: the Triage checkbox, the text to copy with a command and the link of the launch, and the ready replies">
   <figcaption>The part of a rule about the triage.</figcaption>
 </figure>
 <p>After a triage by hand, send the reply from the list of launches: click <b>Send to Telegram</b> at the launch, then <b>Send the reply</b>.</p>
@@ -562,7 +560,7 @@ Nightly run on the release branch
   <li><b>The condition.</b> Choose this launch in the preview of the rule; an older one is behind <b>Show older launches</b>. The line under <b>When to send</b>, or under a condition of your own, says whether the launch meets it now. <b>Always</b> has no such line.</li>
   <li><b>The message.</b> If everything in it is hidden, there is nothing to send.</li>
   <li><b>Many launches at once.</b> When many launches finish together, ReportPortal may not tell the plugin about some of them. The plugin finds them itself, but their messages come a few minutes later than the others.</li>
-  <li><b>The wait for auto-analysis.</b> If auto-analysis is on in the project, the message comes when it is quiet: after about 3 minutes and at most 30 by default. The times are on <a href="#more">the tab More</a>. If the launch is run again meanwhile, one message comes after its new end, and if it is moved to Debug mode, none does. If service-api was restarted or the plugin was replaced during the wait, the wait begins again. When the launch ended more than 30 minutes ago by then, nothing is sent, so send it by hand.</li>
+  <li><b>The wait for auto-analysis.</b> If auto-analysis is on in the project, the message comes when it is quiet: as soon as no test is left to investigate, or when the defects have not changed for 3 minutes, and after 30 minutes anyway. If auto-analysis is off, the message comes at once. If the launch is run again meanwhile, one message comes after its new end, and if it is moved to Debug mode, none does. If service-api was restarted or the plugin was replaced during the wait, the wait begins again. When the launch ended more than 30 minutes ago by then, nothing is sent, so send it by hand.</li>
 </ol>
 
 <h3 id="answers"><a href="#answers">What the answer means</a></h3>

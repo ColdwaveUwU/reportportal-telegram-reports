@@ -1,0 +1,165 @@
+# Telegram reports for ReportPortal: setup through the API
+
+These are instructions for an AI assistant or a script that sets the plugin up for a person. People have the form in
+Project Settings - Telegram and the guide: https://coldwaveuwu.github.io/reportportal-telegram-reports/
+
+The plugin sends a message to a Telegram chat when a launch is finished. A project has rules: each says which launches, to
+which chat, when and with what text.
+
+## Before you start
+
+Ask the person for what you cannot read yourself:
+- the address of ReportPortal and the name of the project;
+- an API key of a project manager or an administrator (their profile - API Keys). Others cannot change rules;
+- the bot token and the chat: a number such as -1001234567890, or @channel. The bot must be a member of the chat;
+- which launches to report, and whether about all of them or only about the ones with failures.
+
+Rules for you:
+- The API key and the bot token are secrets. Take them from environment variables that the person sets. Do not print them,
+  do not write them to files and do not repeat them in the conversation.
+- A message to the chat is seen by other people. Show the text and get a clear yes before every command that sends:
+  `sendReport` without `"preview": true` and `sendReply`. The same goes for switching on `automatic`.
+- Change only the rules you were asked about. Send a rule back whole, with every field you have read, also the ones you do
+  not know: `PUT` replaces the rule.
+
+The examples use these variables:
+
+    RP=https://reportportal.example.com     # without a slash at the end
+    PROJECT=my_project
+    AUTH="Authorization: Bearer $RP_API_KEY"
+    JSON="Content-Type: application/json"
+    COMMON=$RP/api/v1/plugin/$PROJECT/telegram/common
+    RULES=$RP/api/v1/$PROJECT/settings/notification
+
+## Steps
+
+1. Read the rules. Those of this plugin have `"type": "telegram"`. Look whether one does already what is wanted.
+
+    curl -s -H "$AUTH" "$RULES"
+
+2. Find a finished launch to try the message on, and take its `id` and `name`.
+
+    curl -s -H "$AUTH" "$RP/api/v1/$PROJECT/launch?page.size=5&page.sort=startTime,number,DESC&filter.ne.status=IN_PROGRESS"
+
+3. Look at the message. Nothing is sent and nothing is saved.
+
+    curl -s -X PUT -H "$AUTH" -H "$JSON" "$COMMON/previewMessage" -d '{
+      "launchId": "123",
+      "launchLink": "https://reportportal.example.com/ui/#my_project/launches/all/123",
+      "messageTemplate": "<b>{name} #{number}</b>: {status}",
+      "condition": "{statistics$executions$failed} > 0"
+    }'
+
+   Go on when `problems` is empty and `conditionProblem` is an empty text. `isDue` tells whether this launch meets the
+   condition. `values` has every name a template and a condition can use, with the values of this launch.
+
+4. Encrypt the token and the chat. Every user of a project can read its rules, so never save them as plain text.
+
+    jq -n '{apiKey: env.BOT_TOKEN, chatId: env.CHAT_ID}' |
+      curl -s -X PUT -H "$AUTH" -H "$JSON" "$COMMON/hideSecrets" -d @-
+
+   The answer has the same two fields, now beginning with `enc:`. They work in this project only. To reuse the bot of
+   another rule of the project, copy its `apiKey` as it is.
+
+5. Create the rule with the automatic sending off. The answer has its `id`.
+
+    curl -s -X POST -H "$AUTH" -H "$JSON" "$RULES" -d '{
+      "ruleName": "Nightly runs",
+      "type": "telegram",
+      "enabled": true,
+      "sendCase": "always",
+      "launchNames": ["Desktop Tests"],
+      "attributes": [{"key": "platform", "value": "linux"}],
+      "attributesOperator": "AND",
+      "ruleDetails": {
+        "chatId": "enc:...",
+        "apiKey": "enc:...",
+        "messageTemplate": "",
+        "condition": "{statistics$executions$failed} > 0",
+        "comparedBy": []
+      }
+    }'
+
+6. After a clear yes, send one message as a check. `failed` in the answer has the reasons when something is wrong. With
+   `"preview": true` the same command only returns the text.
+
+    curl -s -X PUT -H "$AUTH" -H "$JSON" "$COMMON/sendReport" -d '{
+      "launchId": "123",
+      "ruleId": "45",
+      "launchLink": "https://reportportal.example.com/ui/#my_project/launches/all/123"
+    }'
+
+7. When the person has seen the message in the chat and wants it to come by itself, read the rule again, set
+   `"automatic": true` in its `ruleDetails` and send the whole rule with its `id`:
+
+    curl -s -X PUT -H "$AUTH" -H "$JSON" "$RULES" -d @rule.json
+
+   Tell the person that a message now comes after every launch that fits the rule. To delete a rule:
+   `curl -s -X DELETE -H "$AUTH" "$RULES/45"`.
+
+If nothing comes by itself, both switches of the project must be on: `notifications.enabled` and
+`notifications.telegram.enabled` in `configuration.attributes` of `GET /api/v1/project/<project>`.
+
+## The fields of a rule
+
+- `ruleName`: up to 55 characters, another one than in every other Telegram rule of the project.
+- `enabled`: false switches the rule off, for sending by hand to all the rules too.
+- `launchNames`: exact names; an empty list means every launch.
+- `attributes`: exact values; without a `key` any attribute with the value fits. `attributesOperator` is `AND` or `OR`.
+- `sendCase`: `always`, `failed` (any defect), `toInvestigate`, `more10`, `more20`, `more50` (percent of tests with
+  defects). It is not looked at when the rule has a `condition`: write `always` then.
+
+In `ruleDetails`, everything but the first two may be left out:
+
+- `chatId`, `apiKey`: from `hideSecrets`.
+- `automatic`: true - the rule sends by itself. Without it only by hand.
+- `condition`: when to send, see below. Left out, `sendCase` decides.
+- `messageTemplate`: Telegram HTML; an empty text means the default message.
+- `passedTemplate`: another text for launches with the status PASSED. Left out, they have the same message.
+- `comparedBy`: the attributes the previous launch must share, such as `["platform"]`; `"branch?"` is only preferred. `[]`
+  compares with the latest launch of the same name. Always write it: a rule without it compares by platform, provider and
+  version.
+- `timeZone`: such as `UTC` or `+05:00`; Moscow time without it. `language`: of the names of months and days, `en`.
+- `failureLine`: one line of `{newFailures.list}`, `• <a href="{link}">{name}</a>` without it.
+- `telegramOptions`: more fields of sendMessage of Telegram, such as `{"disable_notification": true}` or
+  `{"message_thread_id": 12}`.
+- `triage`: true - the message ends with a text to copy, `triageText`, and `sendReply` answers it with `triageReply` when
+  the failures have been looked at.
+
+When the auto-analysis of the project is on, the message waits until it is over, up to 30 minutes; otherwise it comes at
+once. There is nothing to set for that.
+
+## Templates and conditions
+
+Names go in braces, as ReportPortal has them: `{name}`, `{number}`, `{status}`, `{link}`, `{duration}`, `{passingRate}`,
+`{attributes.branch}`, `{statistics$executions$total}` (also `passed`, `failed`, `skipped`),
+`{statistics$defects$product_bug$total}` (also `automation_bug`, `system_issue`, `no_defect`, `to_investigate`),
+`{newFailures}`, `{newFailures.list}`, `{fixed}`, and any of them after `previous.`. Do not guess a name: take it from
+`values` of `previewMessage`.
+
+- `{fixed?}` removes its line when the value is empty or 0; `[, fixed {fixed?}]` only the text in the brackets;
+  `{#newFailures}...{/newFailures}` everything between.
+- `{startTime|dd.MM HH:mm}`, `{duration|H:mm}`, `{newFailures.list|20}`, `{status|PASSED=ok|*=failed}` say how to write a
+  value.
+- Tags: b, i, u, s, code, pre, a, blockquote. In a text write `&lt;` for `<` and `&#123;` for a brace.
+
+A short message that suits most teams:
+
+    {status.icon} <b><a href="{link}">{name} #{number}</a></b>
+    Passed {statistics$executions$passed} of {statistics$executions$total} ({passingRate}) in {duration}
+    <b>Failed: {statistics$executions$failed?}</b>
+    Since #{previous.number?}: new failures {newFailures}, fixed {fixed}
+    {newFailures.list?}
+
+Conditions: `=`, `!=`, `<`, `<=`, `>`, `>=`, `and`, `or`, `not`, brackets, `+ - * /`, and `*` for any text.
+
+- `{statistics$executions$failed} > 0` - there are failed tests;
+- `{newFailures} > 0` - something new has failed;
+- `{passingRate} < 95 or {statistics$defects$product_bug$total} > 10%` - percent of all the tests of the launch;
+- `{duration} > 60` - minutes;
+- `{attributes.branch} = release/*`, `{name} = "Desktop Tests"`;
+- `{startTime} > 2026-12-24T22:00` or with an offset, `{startTime} = 2026-12-24` - this day.
+
+A condition with a mistake does not hold a message back: the rule sends always. So check it with `previewMessage` first.
+
+Everything else is in the README: https://github.com/ColdwaveUwU/reportportal-telegram-reports

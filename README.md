@@ -40,12 +40,15 @@ A value with nothing to show - empty, zero or false - can take its text away:
 | `Passed 5[, skipped {statistics$executions$skipped?}]` | the text in the brackets |
 | `{#newFailures}...{/newFailures}` | everything between, several lines too |
 
+A line or brackets with several such values go away when all of them have nothing to show. A defect type the launch does not
+have counts 0, so mind the spelling of a locator.
+
 After `|` goes the way to write a value:
 
 | Written | Shown |
 | --- | --- |
 | `{startTime\|dd.MM.yyyy HH:mm Europe/Berlin}` | a time by a [pattern](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/format/DateTimeFormatter.html#patterns); a zone is a name or an offset, such as `CET` or `+03:00`, and without one it is that of the rule |
-| `{duration\|H:mm}` | a duration by its hours, minutes and seconds: `H`, `m`, `s` |
+| `{duration\|H:mm}` | a duration by its hours, minutes and seconds: `H`, `m`, `s`; words go in quotes: `H 'hours'` |
 | `{newFailures.list\|20}`, `{description\|200}`, `{passingRate\|0}` | at most so many tests (10 without it), letters (1970 without it) or digits after the point (1 without it) |
 | `{status\|PASSED=🟢\|FAILED=🔴\|*=⚪}`, `{attributes.branch\|release/*=release\|*=feature}` | a text in place of a value, `*` is anything |
 
@@ -57,9 +60,10 @@ the description. The preview says what and to what length.
 
 ## Auto-report
 
-A rule is sent only by hand until its "Auto-report" is switched on, in the list of the rules or in the form. After that it is
-also sent by itself when a launch is finished and its auto-analysis is over. Every such rule that fits the launch sends its
-own message.
+A rule is sent only by hand until its "Auto-report" is switched on, in the list of the rules or in the form. After that
+it is also sent by itself when a launch is finished and its auto-analysis is over. Every such rule that fits the launch
+sends its own message. Switch it on before a launch ends: a rule switched on while the auto-analysis goes on counts from
+the next launch, unless another rule reports this one.
 
 It is off in the rules of the official plugin and of earlier versions too: switch it on where reports have to come by
 themselves. In the API it is `"automatic": true` in the `ruleDetails` of a rule.
@@ -73,9 +77,10 @@ place of either message.
 
 ## Triage
 
-A rule with "Triage" on ends its message with a text to copy: a command or a request for the person or the tool that looks
-into the failures, such as `/analyze-launch {link}`. It is a plain text with the values of a template; a brace of its own is
-`&#123;` here too. In Telegram a tap copies it.
+A rule with "Triage" on ends its message with a text to copy: a command or a request for the person or the tool that
+looks into the failures, such as `/analyze-launch {link}`. It is a plain text with the values of a template; a brace of
+its own is `&#123;` here too. In Telegram a tap copies it. It may take half of a message, 2048 characters: a longer one
+is left out, and the preview says so.
 
 When the triage is done, the command [`sendReply`](#commands) replies to that message, by the template of the rule and with the
 marks the launch has by then. "Send the reply" does the same by hand, in the form of the rule and in the window "Send to
@@ -103,15 +108,20 @@ condition has the same values:
 | `{statistics$defects$product_bug$total} > 10%` | more than 10% of all the tests of the launch are product bugs |
 | `{statistics$executions$failed} > {previous.statistics$executions$failed} * 150%` | there are one and a half times more failures than before; there are also `+`, `-`, `/` |
 | `{duration} / {previous.duration} > 150%` | the same of the time the launch took |
-| `{startTime} > 2026-12-24T22:00` | the launch began later; a time is compared in the zone of the rule, as the message shows it |
+| `{startTime} > 2026-12-24T22:00` | the launch began later; a time is in the zone of the rule, or with its own offset: `2026-12-24T22:00+01:00` |
+| `{startTime} = 2026-12-24` | it began on this day; a month, an hour or a minute works so too, and for `<` and `>` it is the beginning of it |
 | `{attributes.branch} = release/*` | one of the values of the attribute is like this, `*` is anything; a text with spaces goes in quotes |
 | `{attributes.version} >= 10.1` | the version is; an attribute is always a text, so 10.10 is neither 10.1 nor less than 10.9 |
 | `not {previous.number}` | the value is empty, zero or false |
 
 A number is not compared with a value the launch does not have, such as `{newFailures}` of the first launch: that is not
-met. When the comparison with the previous launch fails, a condition with its values is met: an extra message is better
-than a lost one. A duration is counted in minutes. A message left with no text is not sent either, so
-`{#newFailures}...{/newFailures}` around the whole template sends it only when something new has failed.
+met. A text the launch does not have is empty: `{attributes.branch} != main` is met without a branch. Small and capital
+letters are the same here, unlike the names of launches and the attributes of a rule. `2.4.0` is later than `2.4`.
+Beside a percent the difference of two numbers of tests is that of their parts: `{statistics$executions$failed} -
+{previous.statistics$executions$failed} > 5%` means five points more, and a plain number beside a written percent is a
+percent too: `100% - 5` is 95%. When the comparison with the previous launch fails, a condition with its values is met:
+an extra message is better than a lost one. A duration is counted in minutes. A message left with no text is not sent
+either, so `{#newFailures}...{/newFailures}` around the whole template sends it only when something new has failed.
 
 ## Settings
 
@@ -120,8 +130,6 @@ The tab "More" of a rule:
 - the attributes the previous launch has the same values of, such as `platform`. One with `?` is preferred, not required,
   and the first of several is preferred most. A new rule has none: the launches have only the name in common. A rule without
   this setting, made on the Notifications page or by an earlier version, has `platform`, `provider` and `version?`;
-- how long the auto-analysis has to be quiet, 3 minutes by default, and how long to wait for it at most, 30 minutes; 0 is not
-  to wait;
 - the time zone of dates, `Europe/Moscow` by default, and the language of the names of months and days, `en` by default;
 - a line of `{newFailures.list}`: HTML with `{name}` and `{link}` of a test, `• <a href="{link}">{name}</a>` by default;
 - any other fields of [sendMessage](https://core.telegram.org/bots/api#sendmessage): `disable_notification:true`,
@@ -150,6 +158,10 @@ change the rules: project managers and administrators.
 
 ### Delivery
 
+A launch is reported at once, or after the auto-analysis when the project has it on. ReportPortal does not tell when the
+analysis ends, so the plugin looks at the defects: the analysis is over when no test is left to investigate, or when nothing
+has changed for 3 minutes. After 30 minutes the message is sent anyway.
+
 A message Telegram does not take now is sent again for up to 30 minutes: after the pause Telegram asks for (429), or after
 5 seconds and then longer ones when it is broken (5xx) or not reached. The messages of one chat keep their order. After any
 other error the message is given up, since it would fail again or may be in the chat already. The latter goes for a 504 too: a
@@ -169,18 +181,21 @@ stays so: the numbers of defects, and a condition about them, may be of the time
 ReportPortal tells nothing about merged launches and about launches of the debug mode, and the plugin leaves them out
 too. It knows a merged launch by its start: such a launch appears finished though it began more than a minute earlier.
 So a launch that a client uploads as a whole after the run is reported only when ReportPortal tells about it, while one
-merged from very short parts, or while the plugin was stopped, may be reported once more. Launches that are merged
-before their messages are sent are not reported at all.
+merged from very short parts, or while the plugin was stopped, may be reported once more. Launches that are merged while
+they wait for the auto-analysis are not reported at all; a message that already waits for Telegram still goes.
 
 What is not sent when service-api or the plugin is stopped is taken up by the next start, if the launch has ended less
-than 30 minutes ago: the wait begins again, and the message is built anew. When the plugin is stopped just before
-Telegram answers, that message may come twice. The same goes for a server that cannot reach the database for more than 3
-minutes while another one can: the other one takes its launches over.
+than 30 minutes ago: the wait begins again, the message is built anew, and the messages of a chat may come in another
+order. When the plugin is stopped just before Telegram answers, that message may come twice. The same goes for a server
+that cannot reach the database for more than 3 minutes while another one can: the other one takes its launches over.
 
 To know what is reported, the plugin keeps a table of its own in the database of ReportPortal, `telegram_report`, for a
 day or two. Without the right to make a table it reports only what ReportPortal tells about. Version 1.0.6 and the ones
-before do not know the table: what they have reported is reported again when the newer one is back within 5 minutes. The
-log of service-api names every message that is not sent, or the launch when its messages are not built yet, and why.
+before do not know the table: what they have reported is reported again when the newer one is back within 5 minutes.
+Launches that have ended before the first start, or while the plugin was away for more than 5 minutes, are not reported:
+another version may have done that. Until ReportPortal has told about some launch, the plugin does not know its address,
+and `{link}` is empty in a report it makes by itself. The log of service-api names every message that is not sent, or
+the launch when its messages are not built yet, and why.
 
 ### The Notifications page
 
@@ -223,6 +238,8 @@ seen and changed besides what ReportPortal has in every rule. The rest of a rule
   the API: a plain value works too, but the users of the project can read it for up to a minute. For project managers and
   administrators;
 - `showChats` - `chatIds`, encrypted as the rules have them: returns the `chats` by these values. For the same users.
+
+To let an AI assistant or a script set up the rules, give it [docs/llms.txt](docs/llms.txt): the steps with examples.
 
 ## Build
 
