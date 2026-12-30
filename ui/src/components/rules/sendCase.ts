@@ -38,13 +38,23 @@ export const CONDITIONS: { [sendCase: string]: string } = {
   more50: `${DEFECTIVE_TESTS} > 50%`,
 };
 
+/**
+ * Finds the text of a choice. The choice may be unknown, and a plain object also has names like
+ * "constructor", so only the names written above count.
+ */
+const find = (texts: { [sendCase: string]: string }, sendCase: string) =>
+  Object.keys(texts).includes(sendCase) ? texts[sendCase] : undefined;
+
+export const findLabel = (sendCase: string) => find(SEND_CASES, sendCase);
+export const findCondition = (sendCase: string) => find(CONDITIONS, sendCase);
+
 /** Whether the choice of when to send waits for failures, which a passed launch usually has not. */
 export const leavesPassedOut = ({
   sendCase,
   ruleDetails,
 }: Pick<Rule, 'sendCase' | 'ruleDetails'>) =>
   ruleDetails.condition === undefined
-    ? sendCase !== 'always' && sendCase in CONDITIONS
+    ? Boolean(findCondition(sendCase))
     : ruleDetails.condition === FAILED_TESTS.condition;
 
 /**
@@ -55,4 +65,4 @@ export const getCheckedCondition = ({
   sendCase,
   ruleDetails,
 }: Pick<Rule, 'sendCase' | 'ruleDetails'>) =>
-  ruleDetails.condition ?? (CONDITIONS[sendCase] || undefined);
+  ruleDetails.condition ?? (findCondition(sendCase) || undefined);

@@ -1,32 +1,38 @@
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- not a hook: it only builds elements
 import { createElement, ReactNode } from 'react';
 
-const TAGS: { [tag: string]: string } = {
-  b: 'b',
-  strong: 'strong',
-  i: 'i',
-  em: 'em',
-  u: 'u',
-  ins: 'ins',
-  s: 's',
-  strike: 's',
-  del: 'del',
-  a: 'a',
-  code: 'code',
-  pre: 'pre',
-  blockquote: 'blockquote',
-  span: 'span',
-  'tg-spoiler': 'span',
-  'tg-emoji': 'span',
-  'tg-time': 'span',
-};
+/**
+ * How to show each tag. It is a Map, because a plain object also has names like "constructor", and
+ * a template could have a tag with such a name.
+ */
+const TAGS = new Map(
+  Object.entries({
+    b: 'b',
+    strong: 'strong',
+    i: 'i',
+    em: 'em',
+    u: 'u',
+    ins: 'ins',
+    s: 's',
+    strike: 's',
+    del: 'del',
+    a: 'a',
+    code: 'code',
+    pre: 'pre',
+    blockquote: 'blockquote',
+    span: 'span',
+    'tg-spoiler': 'span',
+    'tg-emoji': 'span',
+    'tg-time': 'span',
+  })
+);
 
 const toNodes = (parent: Node): ReactNode[] =>
   Array.from(parent.childNodes).map((node, index) => {
     if (!(node instanceof Element)) {
       return node.nodeType === Node.TEXT_NODE ? node.textContent : null;
     }
-    const tag = TAGS[node.tagName.toLowerCase()];
+    const tag = TAGS.get(node.tagName.toLowerCase());
     if (!tag) {
       return toNodes(node);
     }

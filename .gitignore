@@ -4,3 +4,9 @@ build/
 .idea/
 /preview/
 hs_err_pid*
+.DS_Store
+.env
+*.pem
+# What the commands of docs/llms.txt save.
+/rule.json
+/hidden.json

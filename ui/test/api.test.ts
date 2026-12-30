@@ -66,6 +66,30 @@ describe('fetchRules', () => {
     });
   });
 
+  it('takes an object in place of a text for nothing, and still shows the other rules', async () => {
+    const odd = { toString: 1 };
+    const names = ['chatId', 'apiKey', 'messageTemplate', 'passedTemplate', 'condition'];
+    const others = ['timeZone', 'language', 'failureLine', 'automatic', 'triage', 'triageText'];
+    const ruleDetails = Object.fromEntries([...names, ...others].map((name) => [name, odd]));
+    const broken = {
+      ...makeRule({ id: 2 }),
+      ruleDetails: { ...ruleDetails, comparedBy: [odd, 'a'] },
+    };
+    const { server } = createServer({ rules: [makeRule(), broken as any] });
+    const rules = await fetchRules(server);
+    expect(rules.map(({ id }) => id)).toEqual([1, 2]);
+    expect(rules[1].ruleDetails).toEqual({ chatId: '', comparedBy: ['a'] });
+  });
+
+  /** The page is built for ES2015, where a spread changes the prototype of the copy. */
+  it('leaves out a setting that would become the prototype of a copy', async () => {
+    const rule = makeRule({ details: { messageTemplate: undefined } });
+    const details = JSON.parse('{"__proto__":{"messageTemplate":"Hidden"},"chatId":"-1001"}');
+    const { server } = createServer({ rules: [{ ...rule, ruleDetails: details }] });
+    const [{ ruleDetails }] = await fetchRules(server);
+    expect(Object.keys(ruleDetails)).toEqual(['chatId']);
+  });
+
   it('keeps an empty comparison and tells it from an absent one', async () => {
     const { server } = createServer({
       rules: [
@@ -125,6 +149,24 @@ describe('changeRule', () => {
     const { server, getSent } = createServer({ rules: [makeRule({ details: ruleDetails })] });
     await changeRule(server, 1, switchOff);
     expect(getSent('put', 'hideSecrets')).toEqual([]);
+  });
+
+  it('switches a rule with an object in place of a secret', async () => {
+    const ruleDetails = { apiKey: { toString: 1 }, chatId: 5 };
+    const { server, getSent } = createServer({ rules: [{ ...makeRule(), ruleDetails } as any] });
+    await changeRule(server, 1, switchOff);
+    expect(getSent('put', 'hideSecrets')).toEqual([{ chatId: 5 }]);
+    expect(getSent('put', 'notification')).toMatchObject([{ enabled: false }]);
+  });
+
+  it('gives no copy of a rule a prototype from its settings', async () => {
+    const ruleDetails = JSON.parse('{"__proto__":{"automatic":true},"chatId":"enc:5"}');
+    const { server } = createServer({ rules: [{ ...makeRule(), ruleDetails }] });
+    await changeRule(server, 1, (rule) => {
+      expect(Object.keys(rule.ruleDetails)).toEqual(['chatId']);
+      return rule;
+    });
+    expect.assertions(1);
   });
 
   it('changes a rule that has no settings yet', async () => {

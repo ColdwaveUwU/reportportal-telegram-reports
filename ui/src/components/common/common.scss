@@ -118,8 +118,15 @@ select.input {
   margin-top: 24px;
 }
 
+/* The buttons that do not fit go to the next line. */
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
 .button {
-  margin-right: 12px;
   padding: 8px 20px;
   border: 1px solid #00829b;
   border-radius: 3px;

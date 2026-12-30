@@ -1,6 +1,7 @@
 import common from '../common/common.scss';
 import { useRights } from '../common/rights';
 import { ExtensionProps, Portal } from '../types';
+import { AssistantHelp } from './assistantHelp';
 import { RuleEditor } from './form/ruleEditor';
 import { ProjectSwitch, useProjectSwitch } from './projectSwitch';
 import { RuleRow } from './ruleRow';
@@ -115,6 +116,11 @@ const ProjectSettings = ({ portal, selectors, actions }: ProjectSettingsProps) =
         >
           Add a rule
         </button>
+      )}
+      {rules && canEdit && (
+        <div className={styles.help}>
+          <AssistantHelp portal={portal} />
+        </div>
       )}
     </div>
   );

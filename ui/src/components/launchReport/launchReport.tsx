@@ -6,6 +6,7 @@ import { useRights } from '../common/rights';
 import { RulePreview } from '../common/rulePreview';
 import { useLatestAnswer } from '../common/useLatestAnswer';
 import { isLaunchOfRule } from '../rules/launches';
+import { describeOptions } from '../rules/options';
 import { hasPassedMessage } from '../rules/ruleSettings';
 import { Launch, Rule } from '../rules/types';
 import { ExtensionProps } from '../types';
@@ -83,6 +84,9 @@ export const LaunchReport = ({
     };
   };
 
+  /** The sender may not be the one who wrote the rule, so buttons and the like must be in sight. */
+  const options = describeOptions(rule?.ruleDetails.telegramOptions);
+
   const describeChoice = () => {
     if (error) {
       return 'The rules are not loaded';
@@ -147,6 +151,9 @@ export const LaunchReport = ({
                   senders={getSenders(rule)}
                   question={ruleId}
                 />
+              )}
+              {options && (
+                <p className={`${common.note} ${styles.options}`}>Also sent: {options}</p>
               )}
               <div className={styles.close}>
                 <button

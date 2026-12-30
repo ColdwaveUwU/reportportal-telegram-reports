@@ -1,14 +1,13 @@
+/* On a narrow page the form, the preview and the buttons go one under another. */
 .editor {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 32px;
+  flex-direction: column;
+  gap: 16px;
 }
 
+/* Its parts stand in the editor by themselves, so the buttons can stay in sight along the whole page. */
 .column {
-  flex: 1 1 100%;
-  min-width: 0;
-  max-width: 640px;
+  display: contents;
 }
 
 .fields {
@@ -18,11 +17,25 @@
   border: 0;
 }
 
-/* The menus of ReportPortal take 409px. From this width on, the form and the preview fit side by
-   side. */
-@media (min-width: 1280px) {
-  .column {
-    flex-basis: 340px;
+.preview {
+  display: block;
+  min-width: 0;
+}
+
+/* From this width on, the form and the preview fit side by side. */
+@container (min-width: 760px) {
+  .editor {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 32px;
+  }
+
+  .column,
+  .preview {
+    display: block;
+    flex: 1 1 340px;
+    min-width: 0;
+    max-width: 760px;
   }
 
   .preview {
@@ -30,6 +43,7 @@
     /* The settings page of ReportPortal has a sticky header of 90px. */
     top: 114px;
     box-sizing: border-box;
+    max-width: 640px;
     /* A long message scrolls inside the preview. */
     max-height: calc(100vh - 170px);
     /* Leaves room for the focus outline, which would be cut off. The margin keeps the preview
@@ -52,23 +66,33 @@
   }
 }
 
-/* Stays in sight under a long tab. A low window has no room for it. */
-@media (min-height: 700px) {
+/* Stays in sight under a long tab, and on a narrow page under the preview too. A low window has no room for it. */
+@media (min-height: 560px) {
   .end {
     position: sticky;
     bottom: 0;
     z-index: 1;
+    order: 1;
     /* An error of the server may be long. */
-    max-height: 30vh;
+    max-height: max(30vh, 240px);
     overflow-y: auto;
     box-shadow: 0 -4px 12px rgba(35, 39, 45, 0.06);
+  }
+
+  /* A short tab takes the whole window, so the buttons do not move from tab to tab. The rest of the window has the header of
+     ReportPortal, the title, the tabs and the buttons. */
+  @container (min-width: 760px) {
+    .fields {
+      min-height: calc(100vh - 310px);
+    }
   }
 }
 
 /* A field that gets the focus is not left under the header of ReportPortal or under the buttons. */
 .fields :is(input, select, textarea, button, summary),
-.fields [role='tabpanel'] > div {
-  scroll-margin: 114px 0 130px;
+.fields [role='tabpanel'] > div,
+.preview :is(a, button, select) {
+  scroll-margin: 114px 0 160px;
 }
 
 .title {
@@ -92,7 +116,7 @@
 
 .question {
   box-sizing: border-box;
-  max-width: 560px;
+  max-width: min(560px, calc(100vw - 32px));
   margin: auto;
   padding: 24px 28px;
   border: 0;
@@ -113,10 +137,7 @@
   }
 }
 
-/* Goes under the buttons as a whole when there is no room beside them. */
 .unsaved {
-  display: inline-block;
-  margin-top: 8px;
   color: #6b7280;
 }
 
@@ -141,6 +162,13 @@
   /* A long word must not make one of the fields wider than the other. */
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
+}
+
+@container (max-width: 420px) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
 }
 
 .operator {

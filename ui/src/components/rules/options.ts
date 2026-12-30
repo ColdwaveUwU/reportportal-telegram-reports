@@ -37,3 +37,41 @@ export const formatOptions = (options: { [name: string]: unknown } = NO_OPTIONS)
   Object.entries(options).map(formatOption);
 
 export const parseOptions = (texts: string[]) => Object.fromEntries(texts.map(parseOption));
+
+type Fields = { [name: string]: unknown };
+
+const isFields = (value: unknown): value is Fields =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The caption of a button and the address it opens. Undefined if it is not a button. */
+const describeButton = (button: unknown) => {
+  if (!isFields(button) || typeof button.text !== 'string') {
+    return undefined;
+  }
+  const addresses = [button, button.web_app, button.login_url]
+    .map((place) => isFields(place) && place.url)
+    .filter((address) => typeof address === 'string');
+  return [`“${button.text}”`, ...addresses].join(' ');
+};
+
+/** Returns undefined if the markup is not a list of buttons. It is then shown as it is. */
+const describeButtons = (markup: unknown) => {
+  const rows = isFields(markup) && markup.inline_keyboard;
+  const buttons = Array.isArray(rows) ? rows.flat().map(describeButton) : [];
+  return buttons.length && buttons.every(Boolean)
+    ? `reply_markup: ${buttons.join(', ')}`
+    : undefined;
+};
+
+/** The server sets these fields itself, whatever the options say. */
+const SET_BY_SERVER = ['chat_id', 'text', 'parse_mode'];
+
+/** Tells people what goes to Telegram besides the text. Empty if there is nothing. */
+export const describeOptions = (options: Fields = NO_OPTIONS) =>
+  Object.entries(options)
+    .filter(([name]) => !SET_BY_SERVER.includes(name))
+    .map(
+      ([name, value]) =>
+        (name === 'reply_markup' && describeButtons(value)) || formatOption([name, value])
+    )
+    .join(', ');

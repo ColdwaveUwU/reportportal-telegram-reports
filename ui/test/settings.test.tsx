@@ -106,6 +106,15 @@ describe('the conditions of the rules', () => {
 });
 
 describe('a condition that could not be checked', () => {
+  it('has no warning, even if it is a word that every object has', async () => {
+    const portal = createReportPortal({
+      rules: [makeRule({ details: { condition: 'constructor' } })],
+    });
+    portal.control.fails = ({ url }) => (url.endsWith('previewMessage') ? 'No answer' : '');
+    await openSettings(portal);
+    expect(screen.queryByText(/^The condition is not understood/)).toBeNull();
+  });
+
   it('is checked again when the rules are read again', async () => {
     const portal = createReportPortal({
       rules: [makeRule({ details: { condition: '{number} > broken' } })],

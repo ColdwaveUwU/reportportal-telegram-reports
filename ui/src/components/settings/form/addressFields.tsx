@@ -35,19 +35,26 @@ interface TokenFieldProps {
 }
 
 const TokenField = ({ lib, form, tokenSource }: TokenFieldProps) => {
-  const { useState } = lib.React;
+  const { useEffect, useState } = lib.React;
   const [isShown, setShown] = useState(false);
   const { apiKey = '' } = form.details;
   const { apiKey: saved } = form.saved.ruleDetails;
   /** A saved token is encrypted and never shown. It is kept until the user types a new one. */
   const encrypted = isEncrypted(saved) ? saved : '';
+  /** "Show" is for the token that is being typed. The next one is hidden again. */
+  const isKept = isEncrypted(apiKey);
+  useEffect(() => {
+    if (isKept) {
+      setShown(false);
+    }
+  }, [isKept]);
   const isCopied = Boolean(tokenSource && apiKey) && apiKey === saved;
   const helpId = (form.saved.id ? !apiKey : !isCopied) ? 'telegram-token-help' : '';
   return (
     <TextField
       id="telegram-token"
       label="Bot token"
-      value={isEncrypted(apiKey) ? '' : apiKey}
+      value={isKept ? '' : apiKey}
       mistake={form.mistakes.apiKey}
       helpId={helpId}
       input={{
@@ -57,7 +64,7 @@ const TokenField = ({ lib, form, tokenSource }: TokenFieldProps) => {
       }}
       onChange={(value) => form.changeDetails({ apiKey: value || encrypted })}
     >
-      {!isEncrypted(apiKey) && (
+      {!isKept && (
         <button type="button" className={shared.link} onClick={() => setShown(!isShown)}>
           {isShown ? 'Hide' : 'Show'}
         </button>

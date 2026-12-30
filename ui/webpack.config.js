@@ -37,6 +37,10 @@ const config = {
           'sass-loader',
         ],
       },
+      {
+        resourceQuery: /raw/,
+        type: 'asset/source',
+      },
     ],
   },
   resolve: {

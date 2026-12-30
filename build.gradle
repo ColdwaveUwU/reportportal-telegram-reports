@@ -38,7 +38,7 @@ node {
 
 npm_run_build {
     inputs.dir 'ui/src'
-    inputs.files 'ui/package.json', 'ui/package-lock.json', 'ui/webpack.config.js', 'ui/tsconfig.json'
+    inputs.files 'ui/package.json', 'ui/package-lock.json', 'ui/webpack.config.js', 'ui/tsconfig.json', 'docs/llms.txt'
     outputs.dir 'ui/build/public'
 }
 
@@ -46,7 +46,7 @@ npm_run_build {
 npm_run_test {
     inputs.files fileTree('ui') { include '*.json', '*.js', '*.mjs', '.eslintrc', '.eslintignore', '.prettierrc', 'src/**', 'test/**' }
     inputs.dir 'src/main/resources/message-template'
-    inputs.file 'src/test/resources/contract.json'
+    inputs.files 'src/test/resources/contract.json', 'docs/llms.txt'
     outputs.upToDateWhen { true }
 }
 
@@ -127,18 +127,11 @@ jar {
     }
 }
 
-/* The plugin file is published with a POM that names no dependencies: ReportPortal has them. */
+/*
+ * The plugin file is published with a POM that names no dependencies: ReportPortal has them. Gradle only writes the POM,
+ * the files are uploaded by .github/workflows/build.yml.
+ */
 publishing {
-    repositories {
-        maven {
-            name = 'GitHubPackages'
-            url = 'https://maven.pkg.github.com/coldwaveuwu/reportportal-telegram-reports'
-            credentials {
-                username = System.getenv('GITHUB_ACTOR')
-                password = System.getenv('GITHUB_TOKEN')
-            }
-        }
-    }
     publications {
         reports(MavenPublication) {
             artifact jar

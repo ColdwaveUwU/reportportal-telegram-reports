@@ -12,7 +12,14 @@ import {
   hasSameSettings,
   NAME_LIMIT,
 } from '../src/components/rules/rule';
-import { CONDITIONS, SEND_CASES } from '../src/components/rules/sendCase';
+import {
+  CONDITIONS,
+  findCondition,
+  findLabel,
+  getCheckedCondition,
+  leavesPassedOut,
+  SEND_CASES,
+} from '../src/components/rules/sendCase';
 import { Rule } from '../src/components/rules/types';
 import { makeLaunch, makeRule } from './reportPortal';
 
@@ -272,6 +279,13 @@ describe('options of Telegram', () => {
 describe('the choices of ReportPortal', () => {
   it('all have a condition to begin with', () => {
     expect(Object.keys(CONDITIONS).sort()).toEqual(Object.keys(SEND_CASES).sort());
+  });
+
+  it.each(['constructor', 'later'])('may be one the page does not know: %s', (sendCase) => {
+    expect(findLabel(sendCase)).toBeUndefined();
+    expect(findCondition(sendCase)).toBeUndefined();
+    expect(getCheckedCondition(makeRule({ sendCase }))).toBeUndefined();
+    expect(leavesPassedOut(makeRule({ sendCase }))).toBe(false);
   });
 
   it('are described with the launches of the rule', () => {

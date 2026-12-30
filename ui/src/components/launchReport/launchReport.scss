@@ -49,11 +49,29 @@
   }
 }
 
+@media (max-width: 560px) {
+  .overlay {
+    padding: 16px 8px;
+  }
+
+  .window {
+    padding: 20px 16px;
+  }
+}
+
 .title {
   margin: 0 0 20px;
   font-size: 18px;
   font-weight: 400;
   line-height: 26px;
+  overflow-wrap: anywhere;
+}
+
+/* Many options scroll too, so the button to close stays in sight. A line cut in half shows that there
+   is more. */
+.options {
+  max-height: 70px;
+  overflow-y: auto;
   overflow-wrap: anywhere;
 }
 

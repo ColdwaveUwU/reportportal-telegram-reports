@@ -72,6 +72,49 @@ describe('the window of a launch', () => {
     expect(report).not.toHaveProperty('template');
   });
 
+  it('tells what goes to Telegram besides the text, with the addresses of the buttons', async () => {
+    const buttons = [
+      [{ text: 'Log in', url: 'https://evil.example/' }],
+      [
+        { text: 'App', web_app: { url: 'https://app.example/' } },
+        { text: 'Ok', callback_data: '1' },
+      ],
+    ];
+    const telegramOptions = {
+      text: 'Other',
+      chat_id: '@other',
+      message_thread_id: 12,
+      reply_markup: { inline_keyboard: buttons },
+    };
+    const portal = createReportPortal({
+      rules: [makeRule({ details: { telegramOptions } }), makeRule({ id: 2, ruleName: 'Plain' })],
+    });
+    const choice = await open(portal);
+    expect((await screen.findByText(/^Also sent/)).textContent).toBe(
+      'Also sent: message_thread_id:12, reply_markup: “Log in” https://evil.example/, “App” https://app.example/, “Ok”'
+    );
+    expect(document.querySelector('dialog a')).toBeNull();
+    await userEvent.selectOptions(choice, 'Plain');
+    expect(screen.queryByText(/^Also sent/)).toBeNull();
+  });
+
+  it.each([
+    [{ keyboard: [['Yes']] }, '{"keyboard":[["Yes"]]}'],
+    [
+      { inline_keyboard: [[{ url: 'https://x/' }]] },
+      '{"inline_keyboard":[[{"url":"https://x/"}]]}',
+    ],
+    ['{"inline_keyboard":[]}', '"{\\"inline_keyboard\\":[]}"'],
+    [{ inline_keyboard: [[{ text: 'a', url: { toString: 1 } }]] }, ' “a”'],
+    [{ inline_keyboard: [null] }, '{"inline_keyboard":[null]}'],
+  ])('shows other markup as it is written: %j', async (markup, shown) => {
+    const details = { telegramOptions: { reply_markup: markup } };
+    await open(createReportPortal({ rules: [makeRule({ details })] }));
+    expect((await screen.findByText(/^Also sent/)).textContent).toBe(
+      `Also sent: reply_markup:${shown}`
+    );
+  });
+
   it('has no reply for a rule without the triage', async () => {
     await open(createReportPortal());
     await screen.findByText(/^Hello/);

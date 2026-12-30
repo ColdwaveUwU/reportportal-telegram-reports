@@ -38,6 +38,22 @@ describe('a rule that has just been created', () => {
     expect(portal.getSent('post', RULES)).toHaveLength(1);
   });
 
+  it('hides the next token, even when the saved one was shown', async () => {
+    await openSettings(createReportPortal());
+    await userEvent.click(getButton('Add a rule'));
+    await findField('Name');
+    setText('Name', 'New');
+    setText('Chat', '-1005');
+    setText('Bot token', '5:new');
+    await userEvent.click(getButton('Show'));
+    expect(getField('Bot token').type).toBe('text');
+    await userEvent.click(getButton('Create'));
+    await screen.findByText('The rule is saved');
+    setText('Bot token', '6:next');
+    expect(getField('Bot token').type).toBe('password');
+    expect(getButton('Show')).toBeTruthy();
+  });
+
   it('is changed by the next save, not created again', async () => {
     const portal = await createRule();
     await userEvent.click(getField('Auto-report'));

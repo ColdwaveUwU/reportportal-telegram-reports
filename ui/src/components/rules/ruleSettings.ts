@@ -20,11 +20,21 @@ interface Setting<Value> {
   hasDefault: boolean;
 }
 
-const toText = (value: unknown) => String(value);
-const toOptional = (value: unknown) => (String(value).trim() ? String(value) : undefined);
+/**
+ * Reads a saved value as a text. An object has no text of its own, and String({ toString: 1 }) even
+ * throws an error. So an object counts as absent, and one broken rule does not hide the others.
+ */
+export const toText = (value: unknown) => (typeof value === 'object' ? undefined : String(value));
+const toOptional = (value: unknown) => {
+  const text = toText(value);
+  return text?.trim() ? text : undefined;
+};
 const toSwitch = (value: unknown): boolean | undefined =>
-  String(value).trim() === 'true' || undefined;
-const toKeys = (value: unknown) => (Array.isArray(value) ? value.map(String) : undefined);
+  toText(value)?.trim() === 'true' || undefined;
+const toKeys = (value: unknown) =>
+  Array.isArray(value)
+    ? value.map(toText).filter((key): key is string => key !== undefined)
+    : undefined;
 const toOptions = (value: unknown) =>
   typeof value === 'object' && !Array.isArray(value)
     ? (value as { [name: string]: unknown })
@@ -139,6 +149,13 @@ const pick = (
 
 /** Whether the server has encrypted the value. */
 export const isEncrypted = (value = '') => value.startsWith('enc:');
+
+/**
+ * Removes a setting named "__proto__". JSON can have it, but a spread would make it the prototype of
+ * the copy. The page would then read, and send, a text that it does not show.
+ */
+export const dropPrototype = (details: RuleDetails): RuleDetails =>
+  Object.fromEntries(Object.entries(details).filter(([name]) => name !== '__proto__'));
 
 /**
  * Converts the settings of a saved rule for the form. The chat is always present, but it can be

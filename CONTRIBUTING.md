@@ -117,7 +117,15 @@ guides have the same lines in the same order.
 The version is the Git tag. No file contains it, so there is nothing to edit.
 
 To release, create a tag such as `1.0.3` on a commit and push it: GitHub builds the plugin with this version and publishes the
-package. If you move the tag to another commit, GitHub replaces the package.
+package. If you move the tag to another commit, GitHub replaces the package. Only a tag of three numbers is published.
+
+The workflow "Build" does it in two jobs. `build` builds the plugin, tests it and hands over the jar, the jar with the sources
+and the POM. `publish` uploads exactly these files. It is the only job that can change the packages, so it must not run Gradle,
+npm or anything from the repository. If it fails, run it again on the page Actions: it begins with deleting what is there of
+this version.
+
+The actions of the workflow are pinned to commits. To update one, take the commit of its new tag and change the comment too.
+With a new version of Gradle change `distributionSha256Sum` in `gradle/wrapper/gradle-wrapper.properties` as well.
 
 GitHub runs the checks for a pull request and for a tag. A push to `main` starts nothing, so that the same code is not built
 twice. To check a branch without a pull request, start the workflow "Build" by hand on the page Actions.

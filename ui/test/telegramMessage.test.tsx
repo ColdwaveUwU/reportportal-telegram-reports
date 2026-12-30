@@ -22,6 +22,12 @@ it('takes only the tags of Telegram and links of the web', () => {
   ]);
 });
 
+it('shows only the text of a tag named as something every object has', () => {
+  const message = draw('a<constructor>b</constructor>');
+  expect(message.textContent).toBe('ab');
+  expect(message.children).toHaveLength(0);
+});
+
 it.each([
   '<img src=x onerror="window.broken=1">',
   '<svg onload="window.broken=1"><a xlink:href="javascript:1">x</a></svg>',

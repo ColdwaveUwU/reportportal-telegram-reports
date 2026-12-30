@@ -78,7 +78,7 @@ export const ProjectSwitch = ({
       <div role="alert" className={styles.warning}>
         All the notifications of this project are switched off. Telegram works only together with
         them, so the others that have rules, such as e-mail, will be sent again too.
-        <div className={common.note}>
+        <div className={`${common.note} ${common.buttons}`}>
           <button
             type="button"
             className={`${common.button} ${shared.primary}`}

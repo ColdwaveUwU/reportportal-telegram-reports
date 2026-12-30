@@ -33,6 +33,31 @@ describe('the focus of the keyboard', () => {
     await expectFocus(() => screen.getByRole('group', { name: 'Rules' }));
   });
 
+  it('goes back to the button when Escape keeps the rule', async () => {
+    const portal = createReportPortal();
+    await openSettings(portal);
+    await press('Delete');
+    await expectFocus(() => screen.getByText('Delete the rule?'));
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByText('Delete the rule?')).toBeTruthy();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByText('Delete the rule?')).toBeNull();
+    await expectFocus(() => getButton('Delete'));
+    expect(portal.state.rules).toHaveLength(1);
+  });
+
+  it('leaves the question alone while Escape is pressed in the form of another rule', async () => {
+    await openSettings(
+      createReportPortal({ rules: [makeRule(), makeRule({ id: 2, ruleName: 'Web' })] })
+    );
+    await userEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
+    await userEvent.click(getButton('Edit'));
+    await findField('Name');
+    await userEvent.keyboard('{Escape}');
+    await press('Back to the rules');
+    expect(await screen.findByText('Delete the rule?')).toBeTruthy();
+  });
+
   it('goes into the form and back to the button of the same rule', async () => {
     const portal = createReportPortal({
       rules: [makeRule(), makeRule({ id: 2, ruleName: 'Web' })],

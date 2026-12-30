@@ -3,3 +3,9 @@ declare module '*.scss' {
   const content: { [className: string]: string };
   export = content;
 }
+
+/** The text of any file. */
+declare module '*?raw' {
+  const text: string;
+  export default text;
+}

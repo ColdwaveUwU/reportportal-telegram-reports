@@ -1,5 +1,10 @@
 /* Styles for both the list of rules and the form. ReportPortal gives the page its margins. */
 .page {
+  /* The menus of ReportPortal take a part of the window, so the layout goes by the width of the page itself. */
+  container-type: inline-size;
+  /* For a parent that is as wide as its content: without it the page would have no width there. */
+  contain-intrinsic-inline-size: 960px;
+  width: 100%;
   color: #3f3f3f;
   /* As in the other settings of ReportPortal. */
   font: 13px/20px Roboto, Arial, sans-serif;

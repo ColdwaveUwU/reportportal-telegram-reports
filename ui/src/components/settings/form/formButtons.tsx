@@ -22,31 +22,33 @@ export const FormButtons = ({ form, onLeave }: FormButtonsProps) => {
           {error}
         </p>
       )}
-      <button
-        type="button"
-        className={`${common.button} ${shared.primary}`}
-        disabled={!canSave}
-        aria-disabled={busy}
-        onMouseDown={keepInPlace}
-        onClick={({ currentTarget }) => {
-          currentTarget.focus();
-          if (!busy) {
-            save();
-          }
-        }}
-      >
-        {saved.id ? 'Save' : 'Create'}
-      </button>
-      <button
-        type="button"
-        className={common.button}
-        disabled={busy}
-        onMouseDown={keepInPlace}
-        onClick={onLeave}
-      >
-        Back to the rules
-      </button>
-      {isDirty && <span className={styles.unsaved}>Unsaved changes</span>}
+      <div className={common.buttons}>
+        <button
+          type="button"
+          className={`${common.button} ${shared.primary}`}
+          disabled={!canSave}
+          aria-disabled={busy}
+          onMouseDown={keepInPlace}
+          onClick={({ currentTarget }) => {
+            currentTarget.focus();
+            if (!busy) {
+              save();
+            }
+          }}
+        >
+          {saved.id ? 'Save' : 'Create'}
+        </button>
+        <button
+          type="button"
+          className={common.button}
+          disabled={busy}
+          onMouseDown={keepInPlace}
+          onClick={onLeave}
+        >
+          Back to the rules
+        </button>
+        {isDirty && <span className={styles.unsaved}>Unsaved changes</span>}
+      </div>
     </>
   );
 };

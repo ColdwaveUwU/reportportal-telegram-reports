@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { CONDITIONS } from '../src/components/rules/sendCase';
 import { MISTAKE_DELAY } from '../src/components/settings/form/useRuleForm';
@@ -27,20 +27,44 @@ const openNew = async () => {
 };
 
 describe('a mistake in a field', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('is told once the user stops typing, and goes away with the next letter', async () => {
     await openNew();
+    /** The middle of the pause is checked too, and on a busy computer the real clock may miss it. */
+    vi.useFakeTimers();
+    const pass = (time: number) => act(() => vi.advanceTimersByTime(time));
     setText('Chat', 'My team');
     expect(screen.queryByText(WRONG_CHAT)).toBeNull();
-    await waitOut(MISTAKE_DELAY / 2);
+    pass(MISTAKE_DELAY - 1);
     expect(screen.queryByText(WRONG_CHAT)).toBeNull();
-    await waitOut(MISTAKE_DELAY / 2);
+    pass(1);
     expect(screen.getByText(WRONG_CHAT)).toBeTruthy();
     expect(screen.queryByText(/^To My team/)).toBeNull();
     expect(getField('Chat').getAttribute('aria-invalid')).toBe('true');
     setText('Chat', '@');
     expect(screen.queryByText(WRONG_CHAT)).toBeNull();
     setText('Chat', '@team');
-    await waitOut(MISTAKE_DELAY);
+    pass(MISTAKE_DELAY);
+    expect(screen.queryByText(WRONG_CHAT)).toBeNull();
+  });
+
+  it('waits again when the user types on, even if the old text is back', async () => {
+    await openNew();
+    vi.useFakeTimers();
+    const pass = (time: number) => act(() => vi.advanceTimersByTime(time));
+    setText('Chat', 'My team');
+    pass(MISTAKE_DELAY - 1);
+    setText('Chat', 'My team!');
+    setText('Chat', 'My team');
+    pass(MISTAKE_DELAY - 1);
+    expect(screen.queryByText(WRONG_CHAT)).toBeNull();
+    pass(1);
+    expect(screen.getByText(WRONG_CHAT)).toBeTruthy();
+    setText('Chat', '@');
+    setText('Chat', 'My team');
     expect(screen.queryByText(WRONG_CHAT)).toBeNull();
   });
 

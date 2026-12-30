@@ -1,7 +1,7 @@
 import { removeRule } from '../common/api';
 import { Portal } from '../types';
 import { Run } from './useAction';
-import { getPartId } from './useNextFocus';
+import { getPartId, LIST_ID } from './useNextFocus';
 import { RuleList } from './useRules';
 
 /** Deletes a rule after the user confirms it. Only one question is open at a time. */
@@ -11,7 +11,7 @@ export const useDeletion = (
   run: Run,
   focusNext: (id: string) => void
 ) => {
-  const { useState } = portal.lib.React;
+  const { useEffect, useState } = portal.lib.React;
   /** The rule that the open question is about. */
   const [askedId, setAskedId] = useState<number | undefined>();
 
@@ -24,6 +24,17 @@ export const useDeletion = (
     focusNext(getPartId('delete', id));
     setAskedId(undefined);
   };
+
+  /** Escape is the same as "Keep". While a rule is open, the form replaces the list with the question. */
+  useEffect(() => {
+    const onKeyDown = ({ key }: KeyboardEvent) => {
+      if (key === 'Escape' && askedId !== undefined && document.getElementById(LIST_ID)) {
+        keep(askedId);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  });
 
   const remove = (id: number) => {
     focusNext(getPartId('question', id));

@@ -1,6 +1,13 @@
 import { PLUGIN } from '../rules/plugin';
 import { findRule } from '../rules/rule';
-import { getPreviewed, isEncrypted, RuleDetails, tidyDetails } from '../rules/ruleSettings';
+import {
+  dropPrototype,
+  getPreviewed,
+  isEncrypted,
+  RuleDetails,
+  tidyDetails,
+  toText,
+} from '../rules/ruleSettings';
 import { Rule } from '../rules/types';
 import { LaunchPage, Portal, Preview, SendResult } from '../types';
 import { getLaunchLink } from '../utils';
@@ -45,8 +52,12 @@ const tidyRules = (rules: Rule[]) =>
       ruleDetails: tidyDetails(rule.ruleDetails),
     }));
 
-const readRules = ({ utils: { fetch, URLS }, project }: Server) =>
-  fetch<Rule[]>(URLS.notification(project));
+/** The rules as they are saved. The page gets saved settings only here. */
+const readRules = async ({ utils: { fetch, URLS }, project }: Server) =>
+  (await fetch<Rule[]>(URLS.notification(project))).map((rule) => ({
+    ...rule,
+    ruleDetails: rule.ruleDetails && dropPrototype(rule.ruleDetails),
+  }));
 
 export const fetchRules = (server: Server) => readRules(server).then(tidyRules);
 
@@ -113,9 +124,10 @@ export const hideSecrets = (server: Server, rule: Rule) => {
  */
 const findPlainSecrets = (details: RuleDetails | null): Secrets =>
   Object.fromEntries(
-    Object.entries({ apiKey: details?.apiKey, chatId: details?.chatId }).filter(
-      ([, value]) => value && !isEncrypted(String(value).trim())
-    )
+    Object.entries({ apiKey: details?.apiKey, chatId: details?.chatId }).filter(([, value]) => {
+      const text = value && toText(value);
+      return text && !isEncrypted(text.trim());
+    })
   );
 
 /**

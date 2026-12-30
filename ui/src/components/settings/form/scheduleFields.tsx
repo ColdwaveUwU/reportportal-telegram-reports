@@ -1,6 +1,6 @@
 import common from '../../common/common.scss';
 import { isAutomatic } from '../../rules/ruleSettings';
-import { CONDITIONS, FAILED_TESTS, SEND_CASES } from '../../rules/sendCase';
+import { FAILED_TESTS, findCondition, SEND_CASES } from '../../rules/sendCase';
 import { Portal } from '../../types';
 import { getMistakeId } from '../../utils';
 import controls from '../controls/controls.scss';
@@ -110,7 +110,7 @@ export const ScheduleFields = ({
       form.changeDetails({ condition: FAILED_TESTS.condition });
     } else {
       form.changeDetails({
-        condition: isOwn ? condition ?? (CONDITIONS[rule.sendCase] || '') : undefined,
+        condition: isOwn ? condition ?? (findCondition(rule.sendCase) || '') : undefined,
       });
     }
     form.change({ sendCase: isOwn || sendCase === FAILED ? 'always' : sendCase });

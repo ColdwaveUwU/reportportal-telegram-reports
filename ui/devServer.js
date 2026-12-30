@@ -46,4 +46,4 @@ createServer(async ({ method, url }, response) => {
   } catch {
     response.writeHead(404, { ...HEADERS, 'Content-Length': 0 }).end();
   }
-}).listen(PORT, () => console.log(`Serving files from ${FOLDER} at http://localhost:${PORT}`));
+}).listen(PORT, 'localhost', () => console.log(`Serving files from ${FOLDER} at http://localhost:${PORT}`));

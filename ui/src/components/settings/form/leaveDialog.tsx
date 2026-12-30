@@ -50,27 +50,29 @@ export const LeaveDialog = ({ lib, form, leaving }: LeaveDialogProps) => {
       <p id="telegram-leave-text" className={common.field}>
         The changes to this rule are not saved. If you leave now, they will be lost.
       </p>
-      <button
-        type="button"
-        className={`${common.button} ${shared.primary}`}
-        disabled={!form.canSave}
-        onClick={saveAndLeave}
-      >
-        {form.saved.id ? 'Save and leave' : 'Create and leave'}
-      </button>
-      <button
-        type="button"
-        className={common.button}
-        onClick={() => {
-          stay(asked);
-          asked.go();
-        }}
-      >
-        Leave without saving
-      </button>
-      <button type="button" className={common.button} onClick={() => dialog.current?.close()}>
-        Stay
-      </button>
+      <div className={common.buttons}>
+        <button
+          type="button"
+          className={`${common.button} ${shared.primary}`}
+          disabled={!form.canSave}
+          onClick={saveAndLeave}
+        >
+          {form.saved.id ? 'Save and leave' : 'Create and leave'}
+        </button>
+        <button
+          type="button"
+          className={common.button}
+          onClick={() => {
+            stay(asked);
+            asked.go();
+          }}
+        >
+          Leave without saving
+        </button>
+        <button type="button" className={common.button} onClick={() => dialog.current?.close()}>
+          Stay
+        </button>
+      </div>
     </dialog>
   );
 };

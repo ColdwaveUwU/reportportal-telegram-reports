@@ -1,4 +1,4 @@
-import { SEND_CASES } from '../rules/sendCase';
+import { findLabel } from '../rules/sendCase';
 import { Portal } from '../types';
 
 /**
@@ -7,13 +7,15 @@ import { Portal } from '../types';
  */
 export const useSendCases = ({ useIntl }: Portal['lib']) => {
   const { formatMessage } = useIntl();
-  return (sendCase: string) =>
-    SEND_CASES[sendCase]
+  return (sendCase: string) => {
+    const label = findLabel(sendCase);
+    return label
       ? formatMessage({
           id: `AddEditNotificationCaseModal.dropdownValue${sendCase[0].toUpperCase()}${sendCase.slice(
             1
           )}`,
-          defaultMessage: SEND_CASES[sendCase],
+          defaultMessage: label,
         })
       : sendCase;
+  };
 };
