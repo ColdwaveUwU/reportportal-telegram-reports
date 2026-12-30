@@ -221,7 +221,7 @@ cd reportportal-telegram-reports
 </ol>
 <p>В <b>Project Settings → Notifications</b> тоже есть блок Telegram с тем же переключателем и теми же правилами, но без чата, токена бота, <b>Auto-report</b>, сообщения и предпросмотра. У правила, добавленного там, нет ни чата, ни токена, и оно ничего не отправит, пока вы не впишете их на вкладке Telegram. Пока вы его не закончите, ReportPortal не добавит там второе, которое отличается от него только названием. А копия, сделанная там, сразу отправляет в тот же чат, если у исходного правила включён <b>Auto-report</b>. В проекте, созданном после установки плагина, эта страница может показывать переключатель выключенным, хотя сообщения отправляются.</p>
 <figure>
-  <img src="../images/rules.ru.png" width="836" height="404" loading="lazy" alt="Вкладка Telegram: общая галочка, три правила с галочками Active и Auto-report, кнопками Edit, Copy и Delete, кнопка Add a rule">
+  <img src="../images/rules.ru.png" width="836" height="448" loading="lazy" alt="Вкладка Telegram: общая галочка, три правила с галочками Active и Auto-report, кнопками Edit, Copy и Delete, кнопка Add a rule">
   <figcaption>Вкладка Telegram. <b>Active</b> включает и выключает правило целиком, <b>Auto-report</b> — только отправку после запусков. <b>Copy</b> открывает новое правило с теми же настройками: укажите в нём другой чат, запуски или сообщение.</figcaption>
 </figure>
 
@@ -244,7 +244,7 @@ cd reportportal-telegram-reports
 </tbody>
 </table>
 <figure>
-  <img src="../images/rule.ru.png" width="544" height="727" loading="lazy" alt="Вкладка Sending: Auto-report, условие, запуски и их атрибуты">
+  <img src="../images/rule.ru.png" width="544" height="706" loading="lazy" alt="Вкладка Sending: Auto-report, условие, запуски и их атрибуты">
   <figcaption>Вкладка <b>Sending</b>. Строка под условием говорит, подходит ли под него запуск из предпросмотра.</figcaption>
 </figure>
 
@@ -262,7 +262,7 @@ cd reportportal-telegram-reports
 
 <h3 id="more"><a href="#more">Дополнительные настройки: вкладка More</a></h3>
 <figure>
-  <img src="../images/more.png" width="544" height="479" loading="lazy" alt="Вкладка More: атрибуты для сравнения, пояс и язык дат, строка списка и параметры Telegram">
+  <img src="../images/more.png" width="544" height="458" loading="lazy" alt="Вкладка More: атрибуты для сравнения, пояс и язык дат, строка списка и параметры Telegram">
   <figcaption>Серый текст в пустом поле — значение по умолчанию, оно подходит большинству проектов. Здесь запуски сравниваются ещё и по двум атрибутам.</figcaption>
 </figure>
 <ul>
@@ -518,13 +518,13 @@ Nightly run on the release branch
 <p>Это удобно для проверки и после разбора падений: в сообщении будут те результаты, которые у запуска сейчас. При отправке вручную не учитываются ни условие, ни галочки правила и проекта.</p>
 <ul>
   <li><b>Из правила</b> (менеджеры проекта и администраторы): откройте его кнопкой <b>Edit</b>, выберите запуск в предпросмотре и нажмите <b>Send to the chat of the rule</b>. Уйдёт то, что сейчас в форме, сохранено оно или нет, поэтому любое изменение можно сначала попробовать.</li>
-  <li><b>Из списка запусков</b> (роль Member и выше): нажмите <b>Send to Telegram</b> у завершённого запуска. Первое подходящее правило уже выбрано, но можно взять и другое. Посмотрите на сообщение и нажмите <b>Send to the chat of the rule</b>.</li>
+  <li><b>Из списка запусков</b> (роль Member и выше): нажмите <b>Send to Telegram</b> у завершённого запуска. Первое подходящее правило уже выбрано, но можно взять и другое. Посмотрите на сообщение и нажмите <b>Send to the chat of the rule</b>. Если в правиле заданы параметры Telegram, например кнопки со ссылками, они перечислены под сообщением.</li>
 </ul>
 <figure>
   <img src="../images/report.ru.png" width="560" height="627" loading="lazy" alt="Окно запуска: выбор правила, кнопка отправки, надпись, что сообщение отправлено, и само сообщение">
   <figcaption>Окно, которое открывается из списка запусков, после отправки.</figcaption>
 </figure>
-<p>Отчёты можно отправлять и из скрипта: <a href="https://github.com/ColdwaveUwU/reportportal-telegram-reports#commands">команды описаны в README</a> (на английском). Настроить правила может и ИИ-ассистент: дайте ему <a href="../llms.txt">инструкцию для него</a>.</p>
+<p>Отчёты можно отправлять и из скрипта: <a href="https://github.com/ColdwaveUwU/reportportal-telegram-reports#commands">команды описаны в README</a> (на английском). Настроить правила может и ИИ-ассистент: под списком правил раскройте <b>Set up with an AI assistant</b>, нажмите <b>Copy the instructions</b> и вставьте текст в чат с ним. В нём уже есть адрес и проект, но нет ни ключа API, ни токена бота. Та же <a href="../llms.txt">инструкция без адреса</a> лежит здесь.</p>
 
 <h2 id="triage"><a href="#triage">Подключите разбор</a></h2>
 <p>С галочкой <b>Triage</b> чат видит начало и конец работы над запуском. В конце сообщения есть текст для копирования, с которого начинается разбор. Когда падения разобраны, об этом говорит ответ на то же сообщение. Само сообщение не меняется.</p>
@@ -536,14 +536,14 @@ Nightly run on the release branch
   <li>Добавьте в инструмент, который делает разбор, последний шаг — команду <code>sendReply</code>:</li>
 </ol>
 <pre><code>curl -X PUT https://rp.example/api/v1/plugin/PROJECT/telegram/common/sendReply \
-  -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \
+  --oauth2-bearer "$RP_API_KEY" -H "Content-Type: application/json" \
   -d '{"launchId": 128, "launchLink": "https://rp.example/ui/#PROJECT/launches/all/128"}'</code></pre>
 <figure>
-  <img src="../images/triage.ru.png" width="544" height="453" loading="lazy" alt="Вкладка Triage and reply: галочка Triage, текст для копирования с командой и ссылкой на запуск, готовые ответы">
+  <img src="../images/triage.ru.png" width="544" height="432" loading="lazy" alt="Вкладка Triage and reply: галочка Triage, текст для копирования с командой и ссылкой на запуск, готовые ответы">
   <figcaption>Часть правила о разборе.</figcaption>
 </figure>
 <p>Если разбирали вручную, отправьте ответ из списка запусков: нажмите <b>Send to Telegram</b> у запуска, затем <b>Send the reply</b>.</p>
-<p>Для команды нужен ключ API пользователя с ролью Member или выше. Отвечает в своём чате каждое включённое правило с <b>Triage</b>, которому подходит запуск, и в ответе те результаты, которые у запуска в этот момент. Если такого правила нет, ничего не отправляется, а команда отвечает <code>No enabled Telegram rule of the project with Triage on fits the launch</code>.</p>
+<p>Для команды нужен ключ API пользователя с ролью Member или выше, она берёт его из переменной окружения <code>RP_API_KEY</code>. Отвечает в своём чате каждое включённое правило с <b>Triage</b>, которому подходит запуск, и в ответе те результаты, которые у запуска в этот момент. Если такого правила нет, ничего не отправляется, а команда отвечает <code>No enabled Telegram rule of the project with Triage on fits the launch</code>. Отправляйте ответы по одному: сервер выполняет не больше четырёх отправок одновременно, а что не отправлено, названо в поле <code>failed</code> ответа.</p>
 <p>Ответ придёт обычным сообщением, если отвечать не на что: правило не сообщало об этом запуске или сообщило до включения <b>Triage</b> либо больше 90 дней назад, сообщение удалили, оно было пробой из формы с несохранёнными изменениями, или у правила теперь другой чат или бот. Чтобы находить свои сообщения, плагин создаёт в базе ReportPortal маленькую таблицу <code>telegram_message</code>, когда отправляет первое из них. Ни чатов, ни токенов в ней нет.</p>
 
 <h2 id="problems"><a href="#problems">Если сообщение не пришло</a></h2>
@@ -564,11 +564,11 @@ Nightly run on the release branch
 </ol>
 
 <h3 id="answers"><a href="#answers">Что означает ответ</a></h3>
-<p>Ответ выглядит так: <code>Not sent. Ночные прогоны: Telegram answered 400 {…}</code>. Найдите в таблице его номер и слова из <code>description</code>.</p>
+<p>Ответ выглядит так: <code>Not sent. Ночные прогоны: Telegram answered 400 Bad Request: chat not found</code>. Найдите в таблице его номер и последние слова.</p>
 <table class="answers">
 <thead><tr><th scope="col">Ответ</th><th scope="col">Что делать</th></tr></thead>
 <tbody>
-  <tr><td><code>401: the bot token is wrong or revoked</code><br><code>404 Not Found</code></td><td>Токен бота неверный или отозван. Скопируйте его у BotFather ещё раз.</td></tr>
+  <tr><td><code>401: the bot token is wrong or revoked</code><br><code>404 Not Found</code><br><code>The bot token is wrong</code></td><td>Токен бота неверный или отозван. Скопируйте его у BotFather ещё раз.</td></tr>
   <tr><td><code>400 chat not found</code></td><td>Проверьте <a href="#chat-id">id чата</a>, минус и <code>-100</code> в нём, и что бот есть в чате. В личном чате нажмите «Запустить».</td></tr>
   <tr><td><code>403 bot was kicked</code><br><code>403 bot is not a member</code></td><td>Снова добавьте бота в чат. В канале он должен быть администратором.</td></tr>
   <tr><td><code>400 group chat was upgraded to a supergroup chat</code></td><td>У группы новый id. Он назван в конце ответа: впишите его в правило. Участнику проекта id не показывается, его увидит менеджер, если отправит отчёт сам.</td></tr>
@@ -576,6 +576,7 @@ Nightly run on the release branch
   <tr><td><code>429 Too Many Requests</code></td><td>Telegram просит подождать и говорит, сколько секунд. Автоматическое сообщение подождёт и уйдёт само.</td></tr>
   <tr><td><code>Telegram is not reached</code></td><td>Сервер ReportPortal не может соединиться с Telegram. Откройте доступ или настройте <a href="#proxy">прокси</a>.</td></tr>
   <tr><td><code>Telegram has not answered</code><br><code>504 … the message may be in the chat</code></td><td>Сообщение уже могло дойти. Загляните в чат, прежде чем отправлять ещё раз.</td></tr>
+  <tr><td><code>Too many messages are being sent now</code><br><code>The time is over</code></td><td>Telegram отвечает медленно, или многие отправляют одновременно. Это сообщение не отправлено: повторите через минуту.</td></tr>
   <tr><td><code>The rule has no bot token</code><br><code>The rule has no chat</code></td><td>У правила, добавленного на странице Notifications, нет ни токена, ни чата. Откройте его на вкладке Telegram и впишите их.</td></tr>
   <tr><td><code>The bot token of the rule cannot be read</code><br><code>The chat of the rule cannot be read</code></td><td>Изменился ключ, которым шифрует ReportPortal. Введите токен и чат заново.</td></tr>
   <tr><td><b>Cannot be sent: …</b> в предпросмотре</td><td>Плагин называет, что не так: неизвестное значение, незакрытый тег, несуществующий часовой пояс. Пока вы это не исправите, кнопка отправки не работает. Автоматическое сообщение это не остановит: неизвестное значение придёт в чат как написано, в фигурных скобках, вместо неверной настройки сработает значение по умолчанию, а сломанный тег не примет Telegram.<br><code>the message is empty</code> не ошибка, если шаблону нечего сказать об этом запуске.</td></tr>

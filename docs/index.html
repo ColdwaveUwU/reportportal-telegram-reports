@@ -221,7 +221,7 @@ cd reportportal-telegram-reports
 </ol>
 <p><b>Project Settings → Notifications</b> has a Telegram block too, with the same switch and the same rules, but without the chat, the bot token, <b>Auto-report</b>, the message and the preview. A rule added there has no chat and no token and sends nothing until you enter them on the Telegram tab. Until you have finished it, ReportPortal refuses there a second rule that differs from it by the name alone. A duplicate made there sends to the same chat at once if its original has <b>Auto-report</b> on. In a project created after the plugin was installed, that page may show the switch off although messages are sent.</p>
 <figure>
-  <img src="images/rules.en.png" width="836" height="404" loading="lazy" alt="The Telegram tab: the main checkbox, three rules with the Active and Auto-report checkboxes and Edit, Copy and Delete, and the Add a rule button">
+  <img src="images/rules.en.png" width="836" height="448" loading="lazy" alt="The Telegram tab: the main checkbox, three rules with the Active and Auto-report checkboxes and Edit, Copy and Delete, and the Add a rule button">
   <figcaption>The Telegram tab. <b>Active</b> switches the whole rule, <b>Auto-report</b> only the sending after launches. <b>Copy</b> opens a new rule with the same settings: give it another chat, launches or message.</figcaption>
 </figure>
 
@@ -244,7 +244,7 @@ cd reportportal-telegram-reports
 </tbody>
 </table>
 <figure>
-  <img src="images/rule.en.png" width="544" height="727" loading="lazy" alt="The tab Sending of a rule: Auto-report, the condition, the launches and their attributes">
+  <img src="images/rule.en.png" width="544" height="706" loading="lazy" alt="The tab Sending of a rule: Auto-report, the condition, the launches and their attributes">
   <figcaption>The tab <b>Sending</b>. The line under the condition says whether the launch of the preview meets it.</figcaption>
 </figure>
 
@@ -262,7 +262,7 @@ cd reportportal-telegram-reports
 
 <h3 id="more"><a href="#more">The tab More</a></h3>
 <figure>
-  <img src="images/more.png" width="544" height="479" loading="lazy" alt="The tab More: the attributes to compare by, the zone and the language of dates, a line of the list and the options of Telegram">
+  <img src="images/more.png" width="544" height="458" loading="lazy" alt="The tab More: the attributes to compare by, the zone and the language of dates, a line of the list and the options of Telegram">
   <figcaption>The grey text in an empty field is the default, and it suits most projects. Here the launches are also compared by two attributes.</figcaption>
 </figure>
 <ul>
@@ -518,13 +518,13 @@ Nightly run on the release branch
 <p>This is useful for a check, and after you have sorted out the failures: the message has the results the launch has now. A report sent by hand does not look at the condition or at the checkboxes of the rule and of the project.</p>
 <ul>
   <li><b>From a rule</b> (project managers and administrators): open it with <b>Edit</b>, choose a launch in the preview and click <b>Send to the chat of the rule</b>. It is sent with everything the form has now, saved or not, so you can try any change first.</li>
-  <li><b>From the list of launches</b> (Member and above): click <b>Send to Telegram</b> at a finished launch. The first rule that fits it is already chosen, and you can choose another. Look at the message and click <b>Send to the chat of the rule</b>.</li>
+  <li><b>From the list of launches</b> (Member and above): click <b>Send to Telegram</b> at a finished launch. The first rule that fits it is already chosen, and you can choose another. Look at the message and click <b>Send to the chat of the rule</b>. If the rule has options of Telegram, such as buttons with links, they are listed under the message.</li>
 </ul>
 <figure>
   <img src="images/report.en.png" width="560" height="627" loading="lazy" alt="The window of a launch: the choice of a rule, the send button, the note that it is sent and the message">
   <figcaption>The window that opens from the list of launches, after sending.</figcaption>
 </figure>
-<p>Reports can also be sent from a script: see <a href="https://github.com/ColdwaveUwU/reportportal-telegram-reports#commands">the commands</a> in the README. An AI assistant can set up the rules too: give it <a href="llms.txt">its instructions</a>.</p>
+<p>Reports can also be sent from a script: see <a href="https://github.com/ColdwaveUwU/reportportal-telegram-reports#commands">the commands</a> in the README. An AI assistant can set up the rules too: under the list of rules open <b>Set up with an AI assistant</b>, press <b>Copy the instructions</b> and paste them into its chat. They have the address and the project, but no API key and no bot token. The same <a href="llms.txt">instructions without the address</a> are here.</p>
 
 <h2 id="triage"><a href="#triage">Connect the triage</a></h2>
 <p>With <b>Triage</b> on, the chat sees the beginning and the end of the work on a launch. The message ends with a text to copy, which starts the triage. When the failures are sorted out, a reply to this message says so. The message itself does not change.</p>
@@ -536,14 +536,14 @@ Nightly run on the release branch
   <li>Have the tool that does the triage run the command <code>sendReply</code> at the end:</li>
 </ol>
 <pre><code>curl -X PUT https://rp.example/api/v1/plugin/PROJECT/telegram/common/sendReply \
-  -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \
+  --oauth2-bearer "$RP_API_KEY" -H "Content-Type: application/json" \
   -d '{"launchId": 128, "launchLink": "https://rp.example/ui/#PROJECT/launches/all/128"}'</code></pre>
 <figure>
-  <img src="images/triage.en.png" width="544" height="453" loading="lazy" alt="The tab Triage and reply: the Triage checkbox, the text to copy with a command and the link of the launch, and the ready replies">
+  <img src="images/triage.en.png" width="544" height="432" loading="lazy" alt="The tab Triage and reply: the Triage checkbox, the text to copy with a command and the link of the launch, and the ready replies">
   <figcaption>The part of a rule about the triage.</figcaption>
 </figure>
 <p>After a triage by hand, send the reply from the list of launches: click <b>Send to Telegram</b> at the launch, then <b>Send the reply</b>.</p>
-<p>The command takes the API key of a user with the role of Member or above. Every enabled rule with <b>Triage</b> that fits the launch replies in its chat, with the results the launch has at that moment. If there is no such rule, nothing is sent, and the answer is <code>No enabled Telegram rule of the project with Triage on fits the launch</code>.</p>
+<p>The command takes the API key of a user with the role of Member or above from the environment variable <code>RP_API_KEY</code>. Every enabled rule with <b>Triage</b> that fits the launch replies in its chat, with the results the launch has at that moment. If there is no such rule, nothing is sent, and the answer is <code>No enabled Telegram rule of the project with Triage on fits the launch</code>. Send the replies one after another: a server sends for four commands at once, and what is not sent is in <code>failed</code> of the answer.</p>
 <p>The reply comes as an ordinary message if there is nothing to reply to: the rule has sent no message about this launch, or did it before <b>Triage</b> was on or more than 90 days ago, the message has been deleted, the message was a test from a form with unsaved changes, or the rule has another chat or bot now. To find its messages, the plugin makes a small table in the database of ReportPortal, <code>telegram_message</code>, when the first of them is sent. It has neither chats nor tokens.</p>
 
 <h2 id="problems"><a href="#problems">If a message has not come</a></h2>
@@ -564,11 +564,11 @@ Nightly run on the release branch
 </ol>
 
 <h3 id="answers"><a href="#answers">What the answer means</a></h3>
-<p>The answer looks like this: <code>Not sent. Nightly runs: Telegram answered 400 {…}</code>. Look for its number and the words of <code>description</code> in the table.</p>
+<p>The answer looks like this: <code>Not sent. Nightly runs: Telegram answered 400 Bad Request: chat not found</code>. Look for its number and its last words in the table.</p>
 <table class="answers">
 <thead><tr><th scope="col">Answer</th><th scope="col">What to do</th></tr></thead>
 <tbody>
-  <tr><td><code>401: the bot token is wrong or revoked</code><br><code>404 Not Found</code></td><td>Copy the bot token from BotFather again.</td></tr>
+  <tr><td><code>401: the bot token is wrong or revoked</code><br><code>404 Not Found</code><br><code>The bot token is wrong</code></td><td>Copy the bot token from BotFather again.</td></tr>
   <tr><td><code>400 chat not found</code></td><td>Check the <a href="#chat-id">chat ID</a>, its minus sign and <code>-100</code>, and that the bot is in the chat. In a private chat, press Start.</td></tr>
   <tr><td><code>403 bot was kicked</code><br><code>403 bot is not a member</code></td><td>Add the bot to the chat again. In a channel it has to be an administrator.</td></tr>
   <tr><td><code>400 group chat was upgraded to a supergroup chat</code></td><td>The group has a new ID. The end of the answer names it: put it in the rule. A member of the project is not told the ID; a manager who sends the report sees it.</td></tr>
@@ -576,6 +576,7 @@ Nightly run on the release branch
   <tr><td><code>429 Too Many Requests</code></td><td>Telegram asks to wait and says how many seconds. An automatic message waits and is sent again by itself.</td></tr>
   <tr><td><code>Telegram is not reached</code></td><td>The ReportPortal server has no connection to Telegram. Open the access or set up <a href="#proxy">a proxy</a>.</td></tr>
   <tr><td><code>Telegram has not answered</code><br><code>504 … the message may be in the chat</code></td><td>The message may be in the chat already. Look there before you send it again.</td></tr>
+  <tr><td><code>Too many messages are being sent now</code><br><code>The time is over</code></td><td>Telegram is slow, or many people send at once. This message is not sent: try again in a minute.</td></tr>
   <tr><td><code>The rule has no bot token</code><br><code>The rule has no chat</code></td><td>A rule added on the Notifications page has neither. Open it on the Telegram tab and enter both.</td></tr>
   <tr><td><code>The bot token of the rule cannot be read</code><br><code>The chat of the rule cannot be read</code></td><td>The key that ReportPortal encrypts with has changed. Enter the token and the chat again.</td></tr>
   <tr><td><b>Cannot be sent: …</b> in the preview</td><td>The plugin names what is wrong: an unknown value, a tag that is not closed, a time zone that does not exist. The button does not work until you correct it. The automatic message is not held back: an unknown value comes to the chat as written, in braces, a wrong setting gives way to its default, and a broken tag is refused by Telegram.<br><code>the message is empty</code> is no mistake if the template has nothing to say about this launch.</td></tr>

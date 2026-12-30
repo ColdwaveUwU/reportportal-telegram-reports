@@ -48,7 +48,7 @@ After `|` goes the way to write a value:
 | Written | Shown |
 | --- | --- |
 | `{startTime\|dd.MM.yyyy HH:mm Europe/Berlin}` | a time by a [pattern](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/format/DateTimeFormatter.html#patterns); a zone is a name or an offset, such as `CET` or `+03:00`, and without one it is that of the rule |
-| `{duration\|H:mm}` | a duration by its hours, minutes and seconds: `H`, `m`, `s`; words go in quotes: `H 'hours'` |
+| `{duration\|H:mm}` | a duration by its hours, minutes and seconds: `H`, `m`, `s`, minutes and seconds in one or two letters; words go in quotes: `H 'hours'` |
 | `{newFailures.list\|20}`, `{description\|200}`, `{passingRate\|0}` | at most so many tests (10 without it), letters (1970 without it) or digits after the point (1 without it) |
 | `{status\|PASSED=🟢\|FAILED=🔴\|*=⚪}`, `{attributes.branch\|release/*=release\|*=feature}` | a text in place of a value, `*` is anything |
 
@@ -56,7 +56,10 @@ After `|` goes the way to write a value:
 itself is written `&#123;`.
 
 A message longer than the 4096 characters Telegram takes is shortened: first `{newFailures.list}`, then long values such as
-the description. The preview says what and to what length.
+the description. The preview says what and to what length. A template that repeats long values so often that this does not
+help has the problem "the message is too long": it is not sent by hand, and an automatic report has the beginning of the
+message. A template or a condition that keeps the processor of the server busy for 5 seconds is stopped, and the preview says
+so: an ordinary one takes some milliseconds.
 
 ## Auto-report
 
@@ -95,7 +98,8 @@ To find its message again, the plugin keeps the number of it in a table of its o
 tokens, and a message is forgotten after 90 days. A reply comes as an ordinary message when there is nothing to reply to: the
 rule has sent no message about the launch, or sent it before "Triage" was on, to another chat or by another bot, or the
 message has been deleted from the chat, or it was a test by a rule that is not saved, or the command that sends it is not
-over yet, or the user of the database may not make a table.
+over yet, or the user of the database may not make a table. Version 1.0.9 and the earlier ones do not find the messages of a
+newer version, so after going back to them such a reply is an ordinary message.
 
 ## Conditions
 
@@ -119,24 +123,27 @@ met. A text the launch does not have is empty: `{attributes.branch} != main` is 
 letters are the same here, unlike the names of launches and the attributes of a rule. `2.4.0` is later than `2.4`.
 Beside a percent the difference of two numbers of tests is that of their parts: `{statistics$executions$failed} -
 {previous.statistics$executions$failed} > 5%` means five points more, and a plain number beside a written percent is a
-percent too: `100% - 5` is 95%. When the comparison with the previous launch fails, a condition with its values is met:
-an extra message is better than a lost one. A duration is counted in minutes. A message left with no text is not sent
-either, so `{#newFailures}...{/newFailures}` around the whole template sends it only when something new has failed.
+percent too: `100% - 5` is 95%. A condition has at most 20000 characters. When the comparison with the previous launch
+fails, a condition with its values is met: an extra message is better than a lost one. A duration is counted in minutes. A
+message left with no text is not sent either, so `{#newFailures}...{/newFailures}` around the whole template sends it only
+when something new has failed.
 
 ## Settings
 
 The tab "More" of a rule:
 
 - the attributes the previous launch has the same values of, such as `platform`. One with `?` is preferred, not required,
-  and the first of several is preferred most. A new rule has none: the launches have only the name in common. A rule without
-  this setting, made on the Notifications page or by an earlier version, has `platform`, `provider` and `version?`;
+  and the first of several is preferred most. The first 20 are used, more are a mistake. A new rule has none: the launches
+  have only the name in common. A rule without this setting, made on the Notifications page or by an earlier version, has
+  `platform`, `provider` and `version?`;
 - the time zone of dates, `Europe/Moscow` by default, and the language of the names of months and days, `en` by default;
 - a line of `{newFailures.list}`: HTML with `{name}` and `{link}` of a test, `• <a href="{link}">{name}</a>` by default;
 - any other fields of [sendMessage](https://core.telegram.org/bots/api#sendmessage): `disable_notification:true`,
   `message_thread_id:12`, `link_preview_options:{"is_disabled":true}`.
 
 A chat is a number or `@channel`. The environment variable `TELEGRAM_API_URL` of service-api sets another address of the Bot
-API, that of a proxy or of a server of your own.
+API, that of a proxy or of a server of your own. The address of a request has the bot token in it, so an address with
+`http://` sends the token and the messages over the network as plain text: use `https://` for any other computer.
 
 ### The bot token and the chat
 
@@ -146,8 +153,9 @@ of its integrations. A saved token is shown to nobody, a new one can only take i
 change the rules: project managers and administrators.
 
 - What the rules have as plain text is encrypted within a minute: after the plugin starts, and whenever such a value gets into
-  a rule later. Every user of the project could read an old token before that, so revoke it: send `/revoke` to BotFather and
-  enter the new one.
+  a rule later. Every user of the project could read such a token before that, and it may stay in the activity of the project
+  for good: the older request of ReportPortal, `PUT /api/v1/project/<project>/notification`, writes the rules there as they
+  are. So revoke it: send `/revoke` to BotFather and enter the new one. The log names the rule.
 - An earlier version of the plugin cannot read such rules. A server that still has it does not send, and after going back to
   it the tokens and the chats are to be entered again. So are they when the key of ReportPortal is lost: by default it is the
   file `secret-integration-salt` in its storage. An earlier version does not know "Auto-report" either: every enabled rule
@@ -162,11 +170,12 @@ A launch is reported at once, or after the auto-analysis when the project has it
 analysis ends, so the plugin looks at the defects: the analysis is over when no test is left to investigate, or when nothing
 has changed for 3 minutes. After 30 minutes the message is sent anyway.
 
-A message Telegram does not take now is sent again for up to 30 minutes: after the pause Telegram asks for (429), or after
-5 seconds and then longer ones when it is broken (5xx) or not reached. The messages of one chat keep their order. After any
-other error the message is given up, since it would fail again or may be in the chat already. The latter goes for a 504 too: a
-proxy answers so when it has not waited for Telegram. A message that waits goes by the rule as it is then: with its new chat,
-bot token and options, and nowhere when the rule or its "Auto-report" is switched off.
+A message Telegram does not take now is sent again for up to 30 minutes: after the pause Telegram asks for (429), or after 5
+seconds and then longer ones when it is broken (5xx) or not reached. The messages of one project keep their order in a chat,
+and those of different projects do not wait for each other. A request may take 40 seconds together with its answer. After any
+other error the message is given up, since it would fail again or may be in the chat already. The latter goes for a 504 too:
+a proxy answers so when it has not waited for Telegram. A message that waits goes by the rule as it is then: with its new
+chat, bot token and options, and nowhere when the rule or its "Auto-report" is switched off.
 
 When a launch is run again before its message is sent, one message comes after its new end. No message comes about a launch
 that is moved to the debug mode meanwhile. While the database of ReportPortal fails, the messages of a finished launch are
@@ -189,13 +198,15 @@ than 30 minutes ago: the wait begins again, the message is built anew, and the m
 order. When the plugin is stopped just before Telegram answers, that message may come twice. The same goes for a server
 that cannot reach the database for more than 3 minutes while another one can: the other one takes its launches over.
 
-To know what is reported, the plugin keeps a table of its own in the database of ReportPortal, `telegram_report`, for a
-day or two. Without the right to make a table it reports only what ReportPortal tells about. Version 1.0.6 and the ones
-before do not know the table: what they have reported is reported again when the newer one is back within 5 minutes.
-Launches that have ended before the first start, or while the plugin was away for more than 5 minutes, are not reported:
-another version may have done that. Until ReportPortal has told about some launch, the plugin does not know its address,
-and `{link}` is empty in a report it makes by itself. The log of service-api names every message that is not sent, or
-the launch when its messages are not built yet, and why.
+To know what is reported, the plugin keeps a table of its own in the database of ReportPortal, `telegram_report`, for a day
+or two. Without the right to make a table it reports only what ReportPortal tells about. Version 1.0.6 and the ones before do
+not know the table: what they have reported is reported again when the newer one is back within 5 minutes. Launches that have
+ended before the first start, or while the plugin was away for more than 5 minutes, are not reported: another version may
+have done that. The plugin learns the address of ReportPortal for each project, from the launches of this project
+ReportPortal tells about. Before the first of them `{link}` is empty in a report the plugin makes by itself. After an update
+from 1.0.9 or an earlier version it learns the addresses anew, so the reports of the launches that ended or waited during the
+update have no links. The log of service-api names every message that is not sent, or the launch when its messages are not
+built yet, and why.
 
 ### The Notifications page
 
@@ -210,8 +221,8 @@ seen and changed besides what ReportPortal has in every rule. The rest of a rule
   before you add another for the same launches.
 - A duplicate keeps the chat, the bot token, the message and the "Auto-report" of its original: with that on it sends to the
   same chat at once.
-- A condition takes the place of "In case", which is not checked then. One that is not understood sends always. The Telegram
-  tab names the mistake under a rule with "Auto-report" and does not switch it on in a rule without.
+- A condition takes the place of "In case", which is not checked then. One that is not understood, or is too long, sends
+  always. The Telegram tab names the mistake under a rule with "Auto-report" and does not switch it on in a rule without.
 
 ## Commands
 
@@ -221,25 +232,32 @@ seen and changed besides what ReportPortal has in every rule. The rest of a rule
   `timeZone`, `language`, `failureLine`, `passedTemplate`, `triage`, `triageText`, `triageReply`. Returns the `message` with
   its `length` and the `limit` of Telegram, the `problems` it cannot be sent with, the `notes` about what is shortened or not
   compared, `isDue` - whether the condition is met - or a `conditionProblem`, the `values` a template can show, the
-  `settings` in effect, the `defaultTemplate` and the `defaultReply`. With `"reply": true` the message is the reply after the triage. Without a `launchId`
-  it only checks the settings. An operator is shown no launch of the debug mode;
+  `settings` in effect, the `defaultTemplate` and the `defaultReply`. With `"reply": true` the message is the reply after the
+  triage. Without a `launchId` it only checks the settings. A `launchLink` has at most 2048 characters here and in the other
+  commands. An operator is shown no launch of the debug mode;
 - `sendReport` - `launchId`, optional `ruleId`, `text`, `template`, `launchLink`, `preview`: sends the report to the chosen
-  rule, or to every enabled rule of these launches and attributes, whatever its "Auto-report" and "When to send" are. A `text`
-  is sent in place of the whole message of the rule, a `template` keeps the text to copy of its "Triage", if the message has
-  one. The rules whose message could not be sent are in `failed` with the reasons, and nothing is sent again by itself. With `preview` it only
-  returns the messages with their chats; those who may not change the rules get `hidden` and a mark that changes with the chat.
-  For members of the project and above. A `draft` tries a rule that is not saved, in place of the saved ones: it has a
-  `ruleName` and `ruleDetails`, as a rule has them. Nothing is stored, so nothing can reply to its message later. It is for
-  those who may change the rules;
+  rule, or to every enabled rule of these launches and attributes, whatever its "Auto-report" and "When to send" are. A
+  `text` is sent in place of the whole message of the rule, a `template` keeps the text to copy of its "Triage", if the
+  message has one. The rules whose message could not be sent are in `failed` with the reasons, and nothing is sent again by
+  itself. With `preview` it only returns the messages with their chats; those who may not change the rules get `hidden` and a
+  mark that changes with the chat. For members of the project and above. The rule chosen by `ruleId` sends also when it is
+  switched off. Four commands of all the users send at once on a server, a few more wait up to 5 seconds for their turn, and
+  one has 40 seconds for all its rules. What is not sent then is in `failed` too: repeat it with the `ruleId` of each of
+  these rules, because without one the command sends to the others again. The log names who has sent what by hand. A `draft`
+  tries a rule that is not saved, in place of the saved ones: it has a `ruleName` and `ruleDetails`, as a rule has them.
+  Nothing is stored, so nothing can reply to its message later. It is for those who may change the rules;
 - `sendReply` - the same parameters without `template`: tells that the triage of the launch is done, in reply to the message
   about it. Only the rules with "Triage" on do that: the chosen one, or every enabled rule of these launches and attributes.
   A `text` takes the place of the reply of the rule. Call it once, when the marks of the launch are final;
 - `hideSecrets` - `apiKey`, `chatId`: returns them encrypted for a rule of this project. Do it before a rule is saved through
-  the API: a plain value works too, but the users of the project can read it for up to a minute. For project managers and
-  administrators;
+  the API: a plain value works too, but the users of the project can read it for up to a minute, and
+  [longer](#the-bot-token-and-the-chat) in the activity. A token that does not look like `1234567890:AAE-x_1` is refused. For
+  project managers and administrators;
 - `showChats` - `chatIds`, encrypted as the rules have them: returns the `chats` by these values. For the same users.
 
-To let an AI assistant or a script set up the rules, give it [docs/llms.txt](docs/llms.txt): the steps with examples.
+To let an AI assistant set up the rules, press "Copy the instructions" under the list of rules, in "Set up with an AI
+assistant", and paste them into its chat: they have the address and the project, but no secrets. The same steps for any
+ReportPortal are in [docs/llms.txt](docs/llms.txt).
 
 ## Build
 
