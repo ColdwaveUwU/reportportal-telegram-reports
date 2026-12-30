@@ -103,6 +103,7 @@ condition has the same values:
 | `{statistics$defects$product_bug$total} > 10%` | more than 10% of all the tests of the launch are product bugs |
 | `{statistics$executions$failed} > {previous.statistics$executions$failed} * 150%` | there are one and a half times more failures than before; there are also `+`, `-`, `/` |
 | `{duration} / {previous.duration} > 150%` | the same of the time the launch took |
+| `{startTime} > 2026-12-24T22:00` | the launch began later; a time is compared in the zone of the rule, as the message shows it |
 | `{attributes.branch} = release/*` | one of the values of the attribute is like this, `*` is anything; a text with spaces goes in quotes |
 | `{attributes.version} >= 10.1` | the version is; an attribute is always a text, so 10.10 is neither 10.1 nor less than 10.9 |
 | `not {previous.number}` | the value is empty, zero or false |
@@ -121,7 +122,7 @@ The tab "More" of a rule:
   this setting, made on the Notifications page or by an earlier version, has `platform`, `provider` and `version?`;
 - how long the auto-analysis has to be quiet, 3 minutes by default, and how long to wait for it at most, 30 minutes; 0 is not
   to wait;
-- the time zone of dates, UTC by default, and the language of the names of months and days, `en` by default;
+- the time zone of dates, `Europe/Moscow` by default, and the language of the names of months and days, `en` by default;
 - a line of `{newFailures.list}`: HTML with `{name}` and `{link}` of a test, `• <a href="{link}">{name}</a>` by default;
 - any other fields of [sendMessage](https://core.telegram.org/bots/api#sendmessage): `disable_notification:true`,
   `message_thread_id:12`, `link_preview_options:{"is_disabled":true}`.

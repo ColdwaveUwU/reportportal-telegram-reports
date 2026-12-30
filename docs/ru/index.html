@@ -269,7 +269,7 @@ cd reportportal-telegram-reports
   <li><b>Compare with the previous launch of the same.</b> В новом правиле предыдущий запуск — это последний с тем же именем. Если запуски с одним именем идут на разных платформах или ветках, добавьте такой атрибут: тогда у предыдущего запуска будет то же его значение. Атрибут с <code>?</code> желателен, но не обязателен. Учитываются только запуски, которые завершились как passed или failed: остановленные и прерванные пропускаются. Правило, созданное на странице Notifications или прежней версией плагина, сравнивает по <code>platform</code>, <code>provider</code> и <code>version?</code>, пока вы это не поменяете.</li>
   <li><b>Send when auto-analysis is quiet for, minutes.</b> Сообщение уходит, когда дефекты запуска не меняются столько минут или когда не осталось неразобранных тестов. <code>0</code> — не ждать.</li>
   <li><b>Wait for it at most, minutes.</b> По истечении этого времени сообщение уйдёт в любом случае.</li>
-  <li><b>Time zone of dates.</b> Часовой пояс дат: имя, например <code>Europe/Moscow</code>, или смещение, например <code>+03:00</code>.</li>
+  <li><b>Time zone of dates.</b> Часовой пояс дат: имя, например <code>Europe/Berlin</code> или <code>UTC</code>, либо смещение, например <code>+05:00</code>. Пустое поле означает московское время.</li>
   <li><b>Language of months and days.</b> Язык названий месяцев и дней в шаблонах вроде <code>{startTime|d MMMM}</code>. Для русского впишите <code>ru</code>.</li>
   <li><b>One line of {newFailures.list}.</b> Как выглядит тест в списке новых падений: HTML с <code>{name}</code> и <code>{link}</code>.</li>
   <li><b>Options of Telegram.</b> Любые поля метода <a href="https://core.telegram.org/bots/api#sendmessage">sendMessage</a>: <code>disable_notification:true</code> отправляет без звука, <code>message_thread_id:12</code> — в тему группы, <code>link_preview_options:{"is_disabled":true}</code> убирает превью ссылки.</li>
@@ -417,7 +417,7 @@ branch:release/2.4; platform:linux; version:2.4.0
 <thead><tr><th scope="col">В шаблоне</th><th scope="col">В сообщении</th><th scope="col">Что это</th></tr></thead>
 <tbody>
   <tr><td><code>{startTime|dd.MM.yyyy HH:mm Europe/Berlin}</code></td><td>24.12.2026 20:50</td><td>время по шаблону; если пояса нет, берётся <a href="#more">пояс правила</a></td></tr>
-  <tr><td><code>{startTime|d MMMM, HH:mm}</code></td><td>24 December, 19:50</td><td>месяц словом, на <a href="#more">языке правила</a></td></tr>
+  <tr><td><code>{startTime|d MMMM, HH:mm}</code></td><td>24 December, 22:50</td><td>месяц словом, на <a href="#more">языке правила</a></td></tr>
   <tr><td><code>{duration|H:mm}</code></td><td>1:27</td><td>часы и минуты</td></tr>
   <tr><td><code>{passingRate|0}</code></td><td>97%</td><td>знаков после запятой, округление всегда вниз</td></tr>
   <tr><td><code>{description|12}</code></td><td>Nightly run…</td><td>не больше стольких символов, без числа — 1970</td></tr>
@@ -452,10 +452,10 @@ branch:release/2.4; platform:linux; version:2.4.0
 <span class="link">Desktop Tests#35</span>
 
 <b>Start time:</b>
-2026-12-24T19:50:57Z
+2026-12-24T22:50:57+03:00
 
 <b>Finish time:</b>
-2026-12-24T21:18:03Z
+2026-12-25T00:18:03+03:00
 
 <b>ID:</b>
 128
@@ -505,6 +505,7 @@ Nightly run on the release branch
   <tr><td><code>{duration} / {previous.duration} &gt; 120%</code></td><td>он шёл более чем на 20% дольше прошлого</td><td><span class="yes">отправит</span></td></tr>
   <tr><td><code>{attributes.branch} = release/*</code></td><td>ветка начинается с <code>release/</code>, <code>*</code> — любой текст</td><td><span class="yes">отправит</span></td></tr>
   <tr><td><code>{attributes.version} &gt;= 2.10</code></td><td>версия 2.10 или новее; 2.4 считается более ранней, чем 2.10</td><td><span class="no">не отправит</span></td></tr>
+  <tr><td><code>{startTime} &gt; 2026-12-24T22:00</code></td><td>запуск начался позже; время берётся в <a href="#more">поясе правила</a>, как в сообщении</td><td><span class="yes">отправит</span></td></tr>
   <tr><td><code>{name} = &quot;Desktop Tests&quot;</code></td><td>имя именно такое; текст с пробелами берут в кавычки</td><td><span class="yes">отправит</span></td></tr>
   <tr><td><code>({statistics$executions$failed} &gt; 100 or {newFailures} &gt; 0) and {attributes.branch} = release/*</code></td><td>скобки задают порядок</td><td><span class="yes">отправит</span></td></tr>
   <tr><td><code>{newFailures} &gt; 0 and not {attributes.branch} = feature/*</code></td><td>упало что-то новое, и не в ветке <code>feature/</code></td><td><span class="yes">отправит</span></td></tr>

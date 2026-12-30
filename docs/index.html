@@ -269,7 +269,7 @@ cd reportportal-telegram-reports
   <li><b>Compare with the previous launch of the same.</b> In a new rule the previous launch is the latest one with the same name. If launches of one name run on several platforms or branches, add such an attribute: the previous launch then has the same value of it. An attribute with <code>?</code> is preferred, not required. Only launches that ended as passed or failed count: stopped and interrupted ones are skipped. A rule made on the Notifications page or by an earlier version of the plugin compares by <code>platform</code>, <code>provider</code> and <code>version?</code> until you change that.</li>
   <li><b>Send when auto-analysis is quiet for, minutes.</b> The message is sent when the defects of the launch have not changed for this long, or as soon as no test is left to investigate. <code>0</code> means not to wait.</li>
   <li><b>Wait for it at most, minutes.</b> After this time the message is sent anyway.</li>
-  <li><b>Time zone of dates.</b> A name, such as <code>Europe/Berlin</code>, or an offset, such as <code>+03:00</code>.</li>
+  <li><b>Time zone of dates.</b> A name, such as <code>Europe/Berlin</code> or <code>UTC</code>, or an offset, such as <code>+05:00</code>. An empty field means Moscow time.</li>
   <li><b>Language of months and days.</b> For patterns with their names, such as <code>{startTime|d MMMM}</code>.</li>
   <li><b>One line of {newFailures.list}.</b> How a test looks in the list of new failures: HTML with <code>{name}</code> and <code>{link}</code>.</li>
   <li><b>Options of Telegram.</b> Any fields of <a href="https://core.telegram.org/bots/api#sendmessage">sendMessage</a>: <code>disable_notification:true</code> sends without a sound, <code>message_thread_id:12</code> sends to a topic of the group, <code>link_preview_options:{"is_disabled":true}</code> hides the link preview.</li>
@@ -417,7 +417,7 @@ Check the test stand
 <thead><tr><th scope="col">Written</th><th scope="col">In the message</th><th scope="col">What it means</th></tr></thead>
 <tbody>
   <tr><td><code>{startTime|dd.MM.yyyy HH:mm Europe/Berlin}</code></td><td>24.12.2026 20:50</td><td>a time by a pattern; without a zone it is in <a href="#more">the one of the rule</a></td></tr>
-  <tr><td><code>{startTime|d MMMM, HH:mm}</code></td><td>24 December, 19:50</td><td>the month by its name, in <a href="#more">the language of the rule</a></td></tr>
+  <tr><td><code>{startTime|d MMMM, HH:mm}</code></td><td>24 December, 22:50</td><td>the month by its name, in <a href="#more">the language of the rule</a></td></tr>
   <tr><td><code>{duration|H:mm}</code></td><td>1:27</td><td>hours and minutes</td></tr>
   <tr><td><code>{passingRate|0}</code></td><td>97%</td><td>digits after the point, always rounded down</td></tr>
   <tr><td><code>{description|12}</code></td><td>Nightly run…</td><td>at most so many characters, 1970 without a number</td></tr>
@@ -452,10 +452,10 @@ Check the test stand
 <span class="link">Desktop Tests#35</span>
 
 <b>Start time:</b>
-2026-12-24T19:50:57Z
+2026-12-24T22:50:57+03:00
 
 <b>Finish time:</b>
-2026-12-24T21:18:03Z
+2026-12-25T00:18:03+03:00
 
 <b>ID:</b>
 128
@@ -505,6 +505,7 @@ Nightly run on the release branch
   <tr><td><code>{duration} / {previous.duration} &gt; 120%</code></td><td>it took over 20% longer than before</td><td><span class="yes">sent</span></td></tr>
   <tr><td><code>{attributes.branch} = release/*</code></td><td>the branch begins with <code>release/</code>, <code>*</code> is any text</td><td><span class="yes">sent</span></td></tr>
   <tr><td><code>{attributes.version} &gt;= 2.10</code></td><td>the version is 2.10 or later; 2.4 is earlier than 2.10</td><td><span class="no">not sent</span></td></tr>
+  <tr><td><code>{startTime} &gt; 2026-12-24T22:00</code></td><td>the launch began later; a time is in <a href="#more">the zone of the rule</a>, as in the message</td><td><span class="yes">sent</span></td></tr>
   <tr><td><code>{name} = &quot;Desktop Tests&quot;</code></td><td>the name is this; a text with spaces goes in quotes</td><td><span class="yes">sent</span></td></tr>
   <tr><td><code>({statistics$executions$failed} &gt; 100 or {newFailures} &gt; 0) and {attributes.branch} = release/*</code></td><td>brackets say what to count first</td><td><span class="yes">sent</span></td></tr>
   <tr><td><code>{newFailures} &gt; 0 and not {attributes.branch} = feature/*</code></td><td>something new has failed, and not in a feature branch</td><td><span class="yes">sent</span></td></tr>
