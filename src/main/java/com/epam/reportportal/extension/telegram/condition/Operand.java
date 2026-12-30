@@ -12,6 +12,7 @@ import com.epam.reportportal.extension.telegram.template.TestList;
 import com.epam.reportportal.extension.telegram.template.Text;
 import com.epam.reportportal.extension.telegram.template.Time;
 import com.epam.reportportal.extension.telegram.template.Value;
+import java.time.ZoneId;
 import java.util.Optional;
 
 /**
@@ -23,12 +24,14 @@ sealed interface Operand permits Texts, Quantity {
 
   /**
    * A duration becomes a number of minutes.
+   *
+   * @param zone the time zone of the rule: a time is compared as the message shows it
    */
-  static Operand of(Value value) {
+  static Operand of(Value value, ZoneId zone) {
     return switch (value) {
       case Text text -> Texts.ofLaunch(text.parts());
       case Flag flag -> Texts.ofLaunch(String.valueOf(flag.isOn()));
-      case Time time -> Texts.ofLaunch(time.moment().toString());
+      case Time time -> Texts.ofLaunch(time.writeIn(zone));
       case TestCount tests -> Quantity.ofTests(tests.count(), tests.total());
       case TestList list -> Quantity.ofTests(list.lines().size(), list.total());
       case Percent percent -> Quantity.of(Kind.PERCENT, percent.getPart());

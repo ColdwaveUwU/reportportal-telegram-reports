@@ -37,13 +37,20 @@ public record Time(Instant moment) implements Value {
     String pattern = own.isPresent() ? format.substring(0, Math.max(end, 0)) : format;
     ZoneId zone = own.orElse(how.zone());
     if (pattern.isBlank()) {
-      return ZoneOffset.UTC.equals(zone.getRules().getOffset(moment)) ? moment.toString()
-          : DateTimeFormatter.ISO_OFFSET_DATE_TIME.withZone(zone).format(moment);
+      return writeIn(zone);
     }
     if (UNKNOWN_ZONE.matcher(QUOTED.matcher(pattern).replaceAll("''")).find()) {
       throw new IllegalArgumentException(format);
     }
     return DateTimeFormatter.ofPattern(pattern, how.language()).withZone(zone).format(moment);
+  }
+
+  /**
+   * @return the time in full, with its offset
+   */
+  public String writeIn(ZoneId zone) {
+    return ZoneOffset.UTC.equals(zone.getRules().getOffset(moment)) ? moment.toString()
+        : DateTimeFormatter.ISO_OFFSET_DATE_TIME.withZone(zone).format(moment);
   }
 
   private static Optional<ZoneId> findZone(String name) {

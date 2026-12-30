@@ -65,7 +65,7 @@ public final class LaunchValues {
         new LaunchFields(reported.replace(compared.previous()), logins))).orElseGet(() -> LaunchChanges.ofNothing(false));
   }
 
-  MessageStyle getStyle() {
+  public MessageStyle getStyle() {
     return style;
   }
 

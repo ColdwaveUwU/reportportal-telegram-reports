@@ -31,7 +31,11 @@ final class ConditionParser {
   private static final Pattern OPEN = Pattern.compile("\\(");
   private static final Pattern CLOSE = Pattern.compile("\\)");
   private static final Pattern QUOTED = Pattern.compile("'[^']*'|\"[^\"]*\"");
-  private static final Pattern WORD = Pattern.compile("[\\p{L}\\d_*][\\p{L}\\d_.:/*-]*");
+  /**
+   * The plus of a full time, such as {@code 2026-12-24T22:50:57+03:00}, is not an operator.
+   */
+  private static final Pattern WORD = Pattern.compile(
+      "\\d{4}-\\d\\d-\\d\\dT[\\d:.]+\\+\\d\\d:\\d\\d|[\\p{L}\\d_*][\\p{L}\\d_.:/*-]*");
 
   /**
    * A number, but not the start of a text such as {@code 10.0.5}, {@code 2026-12-27} or {@code 10*}. A minus or a slash

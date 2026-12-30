@@ -73,6 +73,15 @@ class ValueWriterTest {
   }
 
   @Test
+  void writesTimeOfMoscowWhenRuleHasNoZoneOrWrongOne() {
+    for (MessageStyle style : List.of(MessageStyle.DEFAULT, MessageStyle.of("nowhere", "", ""))) {
+      assertEquals("2026-12-24T22:50:57+03:00", write("startTime", "", writer("", style)));
+      assertEquals("24.12 22:50", write("startTime", "dd.MM HH:mm", writer("", style)));
+    }
+    assertEquals("2026-12-24T19:50:57Z", write("startTime", "", writer("", MessageStyle.of("UTC", "", ""))));
+  }
+
+  @Test
   void namesFormatThatDoesNotSuit() {
     ValueWriter writer = writer("", MessageStyle.DEFAULT);
     assertEquals("24.12", write("startTime", "dd.MM", writer));

@@ -47,7 +47,7 @@ class PreviewMessageCommandTest extends PreviewFixture {
     Map<String, Object> result = preview("", Map.of(), 1L);
     assertEquals(4096, result.get("limit"));
     assertEquals(Map.of("comparedBy", List.of("platform", "provider", "version?"), "analysisQuietMinutes", 3.0,
-        "analysisLimitMinutes", 30.0, "timeZone", "UTC", "language", "en", "failureLine",
+        "analysisLimitMinutes", 30.0, "timeZone", "Europe/Moscow", "language", "en", "failureLine",
         "• <a href=\"{link}\">{name}</a>"), result.get("settings"));
   }
 

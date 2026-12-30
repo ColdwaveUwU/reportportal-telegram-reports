@@ -34,7 +34,7 @@ describe('the settings the server has defaults for', () => {
     expect(screen.getByText('20 of 5000 characters')).toBeTruthy();
     expect(getField('Send when auto-analysis is quiet for, minutes').placeholder).toBe('4');
     expect(getField('Wait for it at most, minutes').placeholder).toBe('40');
-    expect(screen.getByLabelText<HTMLInputElement>(/^Time zone/).placeholder).toBe('UTC');
+    expect(screen.getByLabelText<HTMLInputElement>(/^Time zone/).placeholder).toBe('Europe/Moscow');
     expect(screen.getByLabelText<HTMLInputElement>(/^One line/).placeholder).toBe(
       SERVER_DEFAULTS.failureLine
     );

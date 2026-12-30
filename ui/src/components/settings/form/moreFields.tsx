@@ -100,7 +100,7 @@ export const MoreFields = ({ portal, form, defaults, attributeKeys }: MoreFields
         </div>
       )}
       <div className={styles.pair}>
-        {text('timeZone', 'Time zone of dates', 'Such as Europe/Moscow or +03:00')}
+        {text('timeZone', 'Time zone of dates', 'Such as UTC or +05:00')}
         {text('language', 'Language of months and days', 'Such as en or ru')}
       </div>
       {text(

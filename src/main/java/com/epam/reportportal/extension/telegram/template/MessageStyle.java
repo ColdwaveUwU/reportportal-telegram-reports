@@ -22,7 +22,7 @@ public record MessageStyle(ZoneId zone, Locale language, String failureLine, Lis
 
   public static final MessageStyle DEFAULT = of("", "", "");
 
-  private static final String TIME_ZONE = "UTC";
+  private static final String TIME_ZONE = "Europe/Moscow";
   private static final String LANGUAGE = "en";
   private static final String FAILURE_LINE = "• <a href=\"{link}\">{name}</a>";
 

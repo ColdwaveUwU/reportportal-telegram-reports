@@ -24,7 +24,7 @@ export const SERVER_DEFAULTS = {
   comparedBy: ['platform', 'version?'],
   analysisQuietMinutes: 4,
   analysisLimitMinutes: 40,
-  timeZone: 'UTC',
+  timeZone: 'Europe/Moscow',
   language: 'en',
   failureLine: '• <a href="{link}">{name}</a>',
 };

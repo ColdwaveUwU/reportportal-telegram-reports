@@ -37,7 +37,7 @@ sealed interface Expression {
 
     @Override
     public Operand count(LaunchValues values) {
-      return Operand.of(values.getKnown(key));
+      return Operand.of(values.getKnown(key), values.getStyle().zone());
     }
   }
 

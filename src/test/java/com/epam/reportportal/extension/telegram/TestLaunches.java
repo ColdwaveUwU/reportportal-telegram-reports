@@ -93,6 +93,10 @@ public final class TestLaunches {
         MessageStyle.DEFAULT);
   }
 
+  public static LaunchValues values(Launch launch, MessageStyle style) {
+    return new LaunchValues(new ReportedLaunch("docs", launch, ""), Optional::empty, id -> Optional.empty(), style);
+  }
+
   /**
    * @param counts by the names without {@code statistics$}
    */
