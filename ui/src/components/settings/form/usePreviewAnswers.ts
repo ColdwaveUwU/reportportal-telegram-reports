@@ -17,8 +17,6 @@ export interface ConditionState {
   isPending: boolean;
   /** Empty if the condition is understood. */
   problem: string;
-  /** The text for the user. */
-  text: string;
 }
 
 const describeCondition = (condition: string, check: ConditionCheck | null) => {
@@ -37,7 +35,9 @@ const describeCondition = (condition: string, check: ConditionCheck | null) => {
   if (!check.launchId) {
     return 'It is understood.';
   }
-  return `The launch of the preview ${check.preview.isDue ? 'meets it' : 'does not meet it'}.`;
+  return check.preview.isDue
+    ? 'A message about the launch in the preview would be sent.'
+    : 'A message about the launch in the preview would not be sent.';
 };
 
 /**
@@ -73,11 +73,29 @@ export const usePreviewAnswers = ({ React }: Portal['lib']) => {
     return {
       isPending: Boolean(condition.trim()) && !own,
       problem: own?.preview?.conditionProblem || '',
-      text: describeCondition(condition, own),
     };
   };
 
+  /**
+   * Tells whether the launch meets the condition. An answer about another launch does not count.
+   */
+  const describe = (condition: string, launchId: string) =>
+    describeCondition(
+      condition,
+      check?.condition === condition && check.launchId === launchId ? check : null
+    );
+
   const attributeKeys = useMemo(() => listAttributes(values), [values]);
 
-  return { values, attributeKeys, defaults, defaultTexts: texts, getCondition, take };
+  return {
+    values,
+    attributeKeys,
+    defaults,
+    defaultTexts: texts,
+    /** Whether the first request for a preview has ended, even if it failed. */
+    isAnswered: check !== null,
+    getCondition,
+    describe,
+    take,
+  };
 };

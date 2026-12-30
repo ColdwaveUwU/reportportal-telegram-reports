@@ -44,6 +44,7 @@ const ProjectSettings = ({ portal, selectors, actions }: ProjectSettingsProps) =
         portal={portal}
         saved={opened.rule}
         tokenSource={opened.tokenSource}
+        isCreated={opened.isCreated}
         project={{
           ruleNames: form.otherNames,
           launchNames: form.launchNames,

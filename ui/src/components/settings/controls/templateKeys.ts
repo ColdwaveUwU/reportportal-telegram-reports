@@ -96,8 +96,6 @@ export const putKey = (text: string, selection: [number, number], key: string) =
 
 const ATTRIBUTE = 'attributes.';
 
-export const getAttributeKey = (attribute: string) => ATTRIBUTE + attribute;
-
 /** The attribute keys of a launch, taken from its values. */
 export const listAttributes = (values: LaunchValues) =>
   Object.keys(values)

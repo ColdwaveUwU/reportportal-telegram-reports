@@ -4,8 +4,9 @@ import common from '../../common/common.scss';
 import { Portal } from '../../types';
 import { getMistakeId } from '../../utils';
 import controls from './controls.scss';
+import { Fold } from './fold';
 import { KeyList } from './keyList';
-import { Sample, SampleButtons } from './sampleButtons';
+import { findSample, Sample, SampleButtons } from './sampleButtons';
 import { useInsertion } from './useInsertion';
 import { TextKeys, useKeyList } from './useKeyList';
 
@@ -25,6 +26,11 @@ interface KeyedTextProps {
   mistake?: string;
   /** Ready texts that the user can insert. */
   samples?: Sample[];
+  /**
+   * If it is set, the field is in a fold under the ready texts. The fold opens by itself only for a
+   * text of the user, and not before isReady.
+   */
+  fold?: { label: string; title: string; isReady: boolean } | null;
   onChange: (text: string) => void;
   /** Shown between the field and the list. */
   children: ReactNode;
@@ -48,6 +54,7 @@ export const KeyedText = ({
   isListed = false,
   mistake = '',
   samples = NO_SAMPLES,
+  fold = null,
   onChange,
   children,
 }: KeyedTextProps) => {
@@ -58,43 +65,66 @@ export const KeyedText = ({
     { keys, isListed, insert }
   );
 
-  return (
+  const editor = (
+    <label className={common.field} htmlFor={id}>
+      <span className={common.label}>{label}</span>
+      <textarea
+        id={id}
+        ref={field}
+        className={`${common.input} ${controls.code} ${className}`}
+        value={text}
+        placeholder={placeholder}
+        spellCheck={false}
+        aria-invalid={Boolean(mistake)}
+        aria-describedby={getMistakeId(id, mistake)}
+        onChange={({ target }) => {
+          onChange(target.value);
+          follow(target);
+        }}
+        onFocus={onFocus}
+        onSelect={({ currentTarget }) => follow(currentTarget)}
+        onBlur={onBlur}
+        onKeyDown={onKeyDown}
+      />
+    </label>
+  );
+  const buttons = samples.length > 0 && (
+    <SampleButtons
+      lib={lib}
+      label={fold?.label || label}
+      template={text}
+      samples={samples}
+      onChange={(sample) => {
+        fill(sample);
+        close();
+      }}
+    />
+  );
+  const help = (
     <>
-      <label className={common.field} htmlFor={id}>
-        <span className={common.label}>{label}</span>
-        <textarea
-          id={id}
-          ref={field}
-          className={`${common.input} ${controls.code} ${className}`}
-          value={text}
-          placeholder={placeholder}
-          spellCheck={false}
-          aria-invalid={Boolean(mistake)}
-          aria-describedby={getMistakeId(id, mistake)}
-          onChange={({ target }) => {
-            onChange(target.value);
-            follow(target);
-          }}
-          onFocus={onFocus}
-          onSelect={({ currentTarget }) => follow(currentTarget)}
-          onBlur={onBlur}
-          onKeyDown={onKeyDown}
-        />
-      </label>
-      {samples.length > 0 && (
-        <SampleButtons
-          lib={lib}
-          template={text}
-          samples={samples}
-          onChange={(sample) => {
-            fill(sample);
-            close();
-          }}
-        />
-      )}
       {children}
       {groups.length > 0 && <KeyList groups={groups} first={first} onChoose={take} />}
       {missing && <p className={controls.hint}>No value has “{missing}” in its name</p>}
+    </>
+  );
+
+  if (!fold) {
+    return (
+      <>
+        {editor}
+        {buttons}
+        {help}
+      </>
+    );
+  }
+  return (
+    <>
+      <span className={common.label}>{fold.label}</span>
+      {buttons}
+      <Fold lib={lib} title={fold.title} isNeeded={fold.isReady && !findSample(samples, text)}>
+        {editor}
+        {help}
+      </Fold>
     </>
   );
 };

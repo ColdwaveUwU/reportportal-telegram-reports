@@ -8,13 +8,21 @@ import { RuleForm } from './useRuleForm';
 
 interface MessageFieldsProps {
   lib: Portal['lib'];
-  form: Pick<RuleForm, 'details' | 'comparedBy' | 'changeDetails'>;
+  form: Pick<RuleForm, 'details' | 'changeDetails'>;
   keys: TextKeys;
   /** The default message of the server. It is empty until the server has returned it. */
   defaultTemplate: string;
+  /** Whether the server has answered. Before that, the default message cannot be recognized. */
+  isAnswered: boolean;
 }
 
-export const MessageFields = ({ lib, form, keys, defaultTemplate }: MessageFieldsProps) => (
+export const MessageFields = ({
+  lib,
+  form,
+  keys,
+  defaultTemplate,
+  isAnswered,
+}: MessageFieldsProps) => (
   <KeyedText
     lib={lib}
     id="telegram-template"
@@ -24,7 +32,8 @@ export const MessageFields = ({ lib, form, keys, defaultTemplate }: MessageField
     className={styles.template}
     keys={keys}
     isListed
-    samples={getSamples(keys.values, form.comparedBy || [], defaultTemplate)}
+    samples={getSamples(defaultTemplate)}
+    fold={{ label: 'Message', title: 'Edit the text', isReady: isAnswered }}
     onChange={(messageTemplate) => form.changeDetails({ messageTemplate })}
   >
     <p className={controls.hint}>

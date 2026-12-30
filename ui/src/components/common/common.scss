@@ -39,6 +39,28 @@
   overflow-wrap: anywhere;
 }
 
+/* The old message, while the new one is being prepared. */
+.stale {
+  opacity: 0.5;
+}
+
+/* For a part that appears while the user fills in the form. */
+.appear {
+  animation: appear 0.2s ease-out;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .appear {
+    animation: none;
+  }
+}
+
 .note {
   margin: 8px 0 0;
 }

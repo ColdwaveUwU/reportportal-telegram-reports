@@ -77,7 +77,8 @@ describe('the focus of the keyboard', () => {
     setText('Name', 'New');
     setText('Chat', '-1005');
     await press('Create');
-    await screen.findByText('New');
+    await expectFocus(() => screen.getByRole('heading', { name: 'New' }));
+    await press('Back to the rules');
     await expectFocus(() => screen.getAllByRole('button', { name: 'Edit' })[1]);
   });
 

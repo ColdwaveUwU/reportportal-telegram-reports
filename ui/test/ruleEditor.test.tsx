@@ -1,8 +1,9 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { SEARCH_DELAY } from '../src/components/settings/controls/hintedInput';
+import { getSamples } from '../src/components/settings/form/samples';
 import {
   findField,
   getButton,
@@ -29,6 +30,37 @@ const SEND = 'Send to the chat of the rule';
 
 const getOptions = (label: string) =>
   Array.from(getField(label).list?.querySelectorAll('option') || [], ({ value }) => value);
+
+describe('the address of a rule', () => {
+  const getLinks = () =>
+    ['How to find the number', 'How to create a bot'].map(
+      (name) => screen.queryByRole<HTMLAnchorElement>('link', { name })?.hash
+    );
+
+  it('keeps the links to where to get it while a new rule is filled in', async () => {
+    await openSettings(createReportPortal({ rules: [] }));
+    await userEvent.click(getButton('Add a rule'));
+    await findField('Chat');
+    expect(getLinks()).toEqual(['#chat-id', '#create-bot']);
+    const help = document.getElementById(getField('Chat').getAttribute('aria-describedby') || '');
+    expect(help?.textContent).toContain('Add the bot to this chat first');
+    setText('Chat', '-1');
+    setText('Bot token', '1:a');
+    expect(getLinks()).toEqual(['#chat-id', '#create-bot']);
+  });
+
+  it('has no links where it is known already', async () => {
+    const portal = createReportPortal();
+    await openSettings(portal);
+    await userEvent.click(getButton('Add a rule'));
+    await findField('Chat');
+    expect(getLinks()).toEqual(['#chat-id', undefined]);
+    await userEvent.click(getButton('Back to the rules'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await findField('Chat');
+    expect(getLinks()).toEqual([undefined, undefined]);
+  });
+});
 
 describe('launch attributes', () => {
   const ODD = [{ value: 'https://ci/42' }, { key: 'a:b', value: 'c' }];
@@ -232,7 +264,7 @@ describe('a mistake in the form', () => {
   /** The fields in the order of the form, each with its mistake and a correct value. */
   const FIELDS = [
     ['Name', 'Name the rule', 'Nightly'],
-    ['Chat', 'The chat is a number, such as -1001234567890, or @channel', '-1001'],
+    ['Chat', 'This is not a chat: enter a number, such as -1001234567890, or @channel', '-1001'],
     ['Bot token', 'The bot token is needed to send', '1:token'],
     ['Condition', 'Not understood: broken is unknown', '1 > 0'],
     ['Value', 'Type a value for the key, or clear the key', 'linux'],
@@ -252,7 +284,8 @@ describe('a mistake in the form', () => {
       const field = getField(label);
       expect(document.activeElement).toBe(field);
       expect(field.getAttribute('aria-invalid')).toBe('true');
-      const text = document.getElementById(field.getAttribute('aria-describedby') || '');
+      const [described] = (field.getAttribute('aria-describedby') || '').split(' ');
+      const text = document.getElementById(described);
       expect(text?.textContent).toBe(mistake);
       setText(label, FIELDS[number][2]);
       await waitFor(() => expect(field.getAttribute('aria-invalid')).toBe('false'));
@@ -338,8 +371,7 @@ describe('the parts of the form', () => {
     portal.control.holds = () => false;
     portal.release();
     await waitFor(() => expect(compared.disabled).toBe(false));
-    await userEvent.click(getButton('Short'));
-    expect(getField('Message template').value.split('\n')[1]).toBe('[{attributes.platform?}]');
+    expect(getButton('platform ×')).toBeTruthy();
   });
 });
 
@@ -434,8 +466,8 @@ describe('what the form saves', () => {
 
 describe('the condition', () => {
   it.each([
-    [true, 'The launch of the preview meets it.'],
-    [false, 'The launch of the preview does not meet it.'],
+    [true, 'A message about the launch in the preview would be sent.'],
+    [false, 'A message about the launch in the preview would not be sent.'],
   ])('is told to be met: %s', async (isDue, text) => {
     const rules = [makeRule({ details: { condition: '1 > 0' } })];
     await openRule(createReportPortal({ rules, preview: { isDue } }));
@@ -503,21 +535,59 @@ describe('the message', () => {
     expect(template.value).toBe('{name}Hello');
   });
 
-  it('has the attributes the rule compares by in a short ready text', async () => {
-    const values = Object.fromEntries('abcde'.split('').map((key) => [`attributes.${key}`, '1']));
-    const portal = createReportPortal({
-      rules: [makeRule({ details: { comparedBy: ['e', 'b?', 'absent'] } })],
-      values,
-    });
-    await openRule(portal);
+  it('keeps its editor closed until the user has a text of their own', async () => {
+    await openRule(createReportPortal({ rules: [makeRule({ details: { messageTemplate: '' } })] }));
+    const fold = screen.getByText('Edit the text').closest('details') as HTMLDetailsElement;
+    expect(fold.open).toBe(false);
+    expect(getButton('Full').getAttribute('aria-pressed')).toBe('true');
     await userEvent.click(getButton('Короткое'));
-    const [, compared] = getField('Message template').value.split('\n');
-    expect(compared).toBe('[{attributes.e?}][ · {attributes.b?}]');
-    await userEvent.click(getButton('e ×'));
-    await userEvent.click(getButton('b? ×'));
+    expect(getField('Message template').value).toContain('\n{attributes?}\n\nПрошло ');
+    expect(getButton('Короткое').getAttribute('aria-pressed')).toBe('true');
+    expect(getButton('Full').getAttribute('aria-pressed')).toBe('false');
+    expect(fold.open).toBe(false);
+    setText('Message template', 'Mine');
+    await waitFor(() => expect(fold.open).toBe(true));
     await userEvent.click(getButton('Short'));
-    const [, few] = getField('Message template').value.split('\n');
-    expect(few).toBe('[{attributes.a?}][ · {attributes.b?}][ · {attributes.c?}]');
+    expect(fold.open).toBe(true);
+  });
+
+  it('opens the editor of a saved text of the user, but not of a saved ready one', async () => {
+    const isOpen = async (messageTemplate: string) => {
+      await openRule(createReportPortal({ rules: [makeRule({ details: { messageTemplate } })] }));
+      const { open } = screen.getByText('Edit the text').closest('details') as HTMLDetailsElement;
+      cleanup();
+      return open;
+    };
+    expect(await isOpen('Mine')).toBe(true);
+    expect(await isOpen(SERVER_TEMPLATE)).toBe(false);
+    expect(await isOpen(getSamples(SERVER_TEMPLATE)[3].template)).toBe(false);
+  });
+
+  it('opens the editor of a text of the user even when the server cannot show it', async () => {
+    const portal = createReportPortal({
+      rules: [makeRule({ details: { messageTemplate: 'Mine' } })],
+    });
+    portal.control.fails = ({ url }) => (url.endsWith('previewMessage') ? 'Busy' : '');
+    await openSettings(portal);
+    await userEvent.click(getButton('Edit'));
+    const fold = (await screen.findByText('Edit the text')).closest('details');
+    await waitFor(() => expect(fold?.open).toBe(true));
+  });
+
+  it('can be closed, takes a ready text then and gives the own one back with the focus', async () => {
+    await openRule(
+      createReportPortal({ rules: [makeRule({ details: { messageTemplate: 'Mine' } })] })
+    );
+    const fold = screen.getByText('Edit the text').closest('details') as HTMLDetailsElement;
+    await waitFor(() => expect(fold.open).toBe(true));
+    await userEvent.click(screen.getByText('Edit the text'));
+    await waitFor(() => expect(fold.open).toBe(false));
+    await userEvent.click(getButton('Short'));
+    expect(fold.open).toBe(false);
+    await userEvent.click(getButton('Bring back my text'));
+    await waitFor(() => expect(document.activeElement).toBe(getField('Message template')));
+    expect(getField('Message template').value).toBe('Mine');
+    expect(screen.getByRole('group', { name: 'Message: ready texts' })).toBeTruthy();
   });
 
   it('is filled by every button with the text of its language', async () => {

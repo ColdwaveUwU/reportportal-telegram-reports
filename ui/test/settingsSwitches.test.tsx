@@ -216,17 +216,26 @@ describe('the auto-report of a rule', () => {
     await userEvent.click(getButton('Copy'));
     await userEvent.type(await findField('Message template'), ' too');
     await userEvent.click(getButton('Create'));
-    await screen.findByText('Nightly copy');
-    await userEvent.click(getButton('Add a rule'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Back to the rules' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a rule' }));
     await userEvent.type(await findField('Name'), 'Fresh');
     await userEvent.type(getField('Chat'), '-1002');
     expect(getField('Auto-report').checked).toBe(false);
     await userEvent.click(getField('Auto-report'));
     await userEvent.click(getButton('Create'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Back to the rules' }));
     await screen.findByText('Fresh');
     expect(['Nightly', 'Nightly copy', 'Fresh'].map((name) => getAutoReport(name).checked)).toEqual(
       [true, false, true]
     );
+  });
+});
+
+describe('the list of rules', () => {
+  it('names both checkboxes of a rule', async () => {
+    await openSettings(createReportPortal());
+    expect(screen.getByText('Active')).toBeTruthy();
+    expect(screen.getByText('Auto-report')).toBeTruthy();
   });
 });
 

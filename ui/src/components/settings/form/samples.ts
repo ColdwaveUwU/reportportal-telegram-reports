@@ -1,8 +1,7 @@
-import { LaunchValues } from '../../types';
 import { Sample } from '../controls/sampleButtons';
-import { getAttributeKey, listAttributes } from '../controls/templateKeys';
 
-const TITLE = '{status.icon} <b><a href="{link}">{name} #{number}</a></b>';
+/** The start of the short messages. A launch without attributes has no second line. */
+const HEADER = ['{status.icon} <b><a href="{link}">{name} #{number}</a></b>', '{attributes?}'];
 
 const SHORT_ENGLISH = [
   '',
@@ -76,41 +75,19 @@ const REPLY_RUSSIAN = `✅ <b>Разбор закончен:</b> <a href="{link}
 ⬛ Осталось разобрать: {statistics$defects$to_investigate$total?}
 `;
 
-const ATTRIBUTES_SHOWN = 3;
-
-/**
- * The attributes for the header of the short message. Uses the attributes the rule compares
- * launches by. If there are none, uses the first attributes of the launch. If another launch does
- * not have an attribute, its message skips it.
- */
-const getAttributes = (values: LaunchValues, comparedBy: string[]) => {
-  const own = listAttributes(values);
-  const compared = comparedBy
-    .map((key) => key.replace(/\?$/, ''))
-    .filter((key) => own.includes(key));
-  return (compared.length ? compared : own.slice(0, ATTRIBUTES_SHOWN))
-    .map((key, index) => `[${index ? ' · ' : ''}{${getAttributeKey(key)}?}]`)
-    .join('');
-};
+const makeShort = (lines: string[]) => [...HEADER, ...lines].join('\n');
 
 /**
  * Ready messages in both languages, because only the user knows the language of the chat. "Full" is
- * the default message of the server. It is empty until the server has returned it.
+ * the default message of the server. It is empty until the server has returned it. The texts do not
+ * depend on the launch, so the form recognizes them in a saved rule.
  */
-export const getSamples = (
-  values: LaunchValues,
-  comparedBy: string[],
-  defaultTemplate: string
-): Sample[] => {
-  const header = [TITLE, getAttributes(values, comparedBy)].filter(Boolean);
-  const makeShort = (lines: string[]) => [...header, ...lines].join('\n');
-  return [
-    { title: 'Full', template: defaultTemplate },
-    { title: 'Short', template: makeShort(SHORT_ENGLISH) },
-    { title: 'Полное', template: FULL_RUSSIAN },
-    { title: 'Короткое', template: makeShort(SHORT_RUSSIAN) },
-  ];
-};
+export const getSamples = (defaultTemplate: string): Sample[] => [
+  { title: 'Full', template: defaultTemplate },
+  { title: 'Short', template: makeShort(SHORT_ENGLISH) },
+  { title: 'Полное', template: FULL_RUSSIAN },
+  { title: 'Короткое', template: makeShort(SHORT_RUSSIAN) },
+];
 
 /**
  * Ready replies. The English one is the default of the server. It is empty until the server has

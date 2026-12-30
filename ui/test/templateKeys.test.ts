@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  getAttributeKey,
   getTypedKey,
   groupKeys,
   isInWholeKey,
@@ -83,6 +82,5 @@ describe('the attributes of a launch', () => {
   it('are told from the value that has all of them at once', () => {
     const values = { attributes: 'os:mac', 'attributes.os': 'mac', name: 'Web' };
     expect(listAttributes(values)).toEqual(['os']);
-    expect(getAttributeKey('os')).toBe('attributes.os');
   });
 });

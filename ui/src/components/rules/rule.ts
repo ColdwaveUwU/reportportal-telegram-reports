@@ -1,6 +1,7 @@
 import { formatAttribute } from './launches';
 import { PLUGIN } from './plugin';
 import { areTwins, hasTriage, isAutomatic, isEncrypted } from './ruleSettings';
+import { FAILED_TESTS } from './sendCase';
 import { Rule } from './types';
 
 /** ReportPortal does not store longer rule names. */
@@ -119,18 +120,31 @@ export const copyRule = ({ id, ...rule }: Rule, names: string[]): Rule => ({
   ruleName: nameCopy(rule.ruleName, names),
 });
 
-export const describeRule = (
-  { sendCase, launchNames, attributes, attributesOperator, ruleDetails }: Rule,
+/** An own condition takes the place of the choice of ReportPortal. An empty one is always met. */
+const describeWhen = (
+  { sendCase, ruleDetails: { condition } }: Rule,
   describeCase: (sendCase: string) => string
-) =>
-  [
+) => {
+  if (condition === undefined) {
+    return describeCase(sendCase);
+  }
+  return condition === FAILED_TESTS.condition
+    ? FAILED_TESTS.label
+    : condition.trim() || describeCase('always');
+};
+
+export const describeRule = (rule: Rule, describeCase: (sendCase: string) => string) => {
+  const { enabled, launchNames, attributes, attributesOperator, ruleDetails } = rule;
+  return [
+    !enabled && 'Switched off',
     launchNames.length ? launchNames.join(', ') : 'All launches',
     attributes.map(formatAttribute).join(attributesOperator === 'OR' ? ' or ' : ', '),
-    isAutomatic(ruleDetails) ? ruleDetails.condition || describeCase(sendCase) : 'Only by hand',
+    isAutomatic(ruleDetails) ? describeWhen(rule, describeCase) : 'Only by hand',
     hasTriage(ruleDetails) && 'Triage',
   ]
     .filter(Boolean)
     .join(' · ');
+};
 
 /**
  * The mistakes of a rule, by field. For a new kind of mistake, add its name here and its field to
@@ -154,11 +168,15 @@ export const findMistakes = (
   const chat = (ruleDetails.chatId || '').trim();
   if (!isEncrypted(chat) && !/^(-?\d+|@\w+)$/.test(chat)) {
     mistakes.chatId = `${
-      chat ? 'The chat is' : 'Enter the chat:'
+      chat ? 'This is not a chat: enter' : 'Enter the chat:'
     } a number, such as -1001234567890, or @channel`;
   }
-  if (!(ruleDetails.apiKey || '').trim()) {
+  const token = (ruleDetails.apiKey || '').trim();
+  if (!token) {
     mistakes.apiKey = 'The bot token is needed to send';
+  } else if (!isEncrypted(token) && !/^\d+:[\w-]+$/.test(token)) {
+    mistakes.apiKey =
+      'This is not a whole token. It looks like 1234567890:AAE…: copy it from BotFather as it is';
   }
   if (attributes.some(({ value }) => !value)) {
     mistakes.attributes = 'An attribute needs a value';

@@ -92,14 +92,18 @@ export const RuleRow = ({
   const Buttons = isAsked ? DeletionQuestion : RuleButtons;
   return (
     <div className={styles.rule}>
-      <input
-        type="checkbox"
-        aria-label={`Rule ${ruleName} is active`}
-        checked={enabled}
-        disabled={!canEdit}
-        aria-disabled={busy}
-        onChange={({ target: { checked } }) => !busy && actions.switchRule(id, checked)}
-      />
+      <label className={shared.switch} htmlFor={`telegram-active-${id}`}>
+        <input
+          id={`telegram-active-${id}`}
+          type="checkbox"
+          aria-label={`Rule ${ruleName} is active`}
+          checked={enabled}
+          disabled={!canEdit}
+          aria-disabled={busy}
+          onChange={({ target: { checked } }) => !busy && actions.switchRule(id, checked)}
+        />
+        <span>Active</span>
+      </label>
       <div className={styles.about}>
         <div className={common.label}>{ruleName}</div>
         <div>{describeRule(rule, describeCase)}</div>

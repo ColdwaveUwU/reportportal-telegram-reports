@@ -214,6 +214,19 @@ describe('findMistakes', () => {
   });
 });
 
+describe('the bot token', () => {
+  const check = (apiKey: string) =>
+    findMistakes(makeRule({ details: { apiKey } }), '').apiKey || '';
+
+  it('has to look like one, spaces around it aside', () => {
+    ['abc', 'bot1:abc', '1:', '1:a b', 'https://t.me/bot'].forEach((token) =>
+      expect(check(token)).toMatch(/^This is not a whole token/)
+    );
+    expect(check(' 1234567890:AAE-x_9 ')).toBe('');
+    expect(check('enc:anything')).toBe('');
+  });
+});
+
 describe('options of Telegram', () => {
   it.each([
     ['disable_notification', true],
@@ -253,5 +266,10 @@ describe('the choices of ReportPortal', () => {
     expect(describeRule(byHand, describeCase)).toBe('All launches · Only by hand');
     const triaged = makeRule({ details: { triage: true, triageText: '/check {link}' } });
     expect(describeRule(triaged, describeCase)).toBe('All launches · <always> · Triage');
+    const cleared = makeRule({ sendCase: 'failed', details: { condition: ' ' } });
+    expect(describeRule(cleared, describeCase)).toBe('All launches · <always>');
+    expect(describeRule(makeRule({ enabled: false }), describeCase)).toBe(
+      'Switched off · All launches · <always>'
+    );
   });
 });
