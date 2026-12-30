@@ -20,7 +20,7 @@ class LaunchTasksTest {
   private static final String GIVEN_UP = "The messages of launch %d are not sent: "
       + "the database has been failing for too long";
   private static final String FAILED = "Failed to process Telegram notification for launch %d";
-  private static final String STOPPED = "The messages of launch %d are not sent: the plugin is stopped";
+  private static final String STOPPED = "The messages of launch %d are not sent yet: the plugin is stopped";
 
   private final ManualExecutor executor = new ManualExecutor();
   private final LaunchTasks tasks = new LaunchTasks(executor, executor::getTime, new StoppedLaunches());

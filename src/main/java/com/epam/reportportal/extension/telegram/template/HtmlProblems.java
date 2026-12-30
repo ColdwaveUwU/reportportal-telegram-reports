@@ -15,6 +15,8 @@ import java.util.regex.Pattern;
  */
 public final class HtmlProblems {
 
+  public static final String EMPTY = "the message is empty";
+
   private static final Set<String> TAGS = Set.of("b", "strong", "i", "em", "u", "ins", "s", "strike", "del", "a", "code",
       "pre", "blockquote", "tg-spoiler", "tg-emoji", "tg-time");
   private static final Pattern SPOILER = Pattern.compile("</span>|<span\\s+class=[\"']?tg-spoiler[\"']?\\s*>",
@@ -55,7 +57,7 @@ public final class HtmlProblems {
 
   private static Optional<String> findInText(String message) {
     if (TelegramHtml.isEmpty(message)) {
-      return Optional.of("the message is empty");
+      return Optional.of(EMPTY);
     }
     if (TelegramHtml.toPlainText(message).length() > TelegramHtml.LENGTH_LIMIT) {
       return Optional.of("longer than " + TelegramHtml.LENGTH_LIMIT + " characters");

@@ -33,6 +33,23 @@ public class MessageQueue {
   private boolean closed;
 
   /**
+   * What the message is a part of.
+   */
+  public interface Report {
+
+    /**
+     * Asked just before the message is sent.
+     */
+    boolean isWanted();
+
+    /**
+     * The message needs nothing more: Telegram has accepted it, or it will never be sent. It is not called for a message
+     * that is given up because the plugin is stopped.
+     */
+    void settle();
+  }
+
+  /**
    * @param renewal gives the current version of a message when its turn comes: the message may be old by then. It returns
    *                empty when the message must not be sent any more, and logs the reason
    * @param sender  sends a message once and returns the failure, if any
@@ -46,14 +63,14 @@ public class MessageQueue {
     this.time = time;
   }
 
-  public synchronized void add(TelegramMessage message) {
+  public synchronized void add(TelegramMessage message, Report report) {
     if (closed) {
       logStopped(message);
       return;
     }
     String chat = message.settings().address().chat();
     Queue<Entry> messages = chats.computeIfAbsent(chat, key -> new ArrayDeque<>());
-    messages.add(new Entry(message, time.getAsLong()));
+    messages.add(new Entry(message, report, time.getAsLong()));
     if (messages.size() == 1) {
       sendFirst(chat, Duration.ZERO);
     }
@@ -81,22 +98,32 @@ public class MessageQueue {
       }
       entry.isOnItsWay = true;
     }
-    Optional<Failure> failure = sendOnce(entry.message);
-    synchronized (this) {
-      entry.isOnItsWay = false;
-      entry.attempts++;
-      Optional<Duration> pause = closed ? Optional.empty() : failure.flatMap(reason -> getPause(entry, reason));
-      if (pause.isPresent()) {
-        LOGGER.warn("The message of {} is not sent yet, the next try is in {} s: {}", entry.message,
-            pause.get().toSeconds(), failure.get().reason());
-        sendFirst(chat, pause.get());
-        return;
-      }
-      failure.ifPresent(reason -> LOGGER.error("The message of {} is not sent: {}", entry.message, reason.reason()));
-      if (!closed) {
-        sendNext(chat);
-      }
+    Optional<Failure> failure = sendOnce(entry);
+    if (finish(chat, entry, failure)) {
+      entry.report.settle();
     }
+  }
+
+  /**
+   * @return whether the message needs nothing more
+   */
+  private synchronized boolean finish(String chat, Entry entry, Optional<Failure> failure) {
+    entry.isOnItsWay = false;
+    entry.attempts++;
+    if (closed) {
+      failure.ifPresent(reason -> LOGGER.error("The message of {} is not sent: {}", entry.message, reason.reason()));
+      return !entry.isLeft && failure.filter(Failure::isWorthRepeating).isEmpty();
+    }
+    Optional<Duration> pause = failure.flatMap(reason -> getPause(entry, reason));
+    if (pause.isPresent()) {
+      LOGGER.warn("The message of {} is not sent yet, the next try is in {} s: {}", entry.message,
+          pause.get().toSeconds(), failure.get().reason());
+      sendFirst(chat, pause.get());
+      return false;
+    }
+    failure.ifPresent(reason -> LOGGER.error("The message of {} is not sent: {}", entry.message, reason.reason()));
+    sendNext(chat);
+    return !entry.isLeft;
   }
 
   /**
@@ -105,17 +132,35 @@ public class MessageQueue {
    * <p>After the plugin is stopped an error is expected. ReportPortal has closed the plugin file, so classes that are not
    * loaded yet cannot be found.
    */
-  private Optional<Failure> sendOnce(TelegramMessage message) {
+  private Optional<Failure> sendOnce(Entry entry) {
     try {
-      return renew(message).flatMap(sender);
+      if (!isWanted(entry)) {
+        entry.isLeft = true;
+        LOGGER.info("The message of {} is not sent: another server sends it", entry.message);
+        return Optional.empty();
+      }
+      return renew(entry.message).flatMap(sender);
     } catch (RuntimeException | Error e) {
       if (isClosed()) {
+        entry.isLeft = true;
         LOGGER.warn("The plugin is stopped before the answer about the message of {}: the message may be in the chat",
-            message);
+            entry.message);
       } else {
-        LOGGER.error("The message of {} is not sent", message, e);
+        LOGGER.error("The message of {} is not sent", entry.message, e);
       }
       return Optional.empty();
+    }
+  }
+
+  /**
+   * While the database is down, nobody can take the message away, so it is sent.
+   */
+  private static boolean isWanted(Entry entry) {
+    try {
+      return entry.report.isWanted();
+    } catch (RuntimeException e) {
+      LOGGER.warn("It is not known whether another server sends the message of {}", entry.message, e);
+      return true;
     }
   }
 
@@ -159,18 +204,24 @@ public class MessageQueue {
   }
 
   private static void logStopped(TelegramMessage message) {
-    LOGGER.error("The message of {} is not sent: the plugin is stopped", message);
+    LOGGER.error("The message of {} is not sent yet: the plugin is stopped", message);
   }
 
   private static class Entry {
 
     private final TelegramMessage message;
+    private final Report report;
     private final long added;
     private int attempts;
     private boolean isOnItsWay;
+    /**
+     * Another plugin goes on with the message: the one of another server, or the next start of this one.
+     */
+    private boolean isLeft;
 
-    private Entry(TelegramMessage message, long added) {
+    private Entry(TelegramMessage message, Report report, long added) {
       this.message = message;
+      this.report = report;
       this.added = added;
     }
   }

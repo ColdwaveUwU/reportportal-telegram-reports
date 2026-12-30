@@ -39,6 +39,7 @@ import com.epam.ta.reportportal.entity.project.Project;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -64,8 +65,13 @@ public class AutomaticReports {
    *
    * @param isAnalyzed whether the project has the auto-analysis on
    * @param waitings   the waits by the ids of the rules
+   * @param reported   the ids of the rules that have reported this end of the launch before
    */
-  record ReportPlan(FinishedLaunch launch, boolean isAnalyzed, Map<Long, Waiting> waitings) {
+  record ReportPlan(FinishedLaunch launch, boolean isAnalyzed, Map<Long, Waiting> waitings, Set<Long> reported) {
+
+    Set<Long> findRules(Waiting waiting) {
+      return waitings.keySet().stream().filter(rule -> waiting.equals(waitings.get(rule))).collect(Collectors.toSet());
+    }
 
     private Waiting getWaiting(TelegramRule rule) {
       return waitings.getOrDefault(rule.getId(), findWaiting(rule, isAnalyzed));
@@ -87,14 +93,14 @@ public class AutomaticReports {
   /**
    * Takes only the rules that fit the launch. Without them the plugin does not watch the analysis at all.
    */
-  ReportPlan plan(LaunchFinishedPluginEvent event) {
+  ReportPlan plan(LaunchFinishedPluginEvent event, Set<Long> reported) {
     return transaction.execute(status -> {
       Project project = entities.getProject(event.getProjectId());
       Launch launch = entities.getLaunch(event.getSource());
       boolean isAnalyzed = new ProjectSwitches(project).isAutoAnalysisOn();
       return new ReportPlan(FinishedLaunch.of(launch), isAnalyzed, new ProjectRules(project).getAutomatic().stream()
-          .filter(rule -> rule.fits(launch))
-          .collect(Collectors.toMap(TelegramRule::getId, rule -> findWaiting(rule, isAnalyzed))));
+          .filter(rule -> rule.fits(launch) && !reported.contains(rule.getId()))
+          .collect(Collectors.toMap(TelegramRule::getId, rule -> findWaiting(rule, isAnalyzed))), Set.copyOf(reported));
     });
   }
 
@@ -122,7 +128,8 @@ public class AutomaticReports {
       }
       ReportedLaunch reported = new ReportedLaunch(project.getName(), launch, event.getLaunchLink());
       return new ProjectRules(project).getAutomatic().stream()
-          .filter(rule -> waiting.equals(plan.getWaiting(rule)) && rule.fits(launch) && sendCases.isMet(rule, launch))
+          .filter(rule -> !plan.reported().contains(rule.getId()) && waiting.equals(plan.getWaiting(rule)))
+          .filter(rule -> rule.fits(launch) && sendCases.isMet(rule, launch))
           .flatMap(rule -> build(rule, reported).stream()).toList();
     });
   }

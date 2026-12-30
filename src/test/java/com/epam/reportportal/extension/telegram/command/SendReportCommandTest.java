@@ -13,6 +13,7 @@ import com.epam.ta.reportportal.commons.ReportPortalUser;
 import com.epam.ta.reportportal.entity.enums.StatusEnum;
 import com.epam.ta.reportportal.entity.project.ProjectRole;
 import com.epam.ta.reportportal.entity.user.UserRole;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -180,6 +181,9 @@ class SendReportCommandTest extends SendingFixture {
     assertEquals(List.of(), empty.get("sent"));
     assertTrue(empty.get("failed").toString().contains("has no bot token"), empty.toString());
     assertThrows(ReportPortalException.class, () -> send(Map.of("launchId", 5, "draft", "text")));
+    Map<String, Object> none = new HashMap<>(Map.of("launchId", 5));
+    none.put("draft", null);
+    assertThrows(ReportPortalException.class, () -> send(none));
     assertThrows(ReportPortalException.class, () -> reply(Map.of("launchId", 5, "draft", Map.of())));
     assertEquals(List.of(), sent);
   }

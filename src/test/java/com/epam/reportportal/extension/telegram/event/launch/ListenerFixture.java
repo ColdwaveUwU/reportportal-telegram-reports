@@ -44,6 +44,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 /**
  * A launch, its rules, the listener that reports it, and Telegram that accepts messages.
@@ -112,6 +113,18 @@ abstract class ListenerFixture {
     executor.run();
   }
 
+  /**
+   * Has no table, so the listener reports every event.
+   */
+  static ReportJournal noJournal() {
+    return new ReportJournal(new DriverManagerDataSource()) {
+      @Override
+      Optional<Claim> claim(Long launchId) {
+        return Optional.of(new Claim(launchId, null, Set.of()));
+      }
+    };
+  }
+
   TelegramLaunchFinishEventListener create() {
     MessageBuilder builder = new MessageBuilder(TestMessages.TEMPLATES, (launchId, keys) -> {
       comparedBy = keys;
@@ -126,7 +139,7 @@ abstract class ListenerFixture {
     return new TelegramLaunchFinishEventListener(
         new AutomaticReports(entities, new SendCases(null), builder, addresses, transactions), waiter(),
         new MessageQueue(new MessageRenewal(entities, addresses, transactions)::renew, sender::send, executor,
-            executor::getTime), new LaunchTasks(executor, executor::getTime, new StoppedLaunches()));
+            executor::getTime), new LaunchTasks(executor, executor::getTime, new StoppedLaunches()), noJournal());
   }
 
   Answer answer(URI requested, Map<String, Object> message) {

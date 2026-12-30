@@ -152,7 +152,7 @@ class AnalysisWaiterTest extends DatabaseFixture {
       assertDone(1);
       assertEquals(1, log.getMessages().size());
       waiter.close();
-      assertEquals("The messages of launch 1 are not sent: the plugin is stopped", log.getMessages().get(1));
+      assertEquals("The messages of launch 1 are not sent yet: the plugin is stopped", log.getMessages().get(1));
       assertEquals(2, log.getMessages().size());
     }
   }

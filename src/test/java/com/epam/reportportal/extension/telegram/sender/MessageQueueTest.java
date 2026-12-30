@@ -8,6 +8,7 @@ import com.epam.reportportal.extension.telegram.ManualExecutor;
 import com.epam.reportportal.extension.telegram.TestLog;
 import com.epam.reportportal.extension.telegram.TestMessages;
 import com.epam.reportportal.extension.telegram.sender.Failure.Kind;
+import com.epam.reportportal.extension.telegram.sender.MessageQueue.Report;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -22,6 +23,10 @@ class MessageQueueTest {
   private final ManualExecutor executor = new ManualExecutor();
   /** The texts of the messages with the time of every attempt in seconds. */
   private final List<String> tries = new ArrayList<>();
+  /** The texts of the messages that need nothing more. */
+  private final List<String> settled = new ArrayList<>();
+  /** The texts of the messages that another server sends. */
+  private final List<String> taken = new ArrayList<>();
   /** The failures by the texts of the messages. Other messages are accepted. */
   private final Map<String, Failure> failures = new HashMap<>();
   private Runnable meanwhile = () -> { };
@@ -39,6 +44,7 @@ class MessageQueueTest {
     add("other", "d");
     executor.run();
     assertEquals(List.of("a 0", "d 0"), tries);
+    assertEquals(List.of("d"), settled, "a is to be tried again");
 
     failures.clear();
     executor.advance(Duration.ofSeconds(34));
@@ -48,6 +54,7 @@ class MessageQueueTest {
 
     executor.advance(Duration.ofHours(1));
     assertEquals(5, tries.size());
+    assertEquals(List.of("d", "a", "b", "c"), settled);
   }
 
   @Test
@@ -67,6 +74,7 @@ class MessageQueueTest {
     add("chat", "a", "b", "c");
     executor.advance(Duration.ofHours(2));
     assertEquals(List.of("a 0", "b 0", "c 0"), tries);
+    assertEquals(List.of("a", "b", "c"), settled, "nothing more can be done about a and b");
   }
 
   @Test
@@ -139,17 +147,18 @@ class MessageQueueTest {
       executor.run();
       meanwhile = queue::close;
       for (String rule : List.of("a", "b", "c")) {
-        queue.add(TestMessages.message(rule, Map.of("chatId", "chat"), rule));
+        queue.add(TestMessages.message(rule, Map.of("chatId", "chat"), rule), report(rule));
       }
       executor.run();
-      queue.add(TestMessages.message("late", Map.of("chatId", "chat"), "late"));
+      queue.add(TestMessages.message("late", Map.of("chatId", "chat"), "late"), report("late"));
       executor.advance(Duration.ofHours(1));
       assertEquals(List.of("The message of rule 'a' for launch 5 is not sent: 502",
-          "The message of rule 'b' for launch 5 is not sent: the plugin is stopped",
-          "The message of rule 'c' for launch 5 is not sent: the plugin is stopped",
-          "The message of rule 'late' for launch 5 is not sent: the plugin is stopped",
-          "The message of rule 'nightly' for launch 5 is not sent: the plugin is stopped"),
+          "The message of rule 'b' for launch 5 is not sent yet: the plugin is stopped",
+          "The message of rule 'c' for launch 5 is not sent yet: the plugin is stopped",
+          "The message of rule 'late' for launch 5 is not sent yet: the plugin is stopped",
+          "The message of rule 'nightly' for launch 5 is not sent yet: the plugin is stopped"),
           log.getMessages(Level.ERROR).stream().sorted().toList());
+      assertEquals(List.of(), settled, "the next start sends them");
     }
   }
 
@@ -168,6 +177,7 @@ class MessageQueueTest {
       assertEquals(List.of("a 0"), tries);
       assertEquals(List.of("The plugin is stopped before the answer about the message of rule 'nightly' for launch 5: "
           + "the message may be in the chat"), log.getMessages());
+      assertEquals(List.of(), settled);
     }
   }
 
@@ -177,9 +187,57 @@ class MessageQueueTest {
     assertTrue(message("chat", "a").settings().toString().contains("secret"));
   }
 
+  @Test
+  void leavesOutWhatAnotherServerSends() {
+    taken.add("a");
+    try (TestLog log = new TestLog(MessageQueue.class)) {
+      add("chat", "a", "b");
+      executor.run();
+      assertEquals(List.of("b 0"), tries);
+      assertEquals(List.of("The message of rule 'nightly' for launch 5 is not sent: another server sends it"),
+          log.getMessages());
+      assertEquals(List.of("b"), settled);
+    }
+  }
+
+  /**
+   * The database is down, and then no other server can take the message.
+   */
+  @Test
+  void sendsWhenItCannotAsk() {
+    queue.add(message("chat", "a"), new Report() {
+      @Override
+      public boolean isWanted() {
+        throw new IllegalStateException("the database is down");
+      }
+
+      @Override
+      public void settle() {
+        settled.add("a");
+      }
+    });
+    executor.run();
+    assertEquals(List.of("a 0"), tries);
+    assertEquals(List.of("a"), settled);
+  }
+
+  private Report report(String text) {
+    return new Report() {
+      @Override
+      public boolean isWanted() {
+        return !taken.contains(text);
+      }
+
+      @Override
+      public void settle() {
+        settled.add(text);
+      }
+    };
+  }
+
   private void add(String chat, String... texts) {
     for (String text : texts) {
-      queue.add(message(chat, text));
+      queue.add(message(chat, text), report(text));
     }
   }
 

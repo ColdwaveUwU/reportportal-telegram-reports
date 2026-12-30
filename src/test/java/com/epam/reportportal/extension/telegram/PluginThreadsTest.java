@@ -181,7 +181,7 @@ class PluginThreadsTest extends PluginFixture {
 
       plugin.extension().destroy();
       assertEquals(IntStream.rangeClosed(3, 7)
-          .mapToObj(launch -> "The messages of launch " + launch + " are not sent: the plugin is stopped").toList(),
+          .mapToObj(launch -> "The messages of launch " + launch + " are not sent yet: the plugin is stopped").toList(),
           log.getMessages().stream().sorted().toList());
       assertTrue(waitFor(() -> findThreads().isEmpty()));
       assertEquals(Collections.nCopies(READING_THREADS, 5), namedBeforeInterrupt,
@@ -212,7 +212,7 @@ class PluginThreadsTest extends PluginFixture {
       assertTrue(isOpened(building));
       assertTrue(waitFor(() -> waiting.getMessages().size() == 1));
       plugin.extension().destroy();
-      assertEquals(List.of("The messages of launch 1 are not sent: the plugin is stopped"), log.getMessages());
+      assertEquals(List.of("The messages of launch 1 are not sent yet: the plugin is stopped"), log.getMessages());
     }
   }
 
@@ -236,7 +236,7 @@ class PluginThreadsTest extends PluginFixture {
       assertTrue(waitFor(() -> waiting.getMessages().size() == 1), "there are no marks to look at here, and it says so");
       plugin.extension().destroy();
       plugin.extension().destroy();
-      assertEquals(List.of("The messages of launch 1 are not sent: the plugin is stopped"), log.getMessages());
+      assertEquals(List.of("The messages of launch 1 are not sent yet: the plugin is stopped"), log.getMessages());
       assertEquals(List.of(), telegram.getRequests());
     }
   }

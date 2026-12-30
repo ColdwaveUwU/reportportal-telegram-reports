@@ -6,8 +6,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Writes to the log the launches whose messages are lost because the plugin is stopped. Several parts of the plugin may hold
- * the same launch, but the log names it once.
+ * Writes to the log the launches whose messages are not sent because the plugin is stopped. Several parts of the plugin
+ * may hold the same launch, but the log names it once. The next start of the plugin takes these launches up, see
+ * {@code ReportJournal}.
  */
 public class StoppedLaunches {
 
@@ -17,7 +18,7 @@ public class StoppedLaunches {
 
   public synchronized void name(Long launchId) {
     if (named.add(launchId)) {
-      LOGGER.error("The messages of launch {} are not sent: the plugin is stopped", launchId);
+      LOGGER.error("The messages of launch {} are not sent yet: the plugin is stopped", launchId);
     }
   }
 }

@@ -198,6 +198,13 @@ class PreviewMessageCommandTest extends PreviewFixture {
   }
 
   @Test
+  void doesNotCallMessageEmptyWithoutLaunch() {
+    assertEquals(List.of(), preview("", Map.of("messageTemplate", "{description}"), 1L).get("problems"));
+    assertEquals(List.of("there is no time zone \"MSK\""),
+        preview("", Map.of("messageTemplate", "{description}", "timeZone", "MSK"), 1L).get("problems"));
+  }
+
+  @Test
   void refusesTooLongTemplate() {
     assertEquals(List.of("the template is longer than 20000 characters"),
         preview(5, "[".repeat(20_001), 1L).get("problems"));

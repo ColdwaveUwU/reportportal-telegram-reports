@@ -107,7 +107,7 @@ class TelegramLaunchFinishEventListenerTest extends ListenerFixture {
       }
     };
     new TelegramLaunchFinishEventListener(new AutomaticReports(null, null, null, null, transaction), waiter(), null,
-        new LaunchTasks(executor, executor::getTime, new StoppedLaunches()))
+        new LaunchTasks(executor, executor::getTime, new StoppedLaunches()), noJournal())
         .onApplicationEvent(new LaunchFinishedPluginEvent(73348L, 1L, LINK));
     assertEquals(0, asked.get());
     executor.run();
@@ -128,7 +128,7 @@ class TelegramLaunchFinishEventListenerTest extends ListenerFixture {
         }
       };
       TelegramLaunchFinishEventListener listener = new TelegramLaunchFinishEventListener(null, null, null,
-          new LaunchTasks(threads, threads::getTime, new StoppedLaunches()));
+          new LaunchTasks(threads, threads::getTime, new StoppedLaunches()), noJournal());
       LongStream.of(1, 2).forEach(id -> listener.onApplicationEvent(new LaunchFinishedPluginEvent(id, 1L, LINK)));
       assertEquals(List.of(), log.getMessages());
 
@@ -136,7 +136,7 @@ class TelegramLaunchFinishEventListenerTest extends ListenerFixture {
       isStopped.set(true);
       listener.onApplicationEvent(new LaunchFinishedPluginEvent(3L, 1L, LINK));
       assertEquals(LongStream.of(1, 2, 3)
-          .mapToObj(id -> "The messages of launch " + id + " are not sent: the plugin is stopped").toList(),
+          .mapToObj(id -> "The messages of launch " + id + " are not sent yet: the plugin is stopped").toList(),
           log.getMessages().stream().sorted().toList());
     }
   }

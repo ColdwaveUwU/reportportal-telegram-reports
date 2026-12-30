@@ -21,10 +21,8 @@ import org.slf4j.LoggerFactory;
  * Reads finished launches in the threads of the plugin. When the database fails, the task retries the reading later, see
  * {@link Repeats}. The result is used once, and only when the launch has not finished again meanwhile.
  *
- * <p>Known limit: a rerun launch may get two messages after a failure of the database. The retry may already read the new
- * end of the launch, and the event about this end comes later or to another server. With several servers the same happens
- * without a failure, when the database is slow: the first server reads the launch only after its second end. The event of
- * ReportPortal does not say which end it is about.
+ * <p>The event of ReportPortal does not say which end of a launch it is about, so a late reading may find the next end.
+ * {@link ReportJournal} lets only one plugin report an end.
  */
 public class LaunchTasks {
 
@@ -82,7 +80,7 @@ public class LaunchTasks {
   }
 
   /**
-   * @param reading only reads the database, so a retry is safe
+   * @param reading is repeated when the database fails, so a second time must do no harm
    * @param use     gets the result once. It must be quick, because it blocks the tasks of other launches
    */
   public synchronized <T> void add(Long launchId, Supplier<T> reading, Consumer<T> use) {

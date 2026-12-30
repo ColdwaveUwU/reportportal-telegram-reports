@@ -9,6 +9,7 @@ import com.epam.reportportal.extension.telegram.message.LaunchMessage.Verdict;
 import com.epam.reportportal.extension.telegram.message.MessageBuilder;
 import com.epam.reportportal.extension.telegram.rule.RuleDetails;
 import com.epam.reportportal.extension.telegram.rule.RuleSettings;
+import com.epam.reportportal.extension.telegram.template.HtmlProblems;
 import com.epam.reportportal.extension.telegram.template.TelegramHtml;
 import com.epam.ta.reportportal.entity.enums.LaunchModeEnum;
 import com.epam.ta.reportportal.entity.launch.Launch;
@@ -68,10 +69,13 @@ public class PreviewMessageCommand implements CommonPluginCommand<Map<String, Ob
      * message.
      */
     List<String> notes = message.notes().getAll();
+    /* Without a launch there are no values, so the text may be empty though nothing is wrong with the template. */
+    List<String> problems = message.problems().stream()
+        .filter(problem -> params.hasLaunch() || !problem.equals(HtmlProblems.EMPTY)).toList();
     Map<String, String> values = message.writer().toPlainText();
     return Map.ofEntries(Map.entry("message", message.text()),
         Map.entry("length", TelegramHtml.toPlainText(message.text()).length()),
-        Map.entry("limit", TelegramHtml.LENGTH_LIMIT), Map.entry("problems", message.problems()),
+        Map.entry("limit", TelegramHtml.LENGTH_LIMIT), Map.entry("problems", problems),
         Map.entry("notes", notes), Map.entry("isDue", verdict.isMet()),
         Map.entry("conditionProblem", verdict.mistake().orElse("")),
         Map.entry("values", values), Map.entry("settings", RuleDetails.describe(settings)),

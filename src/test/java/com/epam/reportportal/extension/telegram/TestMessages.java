@@ -5,6 +5,7 @@ import com.epam.reportportal.extension.telegram.launch.FinishedLaunch;
 import com.epam.reportportal.extension.telegram.message.DefaultTemplates;
 import com.epam.reportportal.extension.telegram.message.MessageBuilder;
 import com.epam.reportportal.extension.telegram.rule.RuleDetails;
+import com.epam.reportportal.extension.telegram.sender.MessageQueue.Report;
 import com.epam.reportportal.extension.telegram.sender.SentMessages;
 import com.epam.reportportal.extension.telegram.sender.TelegramMessage;
 import java.nio.file.Path;
@@ -22,6 +23,18 @@ import org.springframework.transaction.support.TransactionOperations;
 public final class TestMessages {
 
   public static final DefaultTemplates TEMPLATES = new DefaultTemplates(Path.of("src/main/resources/message-template"));
+
+  /** The only plugin that sends a message, and nobody asks how it has ended. */
+  public static final Report ALWAYS = new Report() {
+    @Override
+    public boolean isWanted() {
+      return true;
+    }
+
+    @Override
+    public void settle() {
+    }
+  };
 
   private TestMessages() {
   }

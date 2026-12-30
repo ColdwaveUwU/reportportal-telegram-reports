@@ -34,6 +34,8 @@ import com.epam.reportportal.extension.telegram.command.ShowChatsCommand;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparator;
 import com.epam.reportportal.extension.telegram.event.launch.AutomaticReports;
 import com.epam.reportportal.extension.telegram.event.launch.LaunchTasks;
+import com.epam.reportportal.extension.telegram.event.launch.LaunchWatch;
+import com.epam.reportportal.extension.telegram.event.launch.ReportJournal;
 import com.epam.reportportal.extension.telegram.event.launch.TelegramLaunchFinishEventListener;
 import com.epam.reportportal.extension.telegram.event.plugin.PluginEventListener;
 import com.epam.reportportal.extension.telegram.info.PluginInfo;
@@ -57,8 +59,9 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.sql.DataSource;
@@ -94,6 +97,8 @@ final class PluginParts {
   private static final String API_URL = "https://api.telegram.org";
   private static final Duration ANALYSIS_POLL = Duration.ofSeconds(15);
   private static final Duration SECRETS_POLL = Duration.ofMinutes(1);
+  private static final Duration LAUNCHES_POLL = Duration.ofSeconds(30);
+  private static final Duration STOP_TIMEOUT = Duration.ofSeconds(3);
 
   /**
    * These threads read the database: finished launches, the auto-analysis and the encryption of rules. Each thread of both
@@ -127,6 +132,8 @@ final class PluginParts {
   private final TelegramLaunchFinishEventListener launchListener;
   private final List<ApplicationListener<?>> listeners;
   private final SecretsWatch secretsWatch;
+  private final ReportJournal journal;
+  private final LaunchWatch launchWatch;
   private final Map<String, CommonPluginCommand<?>> commands;
 
   /**
@@ -154,9 +161,11 @@ final class PluginParts {
         stoppedLaunches);
     messageQueue = new MessageQueue(new MessageRenewal(entities, addresses, transaction)::renew, sender::send, sending,
         System::nanoTime);
+    journal = new ReportJournal(dataSource);
     launchListener = new TelegramLaunchFinishEventListener(
         new AutomaticReports(entities, new SendCases(beans.testItems()), messageBuilder, addresses, transaction),
-        analysisWaiter, messageQueue, new LaunchTasks(reading, System::nanoTime, stoppedLaunches));
+        analysisWaiter, messageQueue, new LaunchTasks(reading, System::nanoTime, stoppedLaunches), journal);
+    launchWatch = new LaunchWatch(journal, launchListener);
     listeners = List.of(new PluginEventListener(beans.integrationTypes(), new PluginInfo(resources)), launchListener);
     secretsWatch = new SecretsWatch(new SavedSecrets(secrets, dataSource));
     commands = createCommands().collect(Collectors.toMap(CommonPluginCommand::getName,
@@ -182,11 +191,13 @@ final class PluginParts {
    * gets a task.
    */
   private static ScheduledExecutorService createThreads(String name, int number) {
-    return Executors.newScheduledThreadPool(number, action -> {
+    ScheduledThreadPoolExecutor threads = new ScheduledThreadPoolExecutor(number, action -> {
       Thread thread = new Thread(action, name);
       thread.setDaemon(true);
       return thread;
     });
+    threads.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
+    return threads;
   }
 
   /**
@@ -208,6 +219,7 @@ final class PluginParts {
     runScript();
     listeners.forEach(events::addApplicationListener);
     secretsWatch.start(reading, SECRETS_POLL);
+    launchWatch.start(reading, LAUNCHES_POLL);
   }
 
   /**
@@ -222,15 +234,42 @@ final class PluginParts {
   /**
    * Stops the plugin. First it removes the listeners, so nothing new comes in. Then the tasks, the analysis and the queue
    * give up what they hold and write it to the log. This order follows the way of a launch from one part to the next. The
-   * thread pools stop last: an earlier stop would only interrupt the work.
+   * messages that are on their way get a little time for the answer of Telegram. After that everything that is not sent is
+   * left to the next start.
    */
   void stop() {
     listeners.forEach(events::removeApplicationListener);
     secretsWatch.stop();
+    launchWatch.stop();
     launchListener.close();
     analysisWaiter.close();
     messageQueue.close();
+    finishSending();
+    releaseLaunches();
     reading.shutdownNow();
     sending.shutdownNow();
+  }
+
+  /**
+   * Uses a thread of its own: this one may be in a transaction of ReportPortal, and an error would spoil it.
+   */
+  private void releaseLaunches() {
+    Thread thread = new Thread(journal::release, "telegram-plugin-release");
+    thread.setDaemon(true);
+    thread.start();
+    try {
+      thread.join(STOP_TIMEOUT.toMillis());
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  private void finishSending() {
+    sending.shutdown();
+    try {
+      sending.awaitTermination(STOP_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
   }
 }

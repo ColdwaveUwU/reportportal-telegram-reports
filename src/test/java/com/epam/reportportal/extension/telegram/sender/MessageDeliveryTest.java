@@ -49,7 +49,7 @@ class MessageDeliveryTest {
   @Test
   void doesNotRepeatMessageThatProxyHasNotWaitedFor() {
     server.answer(Answer.of(504, "Gateway Timeout"));
-    queue(executor).add(message("-1", "a"));
+    queue(executor).add(message("-1", "a"), TestMessages.ALWAYS);
     executor.advance(Duration.ofHours(1));
     assertEquals(List.of("a"), getTexts("-1"));
   }
@@ -60,8 +60,8 @@ class MessageDeliveryTest {
         ? Answer.of(429, "{\"parameters\":{\"retry_after\":35}}") : TelegramServer.ACCEPTED);
     MessageQueue queue = queue(executor);
     for (int number = 1; number <= 5; number++) {
-      queue.add(message("@one", "a" + number));
-      queue.add(message("@two", "b" + number));
+      queue.add(message("@one", "a" + number), TestMessages.ALWAYS);
+      queue.add(message("@two", "b" + number), TestMessages.ALWAYS);
     }
     executor.advance(Duration.ofHours(1));
     assertEquals(List.of("a1", "a2", "a3", "a3", "a4", "a5"), getTexts("@one"));
@@ -81,8 +81,8 @@ class MessageDeliveryTest {
     ScheduledExecutorService threads = Executors.newScheduledThreadPool(4);
     try {
       MessageQueue queue = queue(threads);
-      IntStream.rangeClosed(1, 3).forEach(chat -> queue.add(message("-" + chat, "slow")));
-      queue.add(message("-4", "quick"));
+      IntStream.rangeClosed(1, 3).forEach(chat -> queue.add(message("-" + chat, "slow"), TestMessages.ALWAYS));
+      queue.add(message("-4", "quick"), TestMessages.ALWAYS);
       assertTrue(quick.poll(10, TimeUnit.SECONDS).contains("quick"));
     } finally {
       threads.shutdownNow();
@@ -96,7 +96,7 @@ class MessageDeliveryTest {
     try (TestLog log = new TestLog(MessageQueue.class)) {
       for (Answer answer : answers) {
         server.answer(answer);
-        queue(executor).add(message("-1", "a"));
+        queue(executor).add(message("-1", "a"), TestMessages.ALWAYS);
         executor.run();
       }
       assertEquals(4, log.getMessages(Level.ERROR).size());

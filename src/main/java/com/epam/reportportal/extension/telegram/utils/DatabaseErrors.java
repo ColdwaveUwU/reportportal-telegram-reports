@@ -28,13 +28,15 @@ public final class DatabaseErrors {
   }
 
   /**
-   * Checks the classes of PostgreSQL error codes: 08 - connection, 53 - resources, 57P - shutdown, 58 - system. An error
-   * without a code does not come from the database itself, so it is about the connection. When the connection is lost,
-   * Hibernate cannot commit or roll back and throws its own error.
+   * Checks the classes of PostgreSQL error codes: 08 - connection, 53 - resources, 57P - shutdown, 58 - system. The code
+   * 25006 means that the server is read-only, as while another one takes its place. An error without a code does not come
+   * from the database itself, so it is about the connection. When the connection is lost, Hibernate cannot commit or roll
+   * back and throws its own error.
    */
   private static boolean isOfServer(Throwable cause) {
     if (cause instanceof SQLException sql) {
-      return StringUtils.isEmpty(sql.getSQLState()) || StringUtils.startsWithAny(sql.getSQLState(), "08", "53", "57P", "58");
+      return StringUtils.isEmpty(sql.getSQLState())
+          || StringUtils.startsWithAny(sql.getSQLState(), "08", "53", "57P", "58", "25006");
     }
     return cause instanceof JDBCConnectionException || cause instanceof org.hibernate.TransactionException;
   }
