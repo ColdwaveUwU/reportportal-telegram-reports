@@ -3,12 +3,17 @@ import shared from '../shared.scss';
 import { keepInPlace } from './keepInPlace';
 import { RuleForm } from './useRuleForm';
 
+interface FormButtonsProps {
+  form: RuleForm;
+  onLeave: () => void;
+}
+
 /**
  * The errors and the buttons at the end of the form. "Save" keeps the focus while the rule is being
  * saved.
  */
-export const FormButtons = ({ form }: { form: RuleForm }) => {
-  const { saved, mistakes, error, busy, canSave, isDirty, save, close } = form;
+export const FormButtons = ({ form, onLeave }: FormButtonsProps) => {
+  const { saved, mistakes, error, busy, canSave, isDirty, save } = form;
   return (
     <>
       {mistakes.condition && <p className={common.problem}>The condition is not understood</p>}
@@ -37,10 +42,11 @@ export const FormButtons = ({ form }: { form: RuleForm }) => {
         className={common.button}
         disabled={busy}
         onMouseDown={keepInPlace}
-        onClick={close}
+        onClick={onLeave}
       >
-        {isDirty ? 'Discard changes' : 'Back to the rules'}
+        Back to the rules
       </button>
+      {isDirty && <span>There are unsaved changes.</span>}
     </>
   );
 };

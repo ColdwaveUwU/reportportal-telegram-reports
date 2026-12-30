@@ -33,3 +33,6 @@ export const getAttributesFilter = ({ attributes, attributesOperator }: Rule) =>
       )}`
     : '';
 };
+
+/** Such a launch may have a message of its own. */
+export const isPassed = (launch: Launch | undefined) => launch?.status === 'PASSED';

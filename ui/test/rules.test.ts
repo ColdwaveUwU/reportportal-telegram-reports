@@ -266,6 +266,10 @@ describe('the choices of ReportPortal', () => {
     expect(describeRule(byHand, describeCase)).toBe('All launches · Only by hand');
     const triaged = makeRule({ details: { triage: true, triageText: '/check {link}' } });
     expect(describeRule(triaged, describeCase)).toBe('All launches · <always> · Triage');
+    const passed = makeRule({ details: { passedTemplate: 'Fine' } });
+    expect(describeRule(passed, describeCase)).toBe(
+      'All launches · <always> · own text for passed'
+    );
     const cleared = makeRule({ sendCase: 'failed', details: { condition: ' ' } });
     expect(describeRule(cleared, describeCase)).toBe('All launches · <always>');
     expect(describeRule(makeRule({ enabled: false }), describeCase)).toBe(

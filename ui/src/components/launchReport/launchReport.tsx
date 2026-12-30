@@ -1,11 +1,12 @@
 import { createPortal } from 'react-dom';
 
-import { fetchRules } from '../common/api';
+import { fetchRules, sendReport } from '../common/api';
 import common from '../common/common.scss';
 import { useRights } from '../common/rights';
 import { RulePreview } from '../common/rulePreview';
 import { useLatestAnswer } from '../common/useLatestAnswer';
 import { isLaunchOfRule } from '../rules/launches';
+import { hasPassedMessage } from '../rules/ruleSettings';
 import { Launch, Rule } from '../rules/types';
 import { ExtensionProps } from '../types';
 import { describeError } from '../utils';
@@ -64,6 +65,23 @@ export const LaunchReport = ({
   });
 
   const rule = rules?.find(({ id }) => String(id) === ruleId);
+
+  /**
+   * The text is sent as it is shown, even if the rule has changed since. If the rule has a message
+   * of its own for passed launches, the server chooses, because it knows the status of the launch now.
+   */
+  const getSenders = ({ ruleDetails }: Rule) => {
+    const { messageTemplate = '', triageReply = '' } = ruleDetails;
+    const send = (report: Parameters<typeof sendReport>[3]) => () =>
+      sendReport(portal, String(item.id), ruleId, report);
+    return {
+      message: {
+        id: ruleId,
+        send: send(hasPassedMessage(ruleDetails) ? {} : { template: messageTemplate }),
+      },
+      reply: { id: ruleId, send: send({ text: triageReply }) },
+    };
+  };
 
   const describeChoice = () => {
     if (error) {
@@ -126,7 +144,7 @@ export const LaunchReport = ({
                   portal={portal}
                   details={rule.ruleDetails}
                   launchId={String(item.id)}
-                  senders={{ message: ruleId, reply: ruleId }}
+                  senders={getSenders(rule)}
                   question={ruleId}
                 />
               )}

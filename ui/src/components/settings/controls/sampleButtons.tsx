@@ -1,13 +1,13 @@
 import { Portal } from '../../types';
 import controls from './controls.scss';
 
-/** A ready text. The template is empty until the server has returned it. */
+/** A ready text. The template is undefined until the server has returned it. */
 export interface Sample {
   title: string;
-  template: string;
+  template: string | undefined;
 }
 
-/** The first sample is the default of the server, so an empty text means it. */
+/** The first sample is what an empty text means. */
 export const findSample = (samples: Sample[], template: string) =>
   template.trim() ? samples.find((sample) => sample.template === template) : samples[0];
 
@@ -45,8 +45,8 @@ export const SampleButtons = ({ lib, label, template, samples, onChange }: Sampl
           type="button"
           className={controls.sample}
           aria-pressed={sample === current}
-          disabled={!sample.template}
-          onClick={() => fill(sample.template)}
+          disabled={sample.template === undefined}
+          onClick={() => fill(sample.template || '')}
         >
           {sample.title}
         </button>

@@ -1,6 +1,6 @@
 import { formatAttribute } from './launches';
 import { PLUGIN } from './plugin';
-import { areTwins, hasTriage, isAutomatic, isEncrypted } from './ruleSettings';
+import { areTwins, hasPassedMessage, hasTriage, isAutomatic, isEncrypted } from './ruleSettings';
 import { FAILED_TESTS } from './sendCase';
 import { Rule } from './types';
 
@@ -140,6 +140,7 @@ export const describeRule = (rule: Rule, describeCase: (sendCase: string) => str
     launchNames.length ? launchNames.join(', ') : 'All launches',
     attributes.map(formatAttribute).join(attributesOperator === 'OR' ? ' or ' : ', '),
     isAutomatic(ruleDetails) ? describeWhen(rule, describeCase) : 'Only by hand',
+    hasPassedMessage(ruleDetails) && 'own text for passed',
     hasTriage(ruleDetails) && 'Triage',
   ]
     .filter(Boolean)

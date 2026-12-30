@@ -1,7 +1,7 @@
 import { getPreviewed, RuleDetails } from '../rules/ruleSettings';
 import { Portal, Preview } from '../types';
 import { describeError } from '../utils';
-import { fetchPreview, sendReport } from './api';
+import { fetchPreview } from './api';
 import common from './common.scss';
 import { TelegramMessage } from './telegramMessage';
 import { useLatestAnswer } from './useLatestAnswer';
@@ -15,12 +15,19 @@ export const PREVIEW_DELAY = 400;
  */
 export type OnPreview = (preview: Preview | null, launchId: string, details: RuleDetails) => void;
 
+export interface Sender {
+  /** Names the chat and the bot. The result of another one is not shown. */
+  id: string;
+  /** Returns what to tell the user. */
+  send: () => Promise<string>;
+}
+
 interface MessagePreviewProps {
   portal: Portal;
   details: RuleDetails;
   launchId: string;
-  /** The rule that sends the message. If it is empty, there is no button to send. */
-  ruleId: string;
+  /** Sends the message as it is shown. If it is null, there is no button to send. */
+  sender: Sender | null;
   /** Whether to show the reply after the triage instead of the message. */
   isReply: boolean;
   /** If this changes, the preview is requested again, even when the settings are the same. */
@@ -38,7 +45,7 @@ const usePreview = ({
   isReply,
   question,
   onPreview,
-}: Omit<MessagePreviewProps, 'ruleId' | 'onSent'>) => {
+}: Omit<MessagePreviewProps, 'sender' | 'onSent'>) => {
   const { useState } = portal.lib.React;
   /** The last preview, its launch and the text it answers. */
   const [shown, setShown] = useState<{ text: string; launchId: string; preview: Preview } | null>(
@@ -78,32 +85,25 @@ const usePreview = ({
 };
 
 /**
- * Sends the message to the chat of the rule. The result is shown only while the same text and the
- * same rule are on the screen.
+ * Sends the message. The result is shown only while the same text and the same chat are on the
+ * screen.
  */
 const useSending = ({
   portal,
-  details,
-  launchId,
-  ruleId,
-  isReply,
+  sender,
   onSent,
-}: Omit<MessagePreviewProps, 'question' | 'onPreview'>) => {
+}: Pick<MessagePreviewProps, 'portal' | 'sender' | 'onSent'>) => {
   const { useState } = portal.lib.React;
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState({ sent: '', text: '', failed: false });
-  const identify = (asked: string) => JSON.stringify([ruleId, asked]);
+  const identify = (shown: string) => JSON.stringify([sender?.id, shown]);
 
-  const send = (asked: string) => {
-    const sent = identify(asked);
+  const send = (shown: string) => {
+    const sent = identify(shown);
     setSending(true);
     setResult({ sent, text: '', failed: false });
-    sendReport(
-      portal,
-      launchId,
-      ruleId,
-      isReply ? { text: details.triageReply || '' } : { template: details.messageTemplate || '' }
-    )
+    sender
+      ?.send()
       .then((text) => {
         setResult({ sent, text, failed: false });
         onSent?.();
@@ -115,7 +115,7 @@ const useSending = ({
   return {
     sending,
     send,
-    getResult: (asked: string) => (result.sent === identify(asked) && result.text ? result : null),
+    getResult: (shown: string) => (result.sent === identify(shown) && result.text ? result : null),
   };
 };
 
@@ -128,7 +128,7 @@ export const MessagePreview = ({
   portal,
   details,
   launchId,
-  ruleId,
+  sender,
   isReply,
   question = '',
   onPreview = null,
@@ -142,14 +142,7 @@ export const MessagePreview = ({
     question,
     onPreview,
   });
-  const { sending, send, getResult } = useSending({
-    portal,
-    details,
-    launchId,
-    ruleId,
-    isReply,
-    onSent,
-  });
+  const { sending, send, getResult } = useSending({ portal, sender, onSent });
 
   if (error) {
     return <p className={common.problem}>{error}</p>;
@@ -165,7 +158,7 @@ export const MessagePreview = ({
   const result = getResult(shown.text);
   return (
     <>
-      {ruleId && (
+      {sender && (
         <div className={common.field}>
           <button
             type="button"

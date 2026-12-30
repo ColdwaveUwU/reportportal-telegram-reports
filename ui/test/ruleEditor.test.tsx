@@ -8,6 +8,7 @@ import {
   findField,
   getButton,
   getField,
+  isChanged,
   leaveWindow,
   openRule,
   openSettings,
@@ -160,7 +161,7 @@ describe('a text left in a field', () => {
     const portal = createReportPortal();
     await openRule(portal);
     setText(label, text);
-    expect(getButton('Discard changes')).toBeTruthy();
+    expect(isChanged()).toBe(true);
     /** fireEvent does not move the focus, so the field has not added its text yet. */
     fireEvent.click(getButton('Save'));
     await waitFor(() => expect(portal.getSent('put', RULES)).toMatchObject([saved]));
@@ -183,7 +184,7 @@ describe('a text left in a field', () => {
   it('is a change even when it is a key alone', async () => {
     await openRule(createReportPortal());
     setText('Launch attributes: key', 'os');
-    expect(getButton('Discard changes')).toBeTruthy();
+    expect(isChanged()).toBe(true);
   });
 
   it('is not added when the user only looks into another window', async () => {
@@ -248,7 +249,7 @@ describe('the form while the rule is being saved', () => {
     await userEvent.click(getButton('Create'));
     await waitFor(() => expect(portal.held).toHaveLength(1));
     await userEvent.click(getButton('Create'));
-    expect(getButton('Discard changes').disabled).toBe(true);
+    expect(getButton('Back to the rules').disabled).toBe(true);
     portal.release();
     await screen.findByText('New');
     expect(portal.getSent('post', RULES)).toHaveLength(1);
@@ -335,10 +336,10 @@ describe('the parts of the form', () => {
     await openRule(createReportPortal());
     await userEvent.type(getField('Launches'), 'Web');
     const user = userEvent.setup();
-    await user.pointer({ keys: '[MouseLeft>]', target: getButton('Discard changes') });
+    await user.pointer({ keys: '[MouseLeft>]', target: getButton('Back to the rules') });
     expect(screen.queryByRole('button', { name: 'Web ×' })).toBeNull();
-    await user.pointer({ keys: '[/MouseLeft]', target: getButton('Discard changes') });
-    expect(await screen.findByRole('button', { name: 'Add a rule' })).toBeTruthy();
+    await user.pointer({ keys: '[/MouseLeft]', target: getButton('Back to the rules') });
+    expect(getButton('Leave without saving')).toBeTruthy();
   });
 
   it('show a typed token only when asked', async () => {
@@ -458,7 +459,8 @@ describe('what the form saves', () => {
     const portal = createReportPortal();
     await openRule(portal);
     setText('Name', 'Other');
-    await userEvent.click(getButton('Discard changes'));
+    await userEvent.click(getButton('Back to the rules'));
+    await userEvent.click(getButton('Leave without saving'));
     expect(await screen.findByText('Nightly')).toBeTruthy();
     expect(portal.getSent('put', RULES)).toEqual([]);
   });
@@ -466,8 +468,8 @@ describe('what the form saves', () => {
 
 describe('the condition', () => {
   it.each([
-    [true, 'A message about the launch in the preview would be sent.'],
-    [false, 'A message about the launch in the preview would not be sent.'],
+    [true, 'The launch in the preview meets this condition.'],
+    [false, 'The launch in the preview does not meet this condition.'],
   ])('is told to be met: %s', async (isDue, text) => {
     const rules = [makeRule({ details: { condition: '1 > 0' } })];
     await openRule(createReportPortal({ rules, preview: { isDue } }));
@@ -489,18 +491,52 @@ describe('the message', () => {
     portal.release();
     await screen.findByText('Changed / launch 35');
     await userEvent.click(getButton(SEND));
-    expect(portal.getSent('put', 'sendReport')).toMatchObject([{ template: 'Changed' }]);
+    expect(portal.getSent('put', 'sendReport')).toMatchObject([
+      { draft: { ruleName: 'Nightly', ruleDetails: { messageTemplate: 'Changed' } } },
+    ]);
   });
 
-  it('is not sent with settings that are not saved yet', async () => {
-    await openRule(createReportPortal());
-    expect(getButton(SEND)).toBeTruthy();
+  it('is tried with settings that are not saved, and the rule stays as it was', async () => {
+    const portal = createReportPortal();
+    await openRule(portal);
     setText('Chat', '-1002');
+    await userEvent.type(getField('Options of Telegram'), 'a:1');
+    await userEvent.click(getButton(SEND));
+    expect(await screen.findByText(/^Sent to the chat as a test/)).toBeTruthy();
+    const [{ draft, ruleId }] = portal.getSent('put', 'sendReport');
+    expect(ruleId).toBeUndefined();
+    expect(draft).toMatchObject({
+      ruleName: 'Nightly',
+      ruleDetails: { chatId: '-1002', apiKey: '1:token', telegramOptions: { a: 1 } },
+    });
+    expect(portal.getSent('put', RULES)).toEqual([]);
+    /** The result is about the chat that has got the message. */
+    setText('Chat', '-1003');
+    expect(screen.queryByText(/^Sent to the chat as a test/)).toBeNull();
+  });
+
+  it('is sent by the rule itself while nothing is changed, so that it may get a reply', async () => {
+    const portal = createReportPortal();
+    await openRule(portal);
+    await userEvent.click(getButton(SEND));
+    expect(portal.getSent('put', 'sendReport')).toMatchObject([{ ruleId: '1', template: 'Hello' }]);
+  });
+
+  it('is not sent without a chat and a bot, and a new rule need not be saved for it', async () => {
+    const portal = createReportPortal({ rules: [] });
+    await openSettings(portal);
+    await userEvent.click(getButton('Add a rule'));
+    await screen.findByText(/characters$/);
     expect(screen.queryByRole('button', { name: SEND })).toBeNull();
-    setText('Chat', '-1001');
-    expect(getButton(SEND)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText(/^Time zone of dates/), { target: { value: '+03:00' } });
-    expect(screen.queryByRole('button', { name: SEND })).toBeNull();
+    expect(screen.getByText(/^Enter the chat and the bot token/)).toBeTruthy();
+    setText('Chat', '-1002');
+    setText('Bot token', '1:new');
+    expect(screen.queryByText(/^Enter the chat and the bot token/)).toBeNull();
+    await userEvent.click(getButton(SEND));
+    expect(portal.getSent('put', 'sendReport')).toMatchObject([
+      { draft: { ruleDetails: { chatId: '-1002', apiKey: '1:new' } } },
+    ]);
+    expect(portal.getSent('post', RULES)).toEqual([]);
   });
 
   it('is the one for the last text, even when an earlier answer comes after it', async () => {
@@ -560,7 +596,7 @@ describe('the message', () => {
     };
     expect(await isOpen('Mine')).toBe(true);
     expect(await isOpen(SERVER_TEMPLATE)).toBe(false);
-    expect(await isOpen(getSamples(SERVER_TEMPLATE)[3].template)).toBe(false);
+    expect(await isOpen(getSamples(SERVER_TEMPLATE)[3].template || '')).toBe(false);
   });
 
   it('opens the editor of a text of the user even when the server cannot show it', async () => {
@@ -587,7 +623,33 @@ describe('the message', () => {
     await userEvent.click(getButton('Bring back my text'));
     await waitFor(() => expect(document.activeElement).toBe(getField('Message template')));
     expect(getField('Message template').value).toBe('Mine');
-    expect(screen.getByRole('group', { name: 'Message: ready texts' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Message template: ready texts' })).toBeTruthy();
+  });
+
+  it('shows the default text to change a word in, and keeps the rule without a copy of it', async () => {
+    const portal = createReportPortal({ rules: [makeRule({ details: { messageTemplate: '' } })] });
+    await openRule(portal);
+    const field = getField('Message template');
+    expect(field.value).toBe(SERVER_TEMPLATE);
+    setText('Message template', `${SERVER_TEMPLATE}!`);
+    setText('Message template', SERVER_TEMPLATE);
+    expect(isChanged()).toBe(false);
+    /** The default does not come back while a new text is typed from the beginning. */
+    setText('Message template', '');
+    expect(field.value).toBe('');
+    setText('Message template', 'Mine');
+    expect((await saveRule(portal)).ruleDetails.messageTemplate).toBe('Mine');
+  });
+
+  it('can be sent as the default one in place of a saved text', async () => {
+    const portal = createReportPortal();
+    await openRule(portal);
+    await userEvent.click(getButton('Full'));
+    await waitFor(() => expect(getButton(SEND).disabled).toBe(false));
+    await userEvent.click(getButton(SEND));
+    expect(portal.getSent('put', 'sendReport')).toMatchObject([
+      { draft: { ruleDetails: { messageTemplate: SERVER_TEMPLATE } } },
+    ]);
   });
 
   it('is filled by every button with the text of its language', async () => {

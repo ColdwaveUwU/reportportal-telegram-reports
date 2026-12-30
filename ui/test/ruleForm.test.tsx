@@ -7,8 +7,10 @@ import { CONDITIONS } from '../src/components/rules/sendCase';
 import {
   getButton,
   getField,
+  isChanged,
   openRule,
   openSettings,
+  openTab,
   RULES,
   saveRule,
   setText,
@@ -117,7 +119,7 @@ describe('the auto-report', () => {
     await userEvent.click(getField('Auto-report'));
     expect(getField('Condition').value).toBe(condition);
     expect(getField(WAITING)).toBeTruthy();
-    expect(getButton('Back to the rules')).toBeTruthy();
+    expect(isChanged()).toBe(false);
 
     await userEvent.click(getField('Auto-report'));
     const { ruleDetails } = await saveRule(portal);
@@ -156,7 +158,7 @@ describe('the waiting for the auto-analysis', () => {
     await openRule(createReportPortal());
     setText('Wait for it at most, minutes', '7');
     setText('Send when auto-analysis is quiet for, minutes', '2');
-    expect(getButton('Discard changes')).toBeTruthy();
+    expect(isChanged()).toBe(true);
     await waitFor(() => expect(getButton('Send to the chat of the rule').disabled).toBe(false));
   });
 });
@@ -168,8 +170,6 @@ describe('the chat', () => {
     const count = () => portal.getSent('put', 'previewMessage').length;
     const before = count();
     setText('Chat', '-1002');
-    expect(screen.queryByRole('button', { name: 'Send to the chat of the rule' })).toBeNull();
-    setText('Chat', '-1001');
     expect(getButton('Send to the chat of the rule').disabled).toBe(false);
     await waitOut(PREVIEW_DELAY);
     expect(count()).toBe(before);
@@ -182,16 +182,21 @@ describe('the triage', () => {
   const SEND = 'Send to the chat of the rule';
   const TRIAGE = { triage: true, triageText: '/check {link}', triageReply: 'Done: {name}' };
 
+  const openTriage = async (portal: Parameters<typeof openRule>[0]) => {
+    await openRule(portal);
+    await openTab('Triage and reply');
+  };
+
   it('is off until it is switched on, and gets a text to copy then', async () => {
     const portal = createReportPortal();
-    await openRule(portal);
+    await openTriage(portal);
     expect(getField('Triage').checked).toBe(false);
     [TEXT, REPLY].forEach((label) => expect(screen.queryByLabelText(label)).toBeNull());
     expect(screen.queryByText('The reply after the triage')).toBeNull();
 
     await userEvent.click(getField('Triage'));
     expect(getField(TEXT).value).toBe('Analyze the launch {link}');
-    expect(getField(REPLY).value).toBe('');
+    expect(getField(REPLY).value).toBe(SERVER_REPLY);
     expect(await screen.findByText('Default reply / launch 35')).toBeTruthy();
     expect(
       (await screen.findByText('Analyze the launch {link}', { selector: 'code' })).tagName
@@ -207,7 +212,7 @@ describe('the triage', () => {
       rules: [makeRule({ details: TRIAGE })],
       launches: [makeLaunch(35), makeLaunch(34)],
     });
-    await openRule(portal);
+    await openTriage(portal);
     expect(await screen.findByText('Done: {name} / launch 35')).toBeTruthy();
     await userEvent.selectOptions(getField('Preview for the launch'), '34');
     expect(await screen.findByText('Done: {name} / launch 34')).toBeTruthy();
@@ -227,7 +232,7 @@ describe('the triage', () => {
 
   it('asks for a text again only when that text is changed', async () => {
     const portal = createReportPortal({ rules: [makeRule({ details: TRIAGE })] });
-    await openRule(portal);
+    await openTriage(portal);
     await screen.findByText('Done: {name} / launch 35');
     const count = (isReply: boolean) =>
       portal.getSent('put', 'previewMessage').filter(({ reply }) => Boolean(reply) === isReply)
@@ -241,29 +246,32 @@ describe('the triage', () => {
     expect([count(false), count(true)]).toEqual([messages + 1, replies + 1]);
   });
 
-  it('has to be saved before the message is sent, unlike the reply', async () => {
+  it('is tried without saving, with the texts that are shown', async () => {
     const portal = createReportPortal({ rules: [makeRule({ details: TRIAGE })] });
-    await openRule(portal);
+    await openTriage(portal);
     fireEvent.change(getField(REPLY), { target: { value: 'Ready' } });
-    expect(getButton(SEND)).toBeTruthy();
     fireEvent.change(getField(TEXT), { target: { value: '/look' } });
-    expect(screen.queryByRole('button', { name: SEND })).toBeNull();
-    expect(screen.getByText(/first, then this message can be sent/)).toBeTruthy();
+    await screen.findByText('Ready / launch 35');
+    const ruleDetails = { triage: true, triageText: '/look', triageReply: 'Ready' };
+    await waitFor(() => expect(getButton('Send the reply').disabled).toBe(false));
+    await userEvent.click(getButton('Send the reply'));
+    expect(await screen.findByText(/^Sent to the chat as a test/)).toBeTruthy();
+    expect(portal.getSent('put', 'sendReply')).toMatchObject([
+      { launchId: '35', draft: { ruleDetails } },
+    ]);
+    await waitFor(() => expect(getButton(SEND).disabled).toBe(false));
+    await userEvent.click(getButton(SEND));
+    expect(portal.getSent('put', 'sendReport')).toMatchObject([{ draft: { ruleDetails } }]);
   });
 
-  it('sends the reply as it is shown, by a rule that has the triage saved', async () => {
+  it('is sent by the saved rule while nothing is changed', async () => {
     const portal = createReportPortal({ rules: [makeRule({ details: TRIAGE })] });
-    await openRule(portal);
-    fireEvent.change(getField(REPLY), { target: { value: 'Ready' } });
-    await screen.findByText('Ready / launch 35');
+    await openTriage(portal);
+    await screen.findByText('Done: {name} / launch 35');
     await userEvent.click(getButton('Send the reply'));
-    expect((await screen.findByRole('status')).textContent).toContain('Sent to the chat');
     expect(portal.getSent('put', 'sendReply')).toMatchObject([
-      { launchId: '35', ruleId: '1', text: 'Ready' },
+      { launchId: '35', ruleId: '1', text: TRIAGE.triageReply },
     ]);
-    fireEvent.change(getField(REPLY), { target: { value: '' } });
-    expect(screen.queryByRole('button', { name: 'Send the reply' })).toBeNull();
-    expect(getButton(SEND)).toBeTruthy();
   });
 
   it('never sends the reply about a launch that is not chosen any more', async () => {
@@ -271,7 +279,7 @@ describe('the triage', () => {
       rules: [makeRule({ details: TRIAGE })],
       launches: [makeLaunch(35), makeLaunch(34)],
     });
-    await openRule(portal);
+    await openTriage(portal);
     await screen.findByText('Done: {name} / launch 35');
     portal.control.holds = ({ url, data }) => url.endsWith('previewMessage') && !data.reply;
     await userEvent.selectOptions(getField('Preview for the launch'), '34');
@@ -284,12 +292,11 @@ describe('the triage', () => {
   });
 
   it('leaves a rule as it was when it is switched on and off again', async () => {
-    await openRule(createReportPortal());
+    await openTriage(createReportPortal());
     await userEvent.click(getField('Triage'));
-    expect(screen.queryByRole('button', { name: SEND })).toBeNull();
+    expect(isChanged()).toBe(true);
     await userEvent.click(getField('Triage'));
-    expect(getButton(SEND)).toBeTruthy();
-    expect(getButton('Back to the rules')).toBeTruthy();
+    expect(isChanged()).toBe(false);
 
     /**
      * The rule keeps a changed text, but the message does not depend on it while the triage is off.
@@ -298,27 +305,20 @@ describe('the triage', () => {
     fireEvent.change(getField(TEXT), { target: { value: '/look' } });
     await userEvent.click(getField('Triage'));
     expect(getButton(SEND)).toBeTruthy();
-    expect(getButton('Discard changes')).toBeTruthy();
-  });
-
-  it('sends no reply until it is saved', async () => {
-    await openRule(createReportPortal());
-    await userEvent.click(getField('Triage'));
-    await screen.findByText('Default reply / launch 35');
-    expect(screen.queryByRole('button', { name: 'Send the reply' })).toBeNull();
+    expect(isChanged()).toBe(true);
   });
 
   it('keeps its texts while it is off, as they are in the rule', async () => {
     const portal = createReportPortal({
       rules: [makeRule({ details: { ...TRIAGE, triageText: '' } })],
     });
-    await openRule(portal);
+    await openTriage(portal);
     await userEvent.click(getField('Triage'));
     expect(screen.queryByLabelText(TEXT)).toBeNull();
     expect(screen.queryByText('The reply after the triage')).toBeNull();
     await userEvent.click(getField('Triage'));
     expect(getField(TEXT).value).toBe('');
-    expect(getButton('Back to the rules')).toBeTruthy();
+    expect(isChanged()).toBe(false);
 
     await userEvent.click(getField('Triage'));
     const { ruleDetails } = await saveRule(portal);
@@ -328,7 +328,7 @@ describe('the triage', () => {
 
   it('has a ready reply in two languages', async () => {
     const portal = createReportPortal({ rules: [makeRule({ details: TRIAGE })] });
-    await openRule(portal);
+    await openTriage(portal);
     await userEvent.click(getButton('Русский'));
     expect(getField(REPLY).value).toMatch(/^✅ <b>Разбор закончен:<\/b>/);
     await userEvent.click(getButton('English'));

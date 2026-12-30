@@ -9,6 +9,7 @@ import {
   leaveWindow,
   openRule,
   openSettings,
+  openTab,
   pressWhileComposing,
   setText,
   typeAsBrowser,
@@ -25,6 +26,7 @@ const openText = async (template: string) => {
 describe('a key typed in a text', () => {
   it('is taken by Enter and by Tab, but not by Shift with them', async () => {
     const template = await openText('');
+    await userEvent.clear(template);
     await userEvent.type(template, '{{na{Tab}');
     expect(template.value).toBe('{name}');
     await userEvent.clear(template);
@@ -44,6 +46,7 @@ describe('a key typed in a text', () => {
 
   it('is not taken while a word is being composed', async () => {
     const template = await openText('');
+    await userEvent.clear(template);
     await userEvent.type(template, '{{na');
     pressWhileComposing(template, 'Enter');
     pressWhileComposing(template, 'Tab');
@@ -102,6 +105,8 @@ describe('a text put in a field', () => {
     const type = vi.fn(typeAsBrowser);
     Object.assign(document, { execCommand: type });
     await openRule(createReportPortal({ rules: [makeRule({ details: { triage: true } })] }));
+    await openTab('Triage and reply');
+    fireEvent.click(screen.getByText('Edit the reply'));
     await userEvent.click(getButton('Русский'));
     expect(getField('Reply when the triage is done').value).toMatch(/^✅ <b>Разбор закончен/);
     expect(type).toHaveBeenCalledTimes(1);
@@ -109,7 +114,8 @@ describe('a text put in a field', () => {
 });
 
 describe('the list of values under the condition', () => {
-  const countLists = () => screen.getAllByText('Launch').length;
+  const countLists = () =>
+    screen.getAllByText('Launch').filter((heading) => !heading.closest('[hidden]')).length;
 
   it.each(['by Escape', 'when the field is left', 'by the click that leaves it'])(
     'is closed %s',
@@ -166,7 +172,7 @@ describe('the list of values under the condition', () => {
     await openText('');
     expect(getButton('name Desktop Tests').tabIndex).toBe(-1);
     /** Tab also stops at a scrollable element if nothing inside it can get the focus. */
-    expect(screen.getByText('Launch').closest('[tabindex="-1"]')).toBeTruthy();
+    expect(screen.getAllByText('Launch')[0].closest('[tabindex="-1"]')).toBeTruthy();
   });
 
   it('is opened again when the cursor has gone and come back, and is closed by a choice', async () => {

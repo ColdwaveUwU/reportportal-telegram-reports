@@ -18,6 +18,7 @@ const FIELDS: { [Name in keyof Required<RuleDetails>]: Field } = {
   chatId: { label: 'Chat', typed: '-1002', saved: encrypt('-1002') },
   apiKey: { label: 'Bot token', typed: '2:new', saved: encrypt('2:new') },
   messageTemplate: { label: 'Message template', typed: 'Bye', saved: 'Bye' },
+  passedTemplate: { label: 'Template for passed launches', typed: 'Fine', saved: 'Fine' },
   automatic: { label: 'Auto-report' },
   condition: { label: 'Condition', typed: '2 > 0', saved: '2 > 0' },
   analysisQuietMinutes: { label: /^Send when auto-analysis is quiet/, typed: '2', saved: 2 },

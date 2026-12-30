@@ -19,6 +19,9 @@ describe('the message of the preview', () => {
     expect(screen.queryByRole('button', { name: SEND })).toBeNull();
     portal.control.fails = () => '';
     setText('Message template', 'Two');
+    /** Neither the old reason nor the message before it says anything about the new text. */
+    expect(screen.queryByText('Server error')).toBeNull();
+    expect(screen.getByText('The message is being prepared...')).toBeTruthy();
     expect(await screen.findByText('Two / launch 35')).toBeTruthy();
   });
 

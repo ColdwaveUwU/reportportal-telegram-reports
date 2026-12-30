@@ -37,6 +37,22 @@
   font-size: 14px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+
+  /* ReportPortal resets the look of these tags on all its pages. */
+  b,
+  strong {
+    font-weight: 700;
+  }
+
+  i,
+  em {
+    font-style: italic;
+  }
+
+  code,
+  pre {
+    font-family: Menlo, Consolas, monospace;
+  }
 }
 
 /* The old message, while the new one is being prepared. */

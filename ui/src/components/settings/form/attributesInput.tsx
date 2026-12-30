@@ -68,7 +68,7 @@ export const AttributesInput = ({
             id="telegram-attribute-key"
             label="Launch attributes: key"
             value={draft.key}
-            placeholder="Such as platform; may be empty"
+            placeholder="platform; may be empty"
             options={keys}
             search={(text) => findAttributeKeys(portal, text)}
             onType={(text) => onDraft({ ...draft, key: text })}

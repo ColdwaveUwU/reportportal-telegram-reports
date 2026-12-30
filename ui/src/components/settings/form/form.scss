@@ -59,6 +59,22 @@
   background: #e5f3f5;
 }
 
+.question {
+  box-sizing: border-box;
+  max-width: 560px;
+  margin: auto;
+  padding: 24px 28px;
+  border: 0;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+
+  &::backdrop {
+    background: rgba(35, 39, 45, 0.6);
+  }
+}
+
 /* The names of launches have no limit. */
 .summary {
   overflow-wrap: anywhere;
@@ -66,6 +82,8 @@
 
 .steps {
   margin: 0;
+  /* ReportPortal hides the numbers of lists. */
+  list-style: decimal;
   padding-left: 20px;
 }
 

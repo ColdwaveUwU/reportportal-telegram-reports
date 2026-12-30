@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   areTwins,
   getPreviewed,
-  isSentAlike,
   RuleDetails,
   tidyDetails,
 } from '../src/components/rules/ruleSettings';
@@ -12,6 +11,7 @@ const FULL: Required<RuleDetails> = {
   chatId: '-1001',
   apiKey: 'enc:token',
   messageTemplate: 'Hello',
+  passedTemplate: 'Fine',
   automatic: true,
   triage: true,
   triageText: '/check',
@@ -54,20 +54,9 @@ describe('the settings of a rule', () => {
       'chatId',
       'condition',
       'messageTemplate',
+      'passedTemplate',
       'telegramOptions',
       'triageText',
-    ]);
-  });
-
-  it('have to be saved before sending but for the texts of the request and the time to send', () => {
-    const free = NAMES.filter((name) => isSentAlike(without(name), FULL));
-    expect(free.sort()).toEqual([
-      'analysisLimitMinutes',
-      'analysisQuietMinutes',
-      'automatic',
-      'condition',
-      'messageTemplate',
-      'triageReply',
     ]);
   });
 
@@ -84,14 +73,14 @@ describe('the settings of a rule', () => {
     const { timeZone, messageTemplate, ...absent } = FULL;
     expect(areTwins(empty, absent)).toBe(true);
     expect(areTwins(empty, FULL)).toBe(false);
+    const blank = tidyDetails({ passedTemplate: ' ' });
+    expect(areTwins(blank, tidyDetails({}))).toBe(true);
   });
 
   it('of a triage are of no use while that is off', () => {
     const off = without('triage');
     const changed = { ...off, triageText: 'Another', triageReply: 'Another' };
-    expect(isSentAlike(changed, off)).toBe(true);
     expect(areTwins(changed, off)).toBe(true);
-    expect(isSentAlike({ triage: true }, {})).toBe(false);
   });
 
   it('that the page does not know are kept and may change anything', () => {
@@ -99,7 +88,6 @@ describe('the settings of a rule', () => {
     expect(tidyDetails(later)).toEqual(later);
     expect(getPreviewed(later, false)).toEqual({ later: { a: 1 } });
     expect(getPreviewed(later, true)).toEqual({ later: { a: 1 } });
-    expect(isSentAlike(later, { chatId: '-1001' })).toBe(false);
     expect(areTwins(later, { chatId: '-1001' })).toBe(false);
   });
 

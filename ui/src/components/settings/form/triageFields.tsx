@@ -8,24 +8,33 @@ import { TextKeys } from '../controls/useKeyList';
 import shared from '../shared.scss';
 import styles from './form.scss';
 import { getReplySamples } from './samples';
+import { useDefaultText } from './useDefaultText';
 import { RuleForm } from './useRuleForm';
 
 interface TriageFieldsProps {
   lib: Portal['lib'];
-  form: Pick<RuleForm, 'details' | 'changeDetails'>;
+  form: Pick<RuleForm, 'saved' | 'details' | 'changeDetails'>;
   keys: TextKeys;
   /** The default reply of the server. It is empty until the server has returned it. */
   defaultReply: string;
+  /** Whether the server has answered. Before that, the default reply cannot be recognized. */
+  isAnswered: boolean;
 }
 
 /**
  * The settings of the triage: the text to copy from the message, and the reply when the triage is
  * done.
  */
-export const TriageFields = ({ lib, form, keys, defaultReply }: TriageFieldsProps) => {
+export const TriageFields = ({ lib, form, keys, defaultReply, isAnswered }: TriageFieldsProps) => {
   const { details, changeDetails } = form;
   const isOn = hasTriage(details);
-  const { triageText = '', triageReply = '' } = details;
+  const { triageText = '' } = details;
+  const reply = useDefaultText(lib, {
+    text: details.triageReply,
+    saved: form.saved.ruleDetails.triageReply,
+    byDefault: defaultReply,
+    onChange: (triageReply) => changeDetails({ triageReply }),
+  });
 
   /**
    * Turns the triage on or off. The texts stay in the rule while it is off. The default text is
@@ -77,19 +86,23 @@ export const TriageFields = ({ lib, form, keys, defaultReply }: TriageFieldsProp
             lib={lib}
             id="telegram-triage-reply"
             label="Reply when the triage is done"
-            text={triageReply}
+            text={reply.text}
             samples={getReplySamples(defaultReply)}
+            fold={{
+              heading: 'Reply when the triage is done',
+              title: 'Edit the reply',
+              isReady: isAnswered,
+            }}
             placeholder="Leave empty for the default reply"
             className={styles.reply}
             keys={keys}
-            onChange={(text) => changeDetails({ triageReply: text })}
-          >
-            <p className={controls.hint}>
-              When the review is done, open “Send to Telegram” at the launch and press “Send the
-              reply”. A bot can use the command <code>sendReply</code>. If the chat has no message
-              about the launch, the reply comes as an ordinary message.
-            </p>
-          </KeyedText>
+            onChange={reply.onChange}
+          />
+          <p className={controls.hint}>
+            When the review is done, open “Send to Telegram” at the launch and press “Send the
+            reply”. A bot can use the command <code>sendReply</code>. If the chat has no message
+            about the launch, the reply comes as an ordinary message.
+          </p>
         </div>
       )}
     </>

@@ -206,7 +206,20 @@ export const checkCondition = (server: Server, condition: string) =>
  * A message has a template, a reply has a text. If it is empty, the server uses the one saved in
  * the rule.
  */
-type Report = { template: string } | { text: string };
+type Report = { template?: string } | { text: string };
+
+const send = async (server: Server, command: Command, launchId: string, data: object) => {
+  const { sent, failed } = await runCommand<SendResult>(server, command, {
+    launchId,
+    ...data,
+    launchLink: getLaunchLink(server.project, launchId),
+  });
+  const reasons = Object.entries(failed).map(([rule, reason]) => `${rule}: ${reason}`);
+  if (reasons.length) {
+    throw new Error(`Not sent. ${reasons.join('; ')}`);
+  }
+  return sent.join(', ');
+};
 
 /** Sends the message about a launch, or the reply after the triage, to the chat of a rule. */
 export const sendReport = async (
@@ -215,14 +228,22 @@ export const sendReport = async (
   ruleId: string,
   report: Report
 ) => {
-  const { sent, failed } = await runCommand<SendResult>(
-    server,
-    'text' in report ? 'sendReply' : 'sendReport',
-    { launchId, ruleId, ...report, launchLink: getLaunchLink(server.project, launchId) }
-  );
-  const reasons = Object.entries(failed).map(([rule, reason]) => `${rule}: ${reason}`);
-  if (reasons.length) {
-    throw new Error(`Not sent. ${reasons.join('; ')}`);
-  }
-  return `Sent to the chat of the rule "${sent.join(', ')}"`;
+  const command = 'text' in report ? 'sendReply' : 'sendReport';
+  return `Sent to the chat of the rule "${await send(server, command, launchId, {
+    ruleId,
+    ...report,
+  })}"`;
+};
+
+/** Tries a rule that is not saved. The rule in ReportPortal does not change. */
+export const sendDraft = async (
+  server: Server,
+  launchId: string,
+  { ruleName, ruleDetails }: Pick<Rule, 'ruleName' | 'ruleDetails'>,
+  isReply: boolean
+) => {
+  await send(server, isReply ? 'sendReply' : 'sendReport', launchId, {
+    draft: { ruleName, ruleDetails },
+  });
+  return 'Sent to the chat as a test. Save the rule to keep the changes.';
 };

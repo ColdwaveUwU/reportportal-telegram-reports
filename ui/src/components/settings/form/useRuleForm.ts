@@ -1,5 +1,5 @@
 import { findMistakes, isNameTaken, Mistakes } from '../../rules/rule';
-import { isAutomatic, isSentAlike, RuleDetails } from '../../rules/ruleSettings';
+import { isAutomatic, RuleDetails } from '../../rules/ruleSettings';
 import { Rule } from '../../rules/types';
 import { Portal } from '../../types';
 import { describeError } from '../../utils';
@@ -93,6 +93,8 @@ export const useRuleForm = (
     };
   };
 
+  const address = findMistakes(whole, '');
+
   const change = (changes: Partial<Rule>) => setRule((current) => ({ ...current, ...changes }));
   const changeDetails = (changes: RuleDetails) =>
     setRule((current) => ({ ...current, ruleDetails: { ...current.ruleDetails, ...changes } }));
@@ -128,44 +130,39 @@ export const useRuleForm = (
     });
   }, [saved]);
 
-  const save = () => {
+  /** Returns whether the rule is saved now. */
+  const save = async () => {
     setTried(true);
     const mistakes = findAllMistakes();
     if (Object.keys(mistakes).length) {
       focusFirst(mistakes);
-      return;
+      return false;
     }
     if (saved.id && !isDirty) {
       onClose();
-      return;
+      return true;
     }
     setBusy(true);
     setError('');
-    onSave({
-      ...whole,
-      sendCase: details.condition === undefined ? rule.sendCase : 'always',
-      ruleName: rule.ruleName.trim(),
-      ruleDetails: {
-        ...whole.ruleDetails,
-        chatId: details.chatId?.trim(),
-        apiKey: (details.apiKey || '').trim(),
-        comparedBy: whole.ruleDetails.comparedBy || comparedByDefault,
-      },
-    }).catch((reason) => {
+    try {
+      await onSave({
+        ...whole,
+        sendCase: details.condition === undefined ? rule.sendCase : 'always',
+        ruleName: rule.ruleName.trim(),
+        ruleDetails: {
+          ...whole.ruleDetails,
+          chatId: details.chatId?.trim(),
+          apiKey: (details.apiKey || '').trim(),
+          comparedBy: whole.ruleDetails.comparedBy || comparedByDefault,
+        },
+      });
+      return true;
+    } catch (reason) {
       setError(describeError(reason));
       setBusy(false);
-    });
+      return false;
+    }
   };
-
-  /**
-   * Returns the id of the saved rule if it would send what the form shows. Otherwise returns an
-   * empty string. The text may differ from the saved one. It must not be empty, because the server
-   * would send the saved text then.
-   */
-  const getSenderId = (text: 'messageTemplate' | 'triageReply') =>
-    isSentAlike(details, saved.ruleDetails) && (details[text]?.trim() || !saved.ruleDetails[text])
-      ? String(saved.id || '')
-      : '';
 
   return {
     saved,
@@ -185,7 +182,8 @@ export const useRuleForm = (
     change,
     changeDetails,
     changeDrafts,
-    getSenderId,
+    /** Whether there is a chat and a bot to send a test message. */
+    canTry: !address.chatId && !address.apiKey,
     save,
     close: onClose,
   };

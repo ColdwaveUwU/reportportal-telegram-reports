@@ -38,11 +38,11 @@ describe('the answers of the previews', () => {
     expect(get().getCondition('1 > 0').isPending).toBe(true);
     expect(getText()).toBe('It is being checked...');
     take(PREVIEW, '35', { condition: '1 > 0' });
-    expect(getText()).toBe('A message about the launch in the preview would be sent.');
+    expect(getText()).toBe('The launch in the preview meets this condition.');
     /** The user has chosen another launch meanwhile. */
     expect(getText('36')).toBe('It is being checked...');
     take({ ...PREVIEW, isDue: false }, '35', { condition: '1 > 0' });
-    expect(getText()).toBe('A message about the launch in the preview would not be sent.');
+    expect(getText()).toBe('The launch in the preview does not meet this condition.');
     take(PREVIEW, '', { condition: '1 > 0' });
     expect(getText('')).toBe('It is understood.');
     take({ ...PREVIEW, conditionProblem: 'no such value' }, '35', { condition: '1 > 0' });

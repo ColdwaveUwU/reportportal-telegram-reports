@@ -38,6 +38,15 @@ export const CONDITIONS: { [sendCase: string]: string } = {
   more50: `${DEFECTIVE_TESTS} > 50%`,
 };
 
+/** Whether the choice of when to send waits for failures, which a passed launch usually has not. */
+export const leavesPassedOut = ({
+  sendCase,
+  ruleDetails,
+}: Pick<Rule, 'sendCase' | 'ruleDetails'>) =>
+  ruleDetails.condition === undefined
+    ? sendCase !== 'always' && sendCase in CONDITIONS
+    : ruleDetails.condition === FAILED_TESTS.condition;
+
 /**
  * The condition to check for a rule: its own one or the one that says the same as its choice. It is
  * undefined if there is nothing to check.

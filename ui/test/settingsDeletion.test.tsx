@@ -71,7 +71,8 @@ describe('a rule deleted elsewhere', () => {
         /^(Not found|The rule is no longer in the project)$/
       );
       if (action === 'saving') {
-        await userEvent.click(getButton('Discard changes'));
+        await userEvent.click(getButton('Back to the rules'));
+        await userEvent.click(getButton('Leave without saving'));
       }
       expect(await screen.findByText(/^There are no rules yet/)).toBeTruthy();
     }

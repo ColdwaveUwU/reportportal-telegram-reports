@@ -146,10 +146,12 @@ export const createReportPortal = (given: Partial<State> = {}) => {
   };
 
   const fill = (data: any) => {
+    const launch = state.launches.find(({ id }) => String(id) === data.launchId);
+    const ownText = launch?.status === 'PASSED' && data.passedTemplate;
     const text = data.reply
       ? (data.triage && data.triageReply) || 'Default reply'
-      : data.messageTemplate || 'Default message';
-    const copied = !data.reply && data.triage && data.triageText;
+      : ownText || data.messageTemplate || 'Default message';
+    const copied = !data.reply && !ownText && data.triage && data.triageText;
     return `${text} / launch ${data.launchId}${copied ? `\n\n<code>${copied}</code>` : ''}`;
   };
 
@@ -191,6 +193,9 @@ export const createReportPortal = (given: Partial<State> = {}) => {
         };
       case 'sendReport':
       case 'sendReply':
+        if (data.draft) {
+          return { sent: [data.draft.ruleName], failed: {} };
+        }
         return {
           sent: state.rules
             .filter(({ id }) => String(id) === data.ruleId)

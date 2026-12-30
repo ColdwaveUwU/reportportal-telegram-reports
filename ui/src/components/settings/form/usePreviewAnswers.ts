@@ -36,8 +36,8 @@ const describeCondition = (condition: string, check: ConditionCheck | null) => {
     return 'It is understood.';
   }
   return check.preview.isDue
-    ? 'A message about the launch in the preview would be sent.'
-    : 'A message about the launch in the preview would not be sent.';
+    ? 'The launch in the preview meets this condition.'
+    : 'The launch in the preview does not meet this condition.';
 };
 
 /**

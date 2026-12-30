@@ -8,11 +8,6 @@ interface Setting<Value> {
   read: (value: unknown) => Value | undefined;
   /** Which previews depend on the setting. They are requested again when it changes. */
   preview: 'message' | 'reply' | 'both' | 'none';
-  /**
-   * Whether the server takes the setting from the saved rule when a message is sent by hand. If so,
-   * the user must save a change before sending.
-   */
-  isSavedFirst: boolean;
   /** Whether two rules do different things if only this setting differs. */
   tellsApart: 'always' | 'never' | 'whenBothHaveIt';
   /**
@@ -26,7 +21,7 @@ interface Setting<Value> {
 }
 
 const toText = (value: unknown) => String(value);
-const toCondition = (value: unknown) => (String(value).trim() ? String(value) : undefined);
+const toOptional = (value: unknown) => (String(value).trim() ? String(value) : undefined);
 const toSwitch = (value: unknown): boolean | undefined =>
   String(value).trim() === 'true' || undefined;
 const toKeys = (value: unknown) => (Array.isArray(value) ? value.map(String) : undefined);
@@ -43,7 +38,6 @@ const toOptions = (value: unknown) =>
  */
 const COMMON = {
   preview: 'none',
-  isSavedFirst: true,
   tellsApart: 'always',
   hasDefault: false,
 } as const;
@@ -54,15 +48,9 @@ const COMMON = {
  */
 const DEFAULTED = { ...COMMON, preview: 'both', hasDefault: true } as const;
 
-/** The settings that decide when a rule sends by itself. They do not affect sending by hand. */
-const WHEN_TO_SEND = { ...COMMON, isSavedFirst: false } as const;
-
-/** The texts that are sent as the user typed them, without saving the rule first. */
-const SENT_AS_TYPED = { ...COMMON, preview: 'message', isSavedFirst: false } as const;
-
 /**
  * All settings of a rule. The types RuleDetails and RuleDefaults come from this table. It also
- * decides what the previews contain, when a message can be sent and which rules are twins. To add a
+ * decides what the previews contain and which rules are twins. To add a
  * setting, add a line here, a field in the form and a name in contract.json.
  */
 export const RULE_SETTINGS = {
@@ -75,15 +63,15 @@ export const RULE_SETTINGS = {
    * Auto-report: the rule sends a message after each finished launch. Otherwise the rule is only
    * sent by hand.
    */
-  automatic: { ...WHEN_TO_SEND, read: toSwitch, tellsApart: 'never', isOfTriage: false },
+  automatic: { ...COMMON, read: toSwitch, tellsApart: 'never', isOfTriage: false },
   /**
    * The own condition of the user. If it is absent, sendCase decides. The preview tells whether the
    * launch meets it.
    */
-  condition: { ...WHEN_TO_SEND, read: toCondition, preview: 'message', isOfTriage: false },
+  condition: { ...COMMON, read: toOptional, preview: 'message', isOfTriage: false },
   /** How long the server waits for the auto-analysis. Sending by hand does not wait. */
-  analysisQuietMinutes: { ...DEFAULTED, read: toMinutes, isSavedFirst: false, isOfTriage: false },
-  analysisLimitMinutes: { ...DEFAULTED, read: toMinutes, isSavedFirst: false, isOfTriage: false },
+  analysisQuietMinutes: { ...DEFAULTED, read: toMinutes, isOfTriage: false },
+  analysisLimitMinutes: { ...DEFAULTED, read: toMinutes, isOfTriage: false },
   /**
    * The attributes that the previous launch must share. A key with "?" at the end is preferred, not
    * required. When the form saves a rule without this setting, it writes the default of the server.
@@ -96,16 +84,15 @@ export const RULE_SETTINGS = {
   language: { ...DEFAULTED, read: toText, isOfTriage: false },
   /** The HTML of one test in the list of new failures, with {name} and {link}. */
   failureLine: { ...DEFAULTED, read: toText, isOfTriage: false },
-  messageTemplate: { ...SENT_AS_TYPED, read: toText, isOfTriage: false },
+  messageTemplate: { ...COMMON, preview: 'message', read: toText, isOfTriage: false },
+  /** The message about a passed launch. If it is absent, such a launch has the same message. */
+  passedTemplate: { ...COMMON, preview: 'message', read: toOptional, isOfTriage: false },
   /** Whether a triage follows the message. Without it, the next two texts are not used. */
   triage: { ...COMMON, read: toSwitch, preview: 'both', isOfTriage: false },
-  /**
-   * The text to copy at the end of the message. A request to send cannot carry it, so the user must
-   * save it first.
-   */
+  /** The text to copy at the end of the message. */
   triageText: { ...COMMON, read: toText, preview: 'message', isOfTriage: true },
   /** The template of the reply after the triage. If it is empty, the server uses its own. */
-  triageReply: { ...SENT_AS_TYPED, read: toText, preview: 'reply', isOfTriage: true },
+  triageReply: { ...COMMON, read: toText, preview: 'reply', isOfTriage: true },
 } satisfies { [name: string]: Setting<unknown> };
 
 type Settings = typeof RULE_SETTINGS;
@@ -130,7 +117,6 @@ export type RuleDefaults = Pick<
 const UNKNOWN: Setting<unknown> = {
   read: (value) => value,
   preview: 'both',
-  isSavedFirst: true,
   tellsApart: 'always',
   isOfTriage: false,
   hasDefault: false,
@@ -173,6 +159,20 @@ export const isAutomatic = ({ automatic }: RuleDetails) => automatic === true;
 
 export const hasTriage = ({ triage }: RuleDetails) => triage === true;
 
+export const hasPassedMessage = ({ passedTemplate }: RuleDetails) =>
+  Boolean(passedTemplate?.trim());
+
+/**
+ * Leaves one message in the settings, as the server does for a launch. A message of its own about a
+ * passed launch has no text to copy, because there is nothing to investigate.
+ */
+export const pickMessage = (details: RuleDetails, isPassed: boolean): RuleDetails => {
+  const { passedTemplate, ...others } = details;
+  return isPassed && hasPassedMessage(details)
+    ? { ...others, messageTemplate: passedTemplate, triage: undefined }
+    : others;
+};
+
 /** The settings to send with a request for a preview. */
 export const getPreviewed = (details: RuleDetails, isReply: boolean): RuleDetails =>
   pick(details, ({ preview }) => preview === 'both' || preview === (isReply ? 'reply' : 'message'));
@@ -189,13 +189,6 @@ const findDifferences = (one: RuleDetails, other: RuleDetails) => {
     .filter((name) => JSON.stringify(first[name]) !== JSON.stringify(second[name]))
     .map((name) => ({ setting: find(name), isInBoth: name in first && name in second }));
 };
-
-/**
- * Whether sending by hand gives the same result as for the saved rule. The template and the reply
- * may differ, because the request carries them.
- */
-export const isSentAlike = (details: RuleDetails, saved: RuleDetails) =>
-  !findDifferences(details, saved).some(({ setting }) => setting.isSavedFirst);
 
 /** Whether two rules do the same. An empty value equals an absent one. */
 export const areTwins = (one: RuleDetails, other: RuleDetails) => {

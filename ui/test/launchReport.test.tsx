@@ -10,10 +10,10 @@ const DEV = [{ key: 'env', value: 'dev' }];
 const LAUNCH = makeLaunch(35, { attributes: DEV });
 const SEND = 'Send to the chat of the rule';
 
-const open = async (portal: ReturnType<typeof createReportPortal>) => {
+const open = async (portal: ReturnType<typeof createReportPortal>, launch = LAUNCH) => {
   const { lib, selectors, actions, utils } = portal.props;
   render(
-    <LaunchReport lib={lib} selectors={selectors} actions={actions} utils={utils} item={LAUNCH} />
+    <LaunchReport lib={lib} selectors={selectors} actions={actions} utils={utils} item={launch} />
   );
   await userEvent.click(screen.getByRole('button', { name: 'Send to Telegram' }));
   const choice = screen.getByLabelText<HTMLSelectElement>('Notification rule');
@@ -56,6 +56,20 @@ describe('the window of a launch', () => {
       { ruleId: '1', launchId: '35', text: 'Done' },
     ]);
     expect(portal.getSent('put', 'sendReport')).toEqual([]);
+  });
+
+  it('shows and sends the message that a passed launch has', async () => {
+    const details = { passedTemplate: 'Fine', triage: true, triageText: '/check' };
+    const passed = makeLaunch(35, { status: 'PASSED', attributes: DEV });
+    const portal = createReportPortal({ rules: [makeRule({ details })], launches: [passed] });
+    await open(portal, passed);
+    await screen.findByText('Fine / launch 35');
+    expect(await screen.findByText('Default reply / launch 35')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: SEND }));
+    /** The server chooses the message too, by the status the launch has now. */
+    const [report] = portal.getSent('put', 'sendReport');
+    expect(report).toMatchObject({ ruleId: '1' });
+    expect(report).not.toHaveProperty('template');
   });
 
   it('has no reply for a rule without the triage', async () => {

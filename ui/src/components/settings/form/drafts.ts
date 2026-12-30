@@ -1,4 +1,5 @@
 import { formatOptions, parseOptions } from '../../rules/options';
+import { hasPassedMessage } from '../../rules/ruleSettings';
 import { Attribute, Rule } from '../../rules/types';
 import { addValue } from '../controls/addValue';
 
@@ -32,7 +33,7 @@ export const addAttribute = (attributes: Attribute[], draft: Drafts['attribute']
     : attributes;
 };
 
-/** The rule with the drafts added. */
+/** The rule with the drafts added. A blank message about passed launches is the same as none. */
 export const addDrafts = (
   rule: Rule,
   { launch, attribute, comparedBy, option }: Drafts,
@@ -43,6 +44,7 @@ export const addDrafts = (
   attributes: addAttribute(rule.attributes, attribute),
   ruleDetails: {
     ...rule.ruleDetails,
+    ...(!hasPassedMessage(rule.ruleDetails) && { passedTemplate: undefined }),
     ...(comparedBy.trim() && {
       comparedBy: addValue(rule.ruleDetails.comparedBy || comparedByDefault || [], comparedBy),
     }),

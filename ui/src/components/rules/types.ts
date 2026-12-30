@@ -22,5 +22,6 @@ export interface Launch {
   id: number;
   name: string;
   number: number;
+  status?: string;
   attributes?: Attribute[];
 }

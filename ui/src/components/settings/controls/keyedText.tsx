@@ -30,10 +30,10 @@ interface KeyedTextProps {
    * If it is set, the field is in a fold under the ready texts. The fold opens by itself only for a
    * text of the user, and not before isReady.
    */
-  fold?: { label: string; title: string; isReady: boolean } | null;
+  fold?: { title: string; isReady: boolean; heading?: string } | null;
   onChange: (text: string) => void;
   /** Shown between the field and the list. */
-  children: ReactNode;
+  children?: ReactNode;
 }
 
 const NO_SAMPLES: Sample[] = [];
@@ -56,7 +56,7 @@ export const KeyedText = ({
   samples = NO_SAMPLES,
   fold = null,
   onChange,
-  children,
+  children = null,
 }: KeyedTextProps) => {
   const { field, onFocus, insert, fill } = useInsertion(lib, text, onChange);
   const { groups, first, missing, take, close, follow, onKeyDown, onBlur } = useKeyList(
@@ -91,7 +91,7 @@ export const KeyedText = ({
   const buttons = samples.length > 0 && (
     <SampleButtons
       lib={lib}
-      label={fold?.label || label}
+      label={label}
       template={text}
       samples={samples}
       onChange={(sample) => {
@@ -119,7 +119,7 @@ export const KeyedText = ({
   }
   return (
     <>
-      <span className={common.label}>{fold.label}</span>
+      {fold.heading && <span className={common.label}>{fold.heading}</span>}
       {buttons}
       <Fold lib={lib} title={fold.title} isNeeded={fold.isReady && !findSample(samples, text)}>
         {editor}

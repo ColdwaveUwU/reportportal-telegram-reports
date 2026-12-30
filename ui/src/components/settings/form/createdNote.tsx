@@ -4,9 +4,7 @@ import styles from './form.scss';
 import { RuleForm } from './useRuleForm';
 
 interface CheckState {
-  /** Whether the saved rule can send what the form shows. */
-  canSend: boolean;
-  /** Whether a message has been sent from this form. */
+  /** Whether the chat and the bot have got a message from this form. */
   isSent: boolean;
   /** Whether there is a launch to send a message about. It is null while that is not known. */
   hasLaunches: boolean | null;
@@ -20,10 +18,7 @@ interface CreatedNoteProps {
   isTelegramOn: boolean;
 }
 
-const describeCheck = ({ canSend, isSent, hasLaunches }: CheckState) => {
-  if (!canSend) {
-    return 'The settings have changed: press “Save”, then open the rule again and send a message.';
-  }
+const describeCheck = ({ isSent, hasLaunches }: CheckState) => {
   if (isSent) {
     return 'The message is sent: look at the chat.';
   }

@@ -27,7 +27,11 @@ const draw = (first = makeRule(), condition = KNOWN) => {
   );
   return {
     get: () => result.current,
-    save: () => act(async () => result.current.save()),
+    /** Does not wait for the answer of the server. */
+    save: () =>
+      act(async () => {
+        result.current.save();
+      }),
     replace: rerender,
     onSave,
     onClose,
@@ -70,19 +74,6 @@ describe('the form of a rule', () => {
     expect(onSave.mock.calls).toMatchObject([
       [{ ruleName: 'Other', sendCase: 'always', ruleDetails: { comparedBy: ['platform'] } }],
     ]);
-  });
-
-  it('sends by the saved rule only what that would send', () => {
-    const { get } = draw();
-    expect(get().getSenderId('messageTemplate')).toBe('1');
-    act(() => get().changeDetails({ messageTemplate: 'Other' }));
-    expect(get().getSenderId('messageTemplate')).toBe('1');
-    act(() => get().changeDetails({ messageTemplate: ' ' }));
-    expect(get().getSenderId('messageTemplate')).toBe('');
-    act(() => get().changeDetails({ messageTemplate: 'Hello', chatId: '-1002' }));
-    expect(get().getSenderId('messageTemplate')).toBe('');
-    const { id, ...unsaved } = makeRule();
-    expect(draw(unsaved).get().getSenderId('messageTemplate')).toBe('');
   });
 
   it('takes the token of a colleague every time, until another one is typed', () => {

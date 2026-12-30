@@ -19,17 +19,21 @@ const findDifferences = (launches: Launch[]) => {
 
 const describeLaunch = (launch: Launch, differences: string[]) => {
   const details = differences.map((key) => getAttribute(launch, key)).filter(Boolean);
-  return `${launch.name} #${launch.number}${details.length ? ` (${details.join(', ')})` : ''}`;
+  const status = launch.status ? ` · ${launch.status.toLowerCase()}` : '';
+  return `${launch.name} #${launch.number}${status}${
+    details.length ? ` (${details.join(', ')})` : ''
+  }`;
 };
 
 interface LaunchChoiceProps {
   state: ReturnType<typeof useLaunches>;
   /** The launch names of the rule. The user looks at one of them at a time. */
   launchNames: string[];
+  onChoose: (launchId: string) => void;
 }
 
 /** The fields to choose a launch for the preview. */
-export const LaunchChoice = ({ state, launchNames }: LaunchChoiceProps) => {
+export const LaunchChoice = ({ state, launchNames, onChoose }: LaunchChoiceProps) => {
   const { launches, launchId, launchName, hasOlder, busy, error, areOthers } = state;
   const differences = findDifferences(launches || []);
   return (
@@ -58,7 +62,7 @@ export const LaunchChoice = ({ state, launchNames }: LaunchChoiceProps) => {
             id="telegram-launch"
             className={common.input}
             value={launchId}
-            onChange={({ target }) => state.chooseLaunch(target.value)}
+            onChange={({ target }) => onChoose(target.value)}
           >
             {!launches?.length && (
               <option value="">{launches ? 'No finished launches' : 'Loading...'}</option>
