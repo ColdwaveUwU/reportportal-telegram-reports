@@ -3,6 +3,7 @@ package com.epam.reportportal.extension.telegram.condition;
 import java.util.List;
 import java.util.function.IntPredicate;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -24,6 +25,13 @@ enum Sign {
   Sign(IntPredicate order, String... written) {
     this.order = order;
     this.written = List.of(written);
+  }
+
+  /**
+   * @return all the signs for a message to the user
+   */
+  static String list() {
+    return Stream.of(values()).map(sign -> sign.written.getFirst()).collect(Collectors.joining(" "));
   }
 
   /**

@@ -35,7 +35,16 @@ class ConditionMistakesTest {
     assertProblem("a value is expected at \"> 3\"", "> 3");
     assertProblem("a bracket is not closed", "({fixed} > 0");
     assertProblem("\"tests\" is not understood; a text with spaces goes in quotes", "{name} = Desktop tests");
-    assertProblem("\"5\" is not understood; a text with spaces goes in quotes", "{fixed} 5");
+    assertProblem("\"5\" is not understood; a sign is expected there: < <= > >= = !=", "{fixed} 5");
+    assertProblem("\"less than 95\" is not understood; a sign is expected there: < <= > >= = !=",
+        "{fixed} = 1 and {passingRate} less than 95");
+    assertProblem("\"5)\" is not understood; a sign is expected there: < <= > >= = !=", "({fixed} 5)");
+    assertProblem("\"tests)\" is not understood; a text with spaces goes in quotes", "({name} = Desktop tests)");
+    assertProblem("\"tests = {name}\" is not understood; a text with spaces goes in quotes", "Desktop tests = {name}");
+    assertProblem("\"{newFailures} > 2\" is not understood; \"and\" or \"or\" is expected there",
+        "({fixed} > 1) {newFailures} > 2");
+    assertProblem("\"({newFailures} > 2)\" is not understood; \"and\" or \"or\" is expected there",
+        "{fixed} > 1 ({newFailures} > 2)");
     assertProblem("\"2h\" is not a number", "{duration} > 2h");
     assertProblem("\"60-5\" is not a number", "{duration} > 60-5");
     assertProblem("\"many\" is not a number", "{statistics$executions$failed} = many");
