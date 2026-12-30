@@ -42,8 +42,9 @@ final class CopiedText {
    * @return Telegram HTML to add to the message; empty when there is nothing to copy or the text is too long
    */
   static String write(String template, KeyWriter values, Notes notes) {
-    String text = MessageRenderer.render(template, new PlainText(values)).replace(BRACE, "{").strip();
-    if (text.length() > LONGEST) {
+    String filled = MessageRenderer.render(template, new PlainText(values));
+    String text = filled.replace(BRACE, "{").strip();
+    if (MessageRenderer.isOverfull(filled) || text.length() > LONGEST) {
       notes.add("The text to copy is too long for Telegram and is left out");
       return "";
     }

@@ -61,12 +61,13 @@ final class NotedComparison implements Supplier<Optional<LaunchComparison>> {
 
   private String describeMissing() {
     String required = attributes.stream().filter(LaunchComparator::isRequired)
-        .map(key -> key + " " + describeAttribute(key)).collect(Collectors.joining(" and "));
+        .map(this::describeAttribute).collect(Collectors.joining(" and "));
     return String.format("There is nothing to compare with: the project has no earlier finished launch \"%s\"%s",
         launch.getName(), required.isEmpty() ? "" : " with " + required);
   }
 
   private String describeAttribute(String key) {
-    return StringUtils.defaultIfEmpty(String.join(", ", LaunchAttributes.findValues(launch, key)), "not set");
+    return LaunchAttributes.isHidden(launch, key) ? "the same " + key
+        : key + " " + StringUtils.defaultIfEmpty(String.join(", ", LaunchAttributes.findValues(launch, key)), "not set");
   }
 }

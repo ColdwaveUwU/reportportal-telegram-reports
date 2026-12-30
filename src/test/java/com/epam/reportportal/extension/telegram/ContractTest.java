@@ -22,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
@@ -124,5 +125,13 @@ class ContractTest {
 
   private static String readKey(JsonNode attribute) {
     return attribute.required("key").isNull() ? null : attribute.required("key").asText();
+  }
+
+  /**
+   * ReportPortal runs a command with such a name for anybody, without a login.
+   */
+  @Test
+  void hasNoPublicCommands() {
+    assertEquals(List.of(), contract.getNames("commands").stream().filter(name -> name.startsWith("public_")).toList());
   }
 }

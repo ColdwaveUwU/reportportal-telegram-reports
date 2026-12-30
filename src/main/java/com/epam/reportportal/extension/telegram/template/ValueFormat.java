@@ -3,6 +3,7 @@ package com.epam.reportportal.extension.telegram.template;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Locale;
+import java.util.Optional;
 import org.apache.commons.lang3.StringUtils;
 
 /**
@@ -36,22 +37,39 @@ public record ValueFormat(ZoneId zone, Locale language, int tests, int letters) 
    * @throws RuntimeException when the format does not suit the value
    */
   public String write(Value value, String format) {
-    return format.contains("=") ? choose(value, format) : value.write(format, this);
+    if (!hasChoice(format)) {
+      return value.write(format, this);
+    }
+    return choose(value, describe(value), format).orElseGet(() -> value.write("", this));
   }
 
   /**
-   * Compares the options with the full value and not with the shortened one. So the choice does not change when the message
-   * is too long.
+   * Tells whether the format has texts to put in place of the value.
    */
-  private String choose(Value value, String format) {
-    String whole = TelegramHtml.toPlainText(value.write("", withLimits(NO_LIMIT, NO_LIMIT)));
+  public static boolean hasChoice(String format) {
+    return format.contains("=");
+  }
+
+  /**
+   * @return the plain text of the value to choose by: the full one, not the shortened one. So the choice does not change
+   *     when the message is too long
+   */
+  public String describe(Value value) {
+    return TelegramHtml.toPlainText(value.write("", withLimits(NO_LIMIT, NO_LIMIT)));
+  }
+
+  /**
+   * @param whole the text of {@link #describe}
+   * @return the text in place of the value; empty when no option matches
+   */
+  public static Optional<String> choose(Value value, String whole, String format) {
     for (String option : format.split("\\|")) {
       String name = TelegramHtml.toPlainText(StringUtils.substringBefore(option, "=").strip());
       if (option.contains("=") && value.isCalled(name, whole)) {
-        return StringUtils.substringAfter(option, "=");
+        return Optional.of(StringUtils.substringAfter(option, "="));
       }
     }
-    return value.write("", this);
+    return Optional.empty();
   }
 
   public ValueFormat withLimits(int newTests, int newLetters) {

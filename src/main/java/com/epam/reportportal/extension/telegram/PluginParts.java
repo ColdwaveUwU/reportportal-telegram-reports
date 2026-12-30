@@ -108,9 +108,9 @@ final class PluginParts {
   private static final int READING_THREADS = 4;
 
   /**
-   * These threads send messages. A chat that Telegram is slow with holds one thread: up to 10 seconds to connect, and up to
-   * 30 seconds of silence before each part of the answer. Other chats wait only when eight chats are slow at once. A thread
-   * needs a connection to the database only before and after the request to Telegram.
+   * These threads send messages. A chat that Telegram is slow with holds one thread for up to 40 seconds. Other chats wait
+   * only when eight chats are slow at once. A thread needs a connection to the database only before and after the request to
+   * Telegram.
    */
   private static final int SENDING_THREADS = 8;
 
@@ -154,7 +154,8 @@ final class PluginParts {
     messageBuilder = new MessageBuilder(templates,
         new LaunchComparator(dataSource, beans.launches()::findById)::compare, beans.users()::findLoginById);
     sender = new TelegramSender(new TelegramApi(findApiUrl(beans.context().getEnvironment())),
-        new SentMessages(dataSource, new PartialTransaction(beans.transactionManager(), dataSource)));
+        new SentMessages(dataSource, new PartialTransaction(beans.transactionManager(), dataSource),
+            secrets::createMark));
 
     StoppedLaunches stoppedLaunches = new StoppedLaunches();
     analysisWaiter = new AnalysisWaiter(new AnalysisMarks(dataSource), reading, ANALYSIS_POLL, System::nanoTime,

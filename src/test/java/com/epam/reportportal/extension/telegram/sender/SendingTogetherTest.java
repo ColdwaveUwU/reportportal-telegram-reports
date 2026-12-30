@@ -1,5 +1,6 @@
 package com.epam.reportportal.extension.telegram.sender;
 
+import static com.epam.reportportal.extension.telegram.TestSecrets.SECRETS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.epam.reportportal.extension.telegram.DatabaseFixture;
@@ -35,7 +36,7 @@ class SendingTogetherTest extends DatabaseFixture {
     texts.add(message.get("text") + (message.containsKey("reply_parameters") ? " as a reply" : ""));
     return new Answer(200, "{\"ok\":true,\"result\":{\"message_id\":" + ++ids + "}}");
   }), "http://telegram.example"), new SentMessages(source,
-      new PartialTransaction(new DataSourceTransactionManager(source), source)));
+      new PartialTransaction(new DataSourceTransactionManager(source), source), SECRETS::createMark));
 
   @BeforeEach
   void dropTable() {

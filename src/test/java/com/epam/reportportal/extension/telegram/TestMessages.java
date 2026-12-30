@@ -64,7 +64,8 @@ public final class TestMessages {
    * Stores nothing and has no database. It is enough when no message may get a reply.
    */
   public static SentMessages nothingToRemember() {
-    return new SentMessages(new DriverManagerDataSource(), TransactionOperations.withoutTransaction());
+    return new SentMessages(new DriverManagerDataSource(), TransactionOperations.withoutTransaction(),
+        TestSecrets.SECRETS::createMark);
   }
 
   /**
@@ -73,7 +74,8 @@ public final class TestMessages {
    * @param ids the keys are the texts of {@link TelegramMessage#toString}
    */
   public static SentMessages sentMessages(Map<String, Long> ids) {
-    return new SentMessages(new DriverManagerDataSource(), TransactionOperations.withoutTransaction()) {
+    return new SentMessages(new DriverManagerDataSource(), TransactionOperations.withoutTransaction(),
+        TestSecrets.SECRETS::createMark) {
       @Override
       public void remember(Map<TelegramMessage, Long> sent) {
         sent.forEach((message, id) -> ids.put(message.toString(), id));

@@ -6,6 +6,7 @@ import static com.epam.reportportal.extension.telegram.rule.RuleDetails.CHAT;
 import static com.epam.reportportal.extension.telegram.rule.RuleDetails.TOKEN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.epam.reportportal.rules.exception.ReportPortalException;
 import com.epam.ta.reportportal.commons.ReportPortalUser;
@@ -70,5 +71,15 @@ class SecretsCommandsTest {
     params.put("chatIds", chats);
     params.put("projectId", 1L);
     return new ShowChatsCommand(SECRETS, new Rights(() -> user)).executeCommand(params);
+  }
+
+  @Test
+  void doesNotHideTokenOfAnotherForm() {
+    for (String token : List.of("secret", "1:a/../b", "1:a b")) {
+      String reason = assertThrows(ReportPortalException.class, () -> hide(Map.of("apiKey", token))).getMessage();
+      assertTrue(reason.contains("The bot token is wrong") && !reason.contains(token), reason);
+    }
+    assertEquals("1:key", SECRETS.decrypt(1L, TOKEN, (String) hide(Map.of("apiKey", " 1:key\n")).get("apiKey")));
+    assertEquals(Map.of("apiKey", ""), hide(Map.of("apiKey", " ")));
   }
 }

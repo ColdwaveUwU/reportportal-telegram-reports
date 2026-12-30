@@ -110,8 +110,8 @@ sealed interface Expression {
     private boolean compare(Operand first, Operand second) {
       Optional<Texts> one = first.toTexts();
       Optional<Texts> other = second.toTexts();
-      boolean hasText = first instanceof Texts || second instanceof Texts;
-      if (hasText && one.isPresent() && other.isPresent()) {
+      boolean areNumbers = first instanceof Quantity && second instanceof Quantity;
+      if (!areNumbers && one.isPresent() && other.isPresent()) {
         return one.get().compare(sign, other.get());
       }
       return first.toNumberBeside(second).compare(sign, second.toNumberBeside(first));

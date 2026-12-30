@@ -1,10 +1,13 @@
 package com.epam.reportportal.extension.telegram.template;
 
+import static com.epam.reportportal.extension.telegram.TestSpeed.runQuickly;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class MessageRendererTest {
@@ -97,5 +100,50 @@ class MessageRendererTest {
     assertEquals(List.of("{passing rate}", "${имя}", "{a,b}", "${1}"), MessageRenderer.findUnresolved(
         "{passing rate} ${имя} {a,b} ${1} {\"a\": 1} {} {1}", WRITER));
     assertEquals(List.of(), MessageRenderer.findUnresolved("$${name}{\"a\": 1}", WRITER), "a sum in dollars");
+  }
+
+  /**
+   * The last line before the gap is filled once and not for every blank line. A deep nest of brackets is searched too.
+   */
+  @Test
+  void readsLongTemplateAtOnce() {
+    AtomicInteger written = new AtomicInteger();
+    KeyWriter counting = new KeyWriter() {
+      @Override
+      public Optional<Value> find(String key) {
+        return WRITER.find(key);
+      }
+
+      @Override
+      public String write(String key, Value value, String format) {
+        written.incrementAndGet();
+        return "";
+      }
+    };
+    assertEquals("{name}\nend", MessageRenderer.resolve("{name}\n{skipped?}" + "\n".repeat(5_000) + "end", counting));
+    assertEquals(1, written.get());
+
+    String nest = "[".repeat(50_000) + "{name?}" + "]".repeat(50_000);
+    String shown = "[".repeat(49_999) + "Desktop" + "]".repeat(49_999);
+    assertEquals(shown, runQuickly("a nest of brackets", () -> render(nest)));
+  }
+
+  @Test
+  void stopsWritingEndlessMessage() {
+    KeyWriter huge = new KeyWriter() {
+      @Override
+      public Optional<Value> find(String key) {
+        return Optional.of(new Text("x"));
+      }
+
+      @Override
+      public String write(String key, Value value, String format) {
+        return "x".repeat(100_000);
+      }
+    };
+    assertEquals(300_001, MessageRenderer.fill("{a}{a}{a}!", huge).length(), "much more than Telegram takes, but whole");
+    String beginning = MessageRenderer.fill("{a}".repeat(5_000), huge);
+    assertEquals(400_000, beginning.length());
+    assertTrue(MessageRenderer.isOverfull(beginning));
   }
 }

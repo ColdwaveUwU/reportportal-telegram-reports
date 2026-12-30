@@ -113,12 +113,19 @@ final class LaunchFields {
     return toValue(field.getPropertyType(), fields.getPropertyValue(field.getName()));
   }
 
+  private static Kind findKind(Class<?> type) {
+    if (type == Instant.class) {
+      return Kind.TIME;
+    }
+    return ClassUtils.isAssignable(Number.class, type) ? Kind.NUMBER : Kind.TEXT;
+  }
+
   /**
    * @param type the type of the field; it gives the kind of a missing value
    */
   private static Value toValue(Class<?> type, Object value) {
     return switch (value) {
-      case null -> new Missing(ClassUtils.isAssignable(Number.class, type) ? Kind.NUMBER : Kind.TEXT);
+      case null -> new Missing(findKind(type));
       case Instant moment -> new Time(moment);
       case Boolean isOn -> new Flag(isOn);
       case Number number -> new PlainNumber(number);

@@ -64,7 +64,7 @@ class ConditionMistakesTest {
     assertProblem("there are too many brackets", "(".repeat(10_000));
     assertProblem("there are too many brackets", "(".repeat(101) + "{fixed}" + ")".repeat(101));
     Condition.parse("(".repeat(100) + "{fixed}" + ")".repeat(100));
-    assertProblem("there are too many brackets", "not ".repeat(10_000) + "{fixed}");
+    assertProblem("there are too many brackets", "not ".repeat(4_000) + "{fixed}");
   }
 
   @Test
@@ -79,7 +79,8 @@ class ConditionMistakesTest {
   void namesMistakeWhateverLaunchHas() {
     LaunchValues first = TestLaunches.values(launchWithCounts(1, 0, 0, 0, 0, 0));
     for (String condition : List.of("{newFailures} > many", "{previous.duration} > 10%", "{passingRate} = high",
-        "{duration} > {passingRate}")) {
+        "{duration} > {passingRate}",
+        "{previous.startTime} > 24.12.2026", "22:00 < {previous.endTime}", "{previous.startTime} = 5")) {
       assertThrows(MistakeException.class, () -> Condition.parse(condition).isMet(first), condition);
     }
   }

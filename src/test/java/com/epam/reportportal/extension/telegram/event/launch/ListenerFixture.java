@@ -179,7 +179,7 @@ abstract class ListenerFixture {
     Map<String, Object> options = new HashMap<>(settings);
     options.putIfAbsent("automatic", true);
     options.putAll(Map.of("chatId", SECRETS.encrypt(1L, RuleDetails.CHAT, chatId), "apiKey",
-        SECRETS.encrypt(1L, RuleDetails.TOKEN, "key")));
+        SECRETS.encrypt(1L, RuleDetails.TOKEN, "1:key")));
     options.put("messageTemplate", template);
     if (!names.contains(name)) {
       names.add(name);

@@ -14,9 +14,10 @@ class ReportTable {
   private static final Logger LOGGER = LoggerFactory.getLogger(ReportTable.class);
 
   /**
-   * One row for each end of a launch. The row of the launch 0 says since when the plugin looks after launches and has the
-   * address of ReportPortal. Without this row the first start would report launches that have finished before it. The lock
-   * lets one server create the table while the others wait. The table has no foreign keys, see {@code SentMessages}.
+   * One row for each end of a launch. The row of the launch 0 says since when the plugin looks after launches; the versions
+   * up to 1.0.9 also keep an address of ReportPortal in it, which this one does not use, see {@link ProjectAddresses}.
+   * Without this row the first start would report launches that have finished before it. The lock lets one server create the
+   * table while the others wait. The table has no foreign keys, see {@code SentMessages}.
    */
   private static final String PREPARE = """
       DO $$

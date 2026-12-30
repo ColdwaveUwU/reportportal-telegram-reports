@@ -2,9 +2,9 @@ package com.epam.reportportal.extension.telegram.launch;
 
 import com.epam.reportportal.extension.telegram.template.Keys;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.IntStream;
 import org.apache.commons.lang3.StringUtils;
@@ -34,19 +34,25 @@ final class SimilarKeys {
 
   private static Optional<String> findClosest(String key, Collection<String> known) {
     int limit = Math.min(MISSPELLED_LETTERS, (key.length() + 1) / 2);
-    return known.stream().min(Comparator.comparingInt(one -> getDistance(one, key)))
-        .filter(one -> getDistance(one, key) <= limit);
+    String wanted = key.toLowerCase(Locale.ROOT).replaceAll("[$:]", ".");
+    int words = StringUtils.countMatches(wanted, '.') + 1;
+    return known.stream().map(one -> Map.entry(one, getDistance(one, wanted, words, limit)))
+        .filter(one -> one.getValue() <= limit).min(Map.Entry.comparingByValue()).map(Map.Entry::getKey);
   }
 
   /**
-   * Counts the misspelled letters between the key and the most similar part of a known key.
+   * Counts the misspelled letters between the key and the most similar part of a known key. Does not count further than the
+   * limit: the exact distance between two long keys takes seconds.
+   *
+   * @param size the number of words in the key
+   * @return any number above the limit when there are more misspelled letters
    */
-  private static int getDistance(String known, String key) {
+  private static int getDistance(String known, String wanted, int size, int limit) {
     List<String> words = List.of(known.toLowerCase(Locale.ROOT).split("[.$]"));
-    String wanted = key.toLowerCase(Locale.ROOT).replaceAll("[$:]", ".");
-    int count = Math.min(words.size(), StringUtils.countMatches(wanted, '.') + 1);
+    int count = Math.min(words.size(), size);
     return IntStream.rangeClosed(0, words.size() - count)
-        .map(start -> StringUtils.getLevenshteinDistance(String.join(".", words.subList(start, start + count)), wanted))
-        .min().orElseThrow();
+        .mapToObj(start -> String.join(".", words.subList(start, start + count)))
+        .mapToInt(part -> StringUtils.getLevenshteinDistance(part, wanted, limit))
+        .filter(distance -> distance >= 0).min().orElse(Integer.MAX_VALUE);
   }
 }

@@ -2,11 +2,13 @@ package com.epam.reportportal.extension.telegram.comparison;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.epam.reportportal.extension.telegram.DatabaseFixture;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison.FailedTest;
 import com.epam.ta.reportportal.entity.launch.Launch;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -15,6 +17,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -235,6 +238,20 @@ class LaunchComparatorTest extends DatabaseFixture {
     new TransactionTemplate(new DataSourceTransactionManager(shared)).executeWithoutResult(status -> {
       assertThrows(DataAccessException.class, () -> broken.compare(2L, ATTRIBUTES));
       assertEquals(2, sameTransaction.queryForObject("SELECT count(*) FROM launch", Integer.class));
+    });
+  }
+
+  /**
+   * The query holds a connection of ReportPortal, so its time is limited. A lock of the table stands for a slow query here.
+   */
+  @Test
+  void doesNotHoldDatabaseForLong() {
+    launch(1, "Desktop", "FAILED", LINUX);
+    LaunchComparator impatient = new LaunchComparator(source, id -> Optional.of(new Launch(id)), 1);
+    new TransactionTemplate(new DataSourceTransactionManager(source)).executeWithoutResult(status -> {
+      new JdbcTemplate(source).execute("LOCK TABLE launch");
+      assertTimeoutPreemptively(Duration.ofSeconds(20),
+          () -> assertThrows(QueryTimeoutException.class, () -> impatient.compare(1L, ATTRIBUTES)));
     });
   }
 

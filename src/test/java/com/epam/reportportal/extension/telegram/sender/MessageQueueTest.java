@@ -1,15 +1,17 @@
 package com.epam.reportportal.extension.telegram.sender;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import ch.qos.logback.classic.Level;
 import com.epam.reportportal.extension.telegram.ManualExecutor;
 import com.epam.reportportal.extension.telegram.TestLog;
 import com.epam.reportportal.extension.telegram.TestMessages;
+import com.epam.reportportal.extension.telegram.launch.FinishedLaunch;
 import com.epam.reportportal.extension.telegram.sender.Failure.Kind;
 import com.epam.reportportal.extension.telegram.sender.MessageQueue.Report;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -184,7 +186,7 @@ class MessageQueueTest {
   @Test
   void isNamedWithoutToken() {
     assertEquals("rule 'nightly' for launch 5", message("chat", "a").toString());
-    assertTrue(message("chat", "a").settings().toString().contains("secret"));
+    assertFalse(message("chat", "a").settings().toString().contains("secret"));
   }
 
   @Test
@@ -243,5 +245,30 @@ class MessageQueueTest {
 
   private static TelegramMessage message(String chat, String text) {
     return TestMessages.message("nightly", Map.of("chatId", chat, "apiKey", "1:secret"), text);
+  }
+
+  /**
+   * The id of a bot does not tell the projects apart: it is not a secret, and a rule may have it with a wrong key.
+   */
+  @Test
+  void projectsDoNotWaitForEachOtherInOneChat() {
+    failures.put("foreign", new Failure(Kind.TEMPORARY, "429", Duration.ofMinutes(25)));
+    add("chat", "foreign", "next");
+    queue.add(new TelegramMessage(new FinishedLaunch(2L, 6L, Instant.EPOCH), 8L, "own", message("chat", "own").settings(),
+        "own"), report("own"));
+    executor.run();
+    assertEquals(List.of("foreign 0", "own 0"), tries);
+    failures.clear();
+    executor.advance(Duration.ofHours(1));
+    assertEquals(List.of("foreign 0", "own 0", "foreign 1500", "next 1500"), tries);
+  }
+
+  @Test
+  void botsOfOneProjectKeepOrderInOneChat() {
+    failures.put("a", new Failure(Kind.TEMPORARY, "429", Duration.ofSeconds(35)));
+    add("chat", "a");
+    queue.add(TestMessages.message("nightly", Map.of("chatId", "chat", "apiKey", "2:other"), "b"), report("b"));
+    executor.run();
+    assertEquals(List.of("a 0"), tries);
   }
 }

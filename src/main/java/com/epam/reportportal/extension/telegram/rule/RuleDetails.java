@@ -7,10 +7,10 @@ import com.epam.reportportal.extension.telegram.rule.RuleSettings.Triage;
 import com.epam.reportportal.extension.telegram.template.MessageStyle;
 import com.epam.ta.reportportal.entity.project.email.SenderCase;
 import com.epam.ta.reportportal.entity.project.email.SenderCaseOptions;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -61,7 +61,7 @@ public final class RuleDetails {
    */
   public static Map<String, Object> describe(RuleSettings settings) {
     MessageStyle style = settings.content().style();
-    return Map.of(COMPARED_BY, settings.content().comparedBy(), TIME_ZONE, style.zone().getId(), LANGUAGE,
+    return Map.of(COMPARED_BY, settings.content().chooseCompared(), TIME_ZONE, style.zone().getId(), LANGUAGE,
         style.language().toLanguageTag(), FAILURE_LINE, style.failureLine());
   }
 
@@ -78,8 +78,8 @@ public final class RuleDetails {
   }
 
   private List<String> getComparedBy() {
-    return details.get(COMPARED_BY) instanceof List<?> keys ? keys.stream().map(String::valueOf).toList()
-        : COMPARED_BY_OF_OLD_RULE;
+    return details.get(COMPARED_BY) instanceof List<?> keys
+        ? keys.stream().filter(RuleDetails::isText).map(String::valueOf).distinct().toList() : COMPARED_BY_OF_OLD_RULE;
   }
 
   private Map<String, Object> getOptions() {
@@ -99,9 +99,17 @@ public final class RuleDetails {
   }
 
   /**
-   * @return the text as it is saved, with the spaces around it
+   * @return the text as it is saved, with the spaces around it; empty when the setting is no text
    */
   private String getWritten(String name) {
-    return Objects.toString(details.get(name), "");
+    Object value = details.get(name);
+    return isText(value) ? String.valueOf(value) : "";
+  }
+
+  /**
+   * Tells whether a value can be a text. An object or a list counts as a setting that is not there, as on the settings page.
+   */
+  private static boolean isText(Object value) {
+    return !(value == null || value instanceof Map || value instanceof Collection);
   }
 }

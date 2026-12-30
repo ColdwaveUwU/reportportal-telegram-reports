@@ -54,15 +54,14 @@ public class ReportJournal {
       + "OR owner = :owner AND NOT is_done AND touched_at > '-infinity' AND end_time > " + NOW + " - INTERVAL '1 day'";
   private static final String RELEASE = "UPDATE telegram_report SET touched_at = '-infinity' "
       + "WHERE owner = :owner AND NOT is_done";
-  private static final String SAVE_ADDRESS = "UPDATE telegram_report SET owner = :address "
-      + "WHERE launch_id = 0 AND owner <> :address";
   /**
    * The event has two minutes to come first. After half an hour a report is no news. Looks only at the latest launches: the
    * table of launches has no index by time.
    */
-  private static final String FIND = "SELECT l.id, l.project_id, p.name, since.owner AS address "
+  private static final String FIND = "SELECT l.id, l.project_id, p.name, COALESCE(known.owner, '') AS address "
       + "FROM (SELECT id, project_id, status, mode, end_time FROM launch ORDER BY id DESC LIMIT 10000) l "
       + "JOIN project p ON p.id = l.project_id JOIN telegram_report since ON since.launch_id = 0 "
+      + "LEFT JOIN telegram_report known ON " + ProjectAddresses.IS_OF_LAUNCH + " "
       + "LEFT JOIN telegram_report r ON r.launch_id = l.id AND r.end_time = l.end_time "
       + "WHERE l.status <> 'IN_PROGRESS' AND l.mode = 'DEFAULT' "
       + "AND l.end_time BETWEEN " + NOW + " - INTERVAL '30 minutes' AND " + NOW + " - INTERVAL '2 minutes' "
@@ -78,6 +77,7 @@ public class ReportJournal {
   private final NamedParameterJdbcTemplate database;
   private final ReportTable table;
   private final UntoldLaunches untold;
+  private final ProjectAddresses addresses;
   /**
    * The name of this plugin among the plugins of all the servers and of all the starts.
    */
@@ -94,12 +94,11 @@ public class ReportJournal {
    * When the last look was, by the clock of the database.
    */
   private LocalDateTime lastLook;
-  private String address = "";
 
   /**
    * A finished launch that nobody reports.
    *
-   * @param link the address of its page, empty when the plugin does not know the address of ReportPortal yet
+   * @param link the address of its page, empty when no event of this project has told the address of ReportPortal yet
    */
   record MissedLaunch(Long id, Long projectId, String link) {
 
@@ -109,6 +108,7 @@ public class ReportJournal {
     database = new NamedParameterJdbcTemplate(dataSource);
     table = new ReportTable(database);
     untold = new UntoldLaunches(database);
+    addresses = new ProjectAddresses(database);
   }
 
   /**
@@ -222,18 +222,11 @@ public class ReportJournal {
   }
 
   /**
-   * An event has the address of ReportPortal, and the plugin has no other source of it. Call it only with a link from an
-   * event: a user may send any link to a command.
+   * @param link of an event of this project, see {@link ProjectAddresses}
    */
-  synchronized void rememberAddress(String link) {
-    String found = StringUtils.substringBefore(StringUtils.defaultString(link), "#");
-    if (table.isReady() && !found.isEmpty() && !found.equals(address) && !found.equals(link)) {
-      address = found;
-      try {
-        database.update(SAVE_ADDRESS, Map.of("address", found));
-      } catch (RuntimeException e) {
-        LOGGER.warn("The address of ReportPortal is not saved, reports without an event may have no links", e);
-      }
+  void rememberAddress(Long projectId, String link) {
+    if (table.isReady()) {
+      addresses.remember(projectId, link);
     }
   }
 

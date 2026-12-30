@@ -31,19 +31,20 @@ sealed interface Operand permits Texts, Quantity, Moment {
     return switch (value) {
       case Text text -> Texts.ofLaunch(text.parts());
       case Flag flag -> Texts.ofLaunch(String.valueOf(flag.isOn()));
-      case Time time -> new Moment(time.moment(), zone);
+      case Time time -> new Moment(Optional.of(time.moment()), zone);
       case TestCount tests -> Quantity.ofTests(tests.count(), tests.total());
       case TestList list -> Quantity.ofTests(list.lines().size(), list.total());
       case Percent percent -> Quantity.of(Kind.PERCENT, percent.getPart());
       case Elapsed elapsed -> Quantity.of(Kind.MEASURE, elapsed.duration().toSeconds() / SECONDS_IN_MINUTE);
       case PlainNumber number -> Quantity.of(Kind.MEASURE, number.number().doubleValue());
-      case Missing missing -> of(missing);
+      case Missing missing -> of(missing, zone);
     };
   }
 
-  private static Operand of(Missing missing) {
+  private static Operand of(Missing missing, ZoneId zone) {
     return switch (missing.kind()) {
       case TEXT -> Texts.ofLaunch("");
+      case TIME -> new Moment(Optional.empty(), zone);
       case TESTS -> Quantity.ofNothing(Kind.TESTS);
       case PERCENT -> Quantity.ofNothing(Kind.PERCENT);
       case NUMBER -> Quantity.ofNothing(Kind.MEASURE);

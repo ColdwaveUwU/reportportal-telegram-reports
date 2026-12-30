@@ -7,6 +7,7 @@ import com.epam.ta.reportportal.commons.ReportPortalUser;
 import com.epam.ta.reportportal.entity.project.ProjectRole;
 import com.epam.ta.reportportal.entity.user.UserRole;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Supplier;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -33,6 +34,13 @@ public class Rights {
   private static ReportPortalUser findCurrentUser() {
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
     return authentication != null && authentication.getPrincipal() instanceof ReportPortalUser user ? user : null;
+  }
+
+  /**
+   * @return the login of the user for the log
+   */
+  String getLogin() {
+    return Optional.ofNullable(currentUser.get()).map(ReportPortalUser::getUsername).orElse("");
   }
 
   /**

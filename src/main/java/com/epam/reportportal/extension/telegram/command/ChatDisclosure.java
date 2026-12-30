@@ -1,5 +1,6 @@
 package com.epam.reportportal.extension.telegram.command;
 
+import com.epam.reportportal.extension.telegram.utils.HiddenText;
 import java.util.regex.Pattern;
 import org.apache.commons.codec.digest.DigestUtils;
 
@@ -15,6 +16,10 @@ record ChatDisclosure(boolean isAllowed) {
    */
   private static final Pattern GROUP = Pattern.compile("-\\d{5,}");
   private static final int MARK_LENGTH = 8;
+  /**
+   * Every chat of Telegram is longer. A shorter text could be a part of usual words and numbers.
+   */
+  private static final int SHORTEST_CHAT = 5;
 
   /**
    * Other users see a mark instead of the chat. The mark changes when the chat changes. It is a hash of the encrypted value:
@@ -30,12 +35,18 @@ record ChatDisclosure(boolean isAllowed) {
   }
 
   /**
-   * Hides the new id of a group from the users who cannot put it into the rule.
+   * Hides the chat and the new id of a group from the users who cannot see it in the rule. Telegram does not repeat the
+   * chat, but another server in its place may repeat the whole request.
    *
    * @param reason why a message is not sent
+   * @param chat   the decrypted chat of the message
    */
-  String hideIn(String reason) {
-    String told = isAllowed ? reason : GROUP.matcher(reason).replaceAll("***");
+  String hideIn(String reason, String chat) {
+    if (isAllowed) {
+      return reason;
+    }
+    String hidden = chat.length() < SHORTEST_CHAT ? reason : HiddenText.hide(reason, chat);
+    String told = GROUP.matcher(hidden).replaceAll("***");
     return told.equals(reason) ? reason : told + " (a manager of the project is told the id)";
   }
 }

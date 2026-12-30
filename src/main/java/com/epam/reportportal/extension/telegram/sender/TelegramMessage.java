@@ -2,6 +2,7 @@ package com.epam.reportportal.extension.telegram.sender;
 
 import com.epam.reportportal.extension.telegram.launch.FinishedLaunch;
 import com.epam.reportportal.extension.telegram.rule.RuleSettings;
+import com.epam.reportportal.extension.telegram.utils.LogText;
 
 /**
  * A built message with everything that is needed to send it.
@@ -19,6 +20,6 @@ public record TelegramMessage(FinishedLaunch launch, Long ruleId, String rule, R
    */
   @Override
   public String toString() {
-    return "rule '" + rule + "' for launch " + launch.id();
+    return "rule '" + LogText.toLine(rule) + "' for launch " + launch.id();
   }
 }

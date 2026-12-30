@@ -71,7 +71,7 @@ public class TelegramLaunchFinishEventListener implements
   public void onApplicationEvent(LaunchFinishedPluginEvent event) {
     tasks.add(event.getSource(), () -> {
       Optional<Claim> taken = journal.claim(event.getSource()).or(() -> findMissed(event.getSource()));
-      journal.rememberAddress(event.getLaunchLink());
+      journal.rememberAddress(event.getProjectId(), event.getLaunchLink());
       return taken;
     }, claim -> claim.ifPresent(taken -> plan(event, taken, false)));
   }

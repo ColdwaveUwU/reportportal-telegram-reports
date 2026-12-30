@@ -60,8 +60,12 @@ public class LaunchComparator {
   private final Function<Long, Optional<Launch>> launches;
 
   public LaunchComparator(DataSource dataSource, Function<Long, Optional<Launch>> launches) {
+    this(dataSource, launches, QUERY_TIMEOUT_SECONDS);
+  }
+
+  LaunchComparator(DataSource dataSource, Function<Long, Optional<Launch>> launches, int timeoutSeconds) {
     JdbcTemplate template = new JdbcTemplate(dataSource);
-    template.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
+    template.setQueryTimeout(timeoutSeconds);
     this.database = new NamedParameterJdbcTemplate(template);
     this.launches = launches;
   }

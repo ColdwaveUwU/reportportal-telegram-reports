@@ -12,6 +12,8 @@ import java.util.Optional;
 import java.util.function.Supplier;
 import javax.crypto.spec.SecretKeySpec;
 import org.apache.commons.codec.digest.DigestUtils;
+import org.apache.commons.codec.digest.HmacAlgorithms;
+import org.apache.commons.codec.digest.HmacUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.jasypt.encryption.StringEncryptor;
 import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
@@ -43,6 +45,7 @@ public class RuleSecrets {
 
   private static final Map<String, String> NAMES = Map.of(TOKEN, "bot token", CHAT, "chat");
 
+  private final Supplier<byte[]> key;
   private final Supplier<BytesEncryptor> encryptor;
 
   /**
@@ -60,7 +63,8 @@ public class RuleSecrets {
    * @param source the encryptor that ReportPortal uses for the passwords of integrations
    */
   public RuleSecrets(StringEncryptor source) {
-    encryptor = Suppliers.memoize(() -> new AesBytesEncryptor(new SecretKeySpec(createKey(source), "AES"),
+    key = Suppliers.memoize(() -> createKey(source));
+    encryptor = Suppliers.memoize(() -> new AesBytesEncryptor(new SecretKeySpec(key.get(), "AES"),
         KeyGenerators.secureRandom(IV_LENGTH), CipherAlgorithm.GCM));
   }
 
@@ -132,7 +136,16 @@ public class RuleSecrets {
     return new Address(decrypt(projectId, CHAT, address.chat()), token);
   }
 
-  static boolean isEncrypted(String value) {
+  /**
+   * Makes a mark of a text that can be compared but not read. Without the key nobody can find the text by trying all the
+   * possible ones. All the servers of ReportPortal make the same mark.
+   */
+  public String createMark(String text) {
+    byte[] own = new HmacUtils(HmacAlgorithms.HMAC_SHA_256, key.get()).hmac("telegram marks");
+    return new HmacUtils(HmacAlgorithms.HMAC_SHA_256, own).hmacHex(text);
+  }
+
+  public static boolean isEncrypted(String value) {
     return value.startsWith(MARK);
   }
 

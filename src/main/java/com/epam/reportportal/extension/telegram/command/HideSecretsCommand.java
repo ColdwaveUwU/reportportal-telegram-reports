@@ -2,6 +2,7 @@ package com.epam.reportportal.extension.telegram.command;
 
 import static com.epam.reportportal.rules.exception.ErrorType.BAD_REQUEST_ERROR;
 
+import com.epam.reportportal.extension.telegram.rule.BotToken;
 import com.epam.reportportal.extension.telegram.rule.RuleDetails;
 import com.epam.reportportal.extension.telegram.rule.RuleSecrets;
 import com.epam.reportportal.extension.telegram.rule.RuleSecrets.UnreadableException;
@@ -30,9 +31,13 @@ public class HideSecretsCommand extends SecretsCommand {
   /**
    * @param params {@code apiKey} and {@code chatId}: as the user has typed them, or already encrypted
    * @return the same fields, encrypted
+   * @throws ReportPortalException when the token does not look like one
    */
   @Override
   Map<String, Object> execute(CommandParams params) {
+    if (params.find(RuleDetails.TOKEN).filter(HideSecretsCommand::isMistyped).isPresent()) {
+      throw new ReportPortalException(BAD_REQUEST_ERROR, BotToken.MISTAKE);
+    }
     Map<String, Object> encrypted = new HashMap<>();
     try {
       for (String field : List.of(RuleDetails.TOKEN, RuleDetails.CHAT)) {
@@ -42,5 +47,10 @@ public class HideSecretsCommand extends SecretsCommand {
       throw new ReportPortalException(BAD_REQUEST_ERROR, e.getMessage());
     }
     return encrypted;
+  }
+
+  private static boolean isMistyped(String given) {
+    String token = given.strip();
+    return !token.isEmpty() && !RuleSecrets.isEncrypted(token) && !BotToken.isRight(token);
   }
 }

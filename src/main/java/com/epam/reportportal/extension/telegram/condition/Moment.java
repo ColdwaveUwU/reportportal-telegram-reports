@@ -19,9 +19,10 @@ import org.apache.commons.lang3.StringUtils;
 /**
  * A time of the launch in a condition.
  *
- * @param zone the time zone of the rule, for a written time without an offset
+ * @param moment empty when the launch does not have it
+ * @param zone   the time zone of the rule, for a written time without an offset
  */
-record Moment(Instant moment, ZoneId zone) implements Operand {
+record Moment(Optional<Instant> moment, ZoneId zone) implements Operand {
 
   private static final Pattern WRITTEN = Pattern.compile(
       "(\\d{4})(-\\d\\d)?(-\\d\\d)?(?:[Tt ](\\d\\d)(:\\d\\d)?(:\\d\\d)?(\\.\\d{1,9})?([Zz]|[+-]\\d\\d:\\d\\d)?)?");
@@ -38,25 +39,38 @@ record Moment(Instant moment, ZoneId zone) implements Operand {
 
   /**
    * A time as it is written: from a year to a second, or an exact moment. For the signs of order it is its beginning.
+   *
+   * @param unit the length of the period, a nanosecond for an exact moment
    */
-  private record Period(Instant begin, Instant end) {
+  private record Period(LocalDateTime begin, ZoneId zone, ChronoUnit unit) {
 
     private boolean isMetBy(Sign sign, Instant moment) {
       return switch (sign) {
         case EQUAL -> has(moment);
         case NOT_EQUAL -> !has(moment);
-        case LESS, AT_MOST, MORE, AT_LEAST -> sign.isMetBy(moment.compareTo(begin));
+        case LESS, AT_MOST, MORE, AT_LEAST -> sign.isMetBy(round(moment).compareTo(begin.atZone(zone).toInstant()));
       };
     }
 
+    /**
+     * Compares what the clocks show, so a day is whole and an hour is itself also when the clocks change.
+     */
     private boolean has(Instant moment) {
-      return !moment.isBefore(begin) && moment.isBefore(end);
+      LocalDateTime time = LocalDateTime.ofInstant(moment, zone);
+      return !time.isBefore(begin) && time.isBefore(begin.plus(1, unit));
+    }
+
+    /**
+     * A message shows whole seconds, and such a time is not later than the one it is copied from.
+     */
+    private Instant round(Instant moment) {
+      return unit == ChronoUnit.NANOS ? moment : moment.truncatedTo(ChronoUnit.SECONDS);
     }
   }
 
   @Override
   public String text() {
-    return new Time(moment).writeIn(zone);
+    return moment.map(time -> new Time(time).writeIn(zone)).orElse("");
   }
 
   @Override
@@ -83,14 +97,15 @@ record Moment(Instant moment, ZoneId zone) implements Operand {
   }
 
   /**
-   * A written text with a star is compared as a text, and so are an empty one and an attribute.
+   * A written text with a star is compared as a text, and so are an empty one and an attribute. A time the launch does not
+   * have is compared as an empty text, but a mistake in the written one is found all the same.
    *
    * @return empty when the other operand has to be compared as a text
    * @throws MistakeException when the condition has something else in place of a time
    */
   Optional<Boolean> compare(Sign sign, Operand other) {
     if (other instanceof Moment another) {
-      return Optional.of(sign.isMetBy(moment.compareTo(another.moment)));
+      return moment.flatMap(own -> another.moment.map(time -> sign.isMetBy(own.compareTo(time))));
     }
     if (!other.isWritten() || other.text().isBlank() || other.text().contains(ANY)) {
       return Optional.empty();
@@ -100,9 +115,8 @@ record Moment(Instant moment, ZoneId zone) implements Operand {
       throw noTime(other);
     }
     try {
-      /* A message shows whole seconds, and such a time has to be equal to the one it is copied from. */
-      Instant compared = written.group(FRACTION) == null ? moment.truncatedTo(ChronoUnit.SECONDS) : moment;
-      return Optional.of(read(written).isMetBy(sign, compared));
+      Period period = read(written);
+      return moment.map(time -> period.isMetBy(sign, time));
     } catch (DateTimeException e) {
       throw noTime(other);
     }
@@ -129,15 +143,7 @@ record Moment(Instant moment, ZoneId zone) implements Operand {
     LocalDateTime time = LocalDateTime.parse(text + StringUtils.defaultString(fraction));
     String offset = written.group(OFFSET);
     ZoneId own = offset == null ? zone : ZoneId.of(offset.toUpperCase(Locale.ROOT));
-    Instant begin = time.atZone(own).toInstant();
-    return new Period(begin, fraction == null ? findEnd(time, own, UNITS.get(last)) : begin.plusNanos(1));
-  }
-
-  /**
-   * A day may begin at 01:00 when the clocks change at midnight, and the next one begins at 00:00 again.
-   */
-  private static Instant findEnd(LocalDateTime begin, ZoneId zone, ChronoUnit unit) {
-    return (unit.isDateBased() ? begin.plus(1, unit).atZone(zone) : begin.atZone(zone).plus(1, unit)).toInstant();
+    return new Period(time, own, fraction == null ? UNITS.get(last) : ChronoUnit.NANOS);
   }
 
   private static MistakeException noTime(Operand written) {

@@ -9,6 +9,7 @@ import com.epam.reportportal.extension.telegram.launch.LaunchValues;
 import com.epam.reportportal.extension.telegram.template.MessageStyle;
 import com.epam.ta.reportportal.entity.launch.Launch;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class ConditionTimesTest {
@@ -77,6 +78,33 @@ class ConditionTimesTest {
     MessageStyle berlin = MessageStyle.of("Europe/Berlin", "", "");
     assertTrue(Condition.parse("{startTime} = 2026-10-25 and {startTime} < 2026-10-26")
         .isMet(TestLaunches.values(launch, berlin)));
+  }
+
+  /**
+   * On this night the clocks in Berlin show 02:30 twice. In spring they go from 02:00 to 03:00 at once.
+   */
+  @Test
+  void isEqualToWhatClocksShowWhenTheyChange() {
+    MessageStyle berlin = MessageStyle.of("Europe/Berlin", "", "");
+    Launch launch = launchWithCounts(1, 0, 0, 0, 0, 0);
+    for (String time : List.of("2026-10-25T00:30:00Z", "2026-10-25T01:30:00Z")) {
+      launch.setStartTime(Instant.parse(time));
+      assertTrue(Condition.parse("{startTime} = 2026-10-25T02:30 and {startTime} = 2026-10-25T02"
+          + " and {startTime} != 2026-10-25T03").isMet(TestLaunches.values(launch, berlin)), time);
+    }
+    launch.setStartTime(Instant.parse("2026-03-29T01:10:00Z"));
+    assertTrue(Condition.parse("{startTime} = 2026-03-29T03 and {startTime} != 2026-03-29T02")
+        .isMet(TestLaunches.values(launch, berlin)));
+  }
+
+  /**
+   * The first launch has nothing to compare with: such a time is an empty text.
+   */
+  @Test
+  void comparesTimeThatLaunchDoesNotHave() {
+    assertMet("{previous.startTime} != {startTime} and {previous.startTime} = {previous.endTime}");
+    assertMet("{previous.startTime} = '' and {previous.startTime} != 2026-12-24 and not {previous.startTime}");
+    assertNotMet("{previous.startTime} > 2026-12-24 or {previous.startTime} < 2026-12-24 or {previous.startTime} = 2026");
   }
 
   @Test

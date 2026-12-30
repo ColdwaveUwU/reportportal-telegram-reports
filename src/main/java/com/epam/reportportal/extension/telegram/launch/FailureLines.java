@@ -13,21 +13,28 @@ import org.apache.commons.lang3.StringUtils;
 final class FailureLines extends AbstractList<String> {
 
   private final List<FailedTest> tests;
-  private final List<String> links;
+  private final ReportedLaunch reported;
   private final MessageStyle style;
   private final String[] lines;
+  private final WorkLimit work;
 
-  FailureLines(List<FailedTest> tests, ReportedLaunch reported, MessageStyle style) {
+  /**
+   * @param work is checked for every line: a rule has a template for it, and there are thousands of lines
+   */
+  FailureLines(List<FailedTest> tests, ReportedLaunch reported, MessageStyle style, WorkLimit work) {
     this.tests = tests;
-    this.links = tests.stream().map(test -> reported.getTestLink(test.path())).toList();
+    this.reported = reported;
     this.style = style;
     this.lines = new String[tests.size()];
+    this.work = work;
   }
 
   @Override
   public String get(int index) {
     if (lines[index] == null) {
-      lines[index] = style.writeFailure(StringUtils.defaultString(tests.get(index).name()), links.get(index));
+      work.check();
+      FailedTest test = tests.get(index);
+      lines[index] = style.writeFailure(StringUtils.defaultString(test.name()), reported.getTestLink(test.path()));
     }
     return lines[index];
   }

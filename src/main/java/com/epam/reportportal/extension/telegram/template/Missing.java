@@ -9,7 +9,7 @@ public record Missing(Kind kind) implements Value {
    * How a condition uses the value.
    */
   public enum Kind {
-    TEXT, TESTS, PERCENT, NUMBER
+    TEXT, TIME, TESTS, PERCENT, NUMBER
   }
 
   /**
@@ -19,7 +19,7 @@ public record Missing(Kind kind) implements Value {
     Kind kind = switch (value) {
       case Text text -> Kind.TEXT;
       case Flag flag -> Kind.TEXT;
-      case Time time -> Kind.TEXT;
+      case Time time -> Kind.TIME;
       case TestCount count -> Kind.TESTS;
       case TestList list -> Kind.TESTS;
       case Percent percent -> Kind.PERCENT;

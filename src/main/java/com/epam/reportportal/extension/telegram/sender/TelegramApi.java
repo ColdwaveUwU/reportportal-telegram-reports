@@ -1,41 +1,25 @@
 package com.epam.reportportal.extension.telegram.sender;
 
+import com.epam.reportportal.extension.telegram.rule.BotToken;
 import com.epam.reportportal.extension.telegram.rule.RuleSettings.Address;
-import com.epam.reportportal.extension.telegram.sender.Failure.Kind;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.MissingNode;
-import java.io.ByteArrayOutputStream;
-import java.io.EOFException;
+import com.epam.reportportal.extension.telegram.utils.Deadline;
 import java.io.IOException;
-import java.net.ConnectException;
-import java.net.NoRouteToHostException;
-import java.net.SocketException;
-import java.net.SocketTimeoutException;
 import java.net.URI;
-import java.net.UnknownHostException;
-import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.concurrent.CancellationException;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
-import javax.net.ssl.SSLHandshakeException;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatusCode;
-import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.ClientHttpRequest;
 import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.http.client.ClientHttpResponse;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.web.util.UriComponentsBuilder;
-import org.springframework.web.util.UriUtils;
 
 /**
  * Calls the {@code sendMessage} method of the Bot API.
@@ -46,54 +30,40 @@ import org.springframework.web.util.UriUtils;
  */
 public class TelegramApi {
 
-  private static final Pattern ACCEPTED = Pattern.compile("\"ok\"\\s*:\\s*true");
   private static final Pattern ENCODED_TWICE = Pattern.compile("%25(?=[0-9a-fA-F]{2})");
-  private static final int REASON_LENGTH = 500;
-  private static final int UNAUTHORIZED = 401;
-  private static final int TOO_MANY_REQUESTS = 429;
-  private static final int GATEWAY_TIMEOUT = 504;
-  private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
-  private static final Duration ANSWER_TIMEOUT = Duration.ofSeconds(30);
-  private static final ObjectMapper JSON = new ObjectMapper();
 
   /**
-   * The answer of the server.
-   *
-   * @param text the received part of the answer
-   * @param end  the error that broke the answer off, empty when it is complete
+   * The time for a request together with its answer. A sending thread or a connection to the database is held no longer.
    */
-  private record Answer(HttpStatusCode status, String text, Optional<IOException> end) {
-
-    /**
-     * Looks for {@code "ok": true}, because the HTTP status is not enough. A redirect or a page of a proxy is not an HTTP
-     * error, but the message is not sent.
-     */
-    private boolean isAccepted() {
-      return !status.isError() && ACCEPTED.matcher(text).find();
-    }
-  }
+  private static final Duration LIMIT = Duration.ofSeconds(40);
 
   private final MappingJackson2HttpMessageConverter writer = new MappingJackson2HttpMessageConverter();
-  private final ClientHttpRequestFactory client;
+  private final Supplier<BreakableClient> clients;
   private final String url;
+  private final Duration limit;
 
   /**
    * @param url the address of the Bot API: Telegram, a proxy or your own server
    */
   public TelegramApi(String url) {
-    this(createClient(), url);
+    this(JavaClient::new, url, LIMIT);
   }
 
   public TelegramApi(ClientHttpRequestFactory client, String url) {
-    this.client = client;
-    this.url = encode(url);
+    this(() -> client::createRequest, url, LIMIT);
   }
 
-  private static ClientHttpRequestFactory createClient() {
-    SimpleClientHttpRequestFactory client = new SimpleClientHttpRequestFactory();
-    client.setConnectTimeout(CONNECT_TIMEOUT);
-    client.setReadTimeout(ANSWER_TIMEOUT);
-    return client;
+  TelegramApi(Supplier<BreakableClient> clients, String url, Duration limit) {
+    this.clients = clients;
+    this.url = encode(url);
+    this.limit = limit;
+  }
+
+  /**
+   * @param left the time that a command has left; a request never gets more than its own limit
+   */
+  TelegramApi within(Duration left) {
+    return new TelegramApi(clients, url, left.compareTo(limit) < 0 ? left : limit);
   }
 
   /**
@@ -112,22 +82,28 @@ public class TelegramApi {
   /**
    * @param options additional fields of the method
    * @return the id of the message in the chat, 0 when the answer does not contain it
+   * @throws CancellationException when the plugin is stopped before the answer: the message may be in the chat
    */
   public long sendMessage(Address address, String message, Map<String, Object> options) throws NotSentException {
+    if (!BotToken.isRight(address.token())) {
+      throw new NotSentException(Failure.ofFinal(BotToken.MISTAKE));
+    }
     Map<String, Object> body = new LinkedHashMap<>(options);
     body.putAll(Map.of("chat_id", address.chat(), "text", message, "parse_mode", "HTML"));
-    Answer answer;
-    try (ClientHttpResponse response = post(createUri(address.token()), body)) {
-      answer = read(response);
+    ApiAnswer answer;
+    try {
+      answer = Deadline.keep(limit, () -> post(createUri(address.token()), body));
     } catch (IOException e) {
-      throw new NotSentException(explain(e));
+      throw new NotSentException(ApiFailures.explain(e));
+    } catch (CancellationException e) {
+      throw e;
     } catch (RuntimeException e) {
       throw new NotSentException(Failure.ofFinal(e.getClass().getSimpleName()));
     }
     if (!answer.isAccepted()) {
-      throw new NotSentException(explain(answer, address.token()));
+      throw new NotSentException(ApiFailures.explain(answer, address.token()));
     }
-    return readJson(answer.text()).path("result").path("message_id").asLong();
+    return answer.readJson().path("result").path("message_id").asLong();
   }
 
   /**
@@ -142,106 +118,17 @@ public class TelegramApi {
     return sendMessage(address, message, all);
   }
 
-  /**
-   * Encodes the token: a mistyped token may contain spaces and other characters that an address must not have.
-   */
   private URI createUri(String token) {
-    return URI.create(url + "/bot" + UriUtils.encodePath(token, StandardCharsets.UTF_8) + "/sendMessage");
+    return URI.create(url + "/bot" + token + "/sendMessage");
   }
 
-  private ClientHttpResponse post(URI address, Map<String, Object> body) throws IOException {
+  private ApiAnswer post(URI address, Map<String, Object> body) throws IOException {
+    BreakableClient client = clients.get();
     ClientHttpRequest request = client.createRequest(address, HttpMethod.POST);
     request.getHeaders().setAccept(List.of(MediaType.ALL));
     writer.write(body, MediaType.APPLICATION_JSON, request);
-    return request.execute();
-  }
-
-  /**
-   * The HTTP client of Java gives no text for the status 401, so the text may be empty.
-   */
-  private static Answer read(ClientHttpResponse response) throws IOException {
-    ByteArrayOutputStream body = new ByteArrayOutputStream();
-    IOException end = null;
-    try {
-      response.getBody().transferTo(body);
-      if (body.size() < response.getHeaders().getContentLength()) {
-        end = new EOFException();
-      }
-    } catch (IOException e) {
-      end = e;
+    try (ClientHttpResponse response = request.execute()) {
+      return ApiAnswer.read(response, client::breakOff);
     }
-    return new Answer(response.getStatusCode(), body.toString(findCharset(response)), Optional.ofNullable(end));
-  }
-
-  private static Charset findCharset(ClientHttpResponse response) {
-    try {
-      return Optional.ofNullable(response.getHeaders().getContentType()).map(MediaType::getCharset)
-          .orElse(StandardCharsets.UTF_8);
-    } catch (InvalidMediaTypeException e) {
-      return StandardCharsets.UTF_8;
-    }
-  }
-
-  private static JsonNode readJson(String text) {
-    try {
-      return JSON.readTree(text);
-    } catch (JsonProcessingException e) {
-      return MissingNode.getInstance();
-    }
-  }
-
-  /**
-   * A successful answer may break off before {@code "ok"} is read. Then the message may already be in the chat, so the
-   * failure is about the connection.
-   */
-  private static Failure explain(Answer answer, String token) {
-    HttpStatusCode status = answer.status();
-    if (status.is2xxSuccessful() && answer.end().isPresent()) {
-      return explain(answer.end().get());
-    }
-    String reason = StringUtils.abbreviate("Telegram answered " + status.value() + " " + hideToken(answer.text(), token),
-        REASON_LENGTH);
-    JsonNode parameters = readJson(answer.text()).path("parameters");
-    long newChat = parameters.path("migrate_to_chat_id").asLong();
-    if (newChat != 0) {
-      return Failure.ofFinal(reason + ": the group has a new id, set " + newChat + " in the rule");
-    }
-    return switch (status.value()) {
-      case UNAUTHORIZED -> Failure.ofFinal(reason.strip() + ": the bot token is wrong or revoked");
-      /* A proxy returns 504 when Telegram did not answer in time. */
-      case GATEWAY_TIMEOUT -> Failure.ofFinal(reason.strip() + ": the message may be in the chat");
-      case TOO_MANY_REQUESTS -> explainPause(reason, Math.max(0, parameters.path("retry_after").asLong()));
-      default -> status.is5xxServerError() ? new Failure(Kind.TEMPORARY, reason, Duration.ZERO) : Failure.ofFinal(reason);
-    };
-  }
-
-  private static Failure explainPause(String reason, long seconds) {
-    return new Failure(Kind.TEMPORARY, seconds == 0 ? reason : reason + ": try again in " + seconds + " seconds",
-        Duration.ofSeconds(seconds));
-  }
-
-  /**
-   * Hides the token in the text of an answer: a server other than Telegram may repeat the address of the request.
-   */
-  private static String hideToken(String answer, String token) {
-    String secret = StringUtils.defaultIfEmpty(StringUtils.substringAfter(token, ":"), token);
-    return StringUtils.replace(answer, secret, "***");
-  }
-
-  /**
-   * Only an error before the request is sent allows a retry. After any other error the message may already be in the chat.
-   * The text of the error is not used, because it may contain the address with the token.
-   */
-  private static Failure explain(IOException error) {
-    String name = error.getClass().getSimpleName();
-    return isBeforeRequest(error) ? new Failure(Kind.UNREACHABLE, "Telegram is not reached: " + name, Duration.ZERO)
-        : Failure.ofFinal("Telegram has not answered, the message may be in the chat: " + name);
-  }
-
-  private static boolean isBeforeRequest(IOException error) {
-    return error instanceof ConnectException || error instanceof NoRouteToHostException
-        || error instanceof UnknownHostException || error instanceof SSLHandshakeException
-        || error instanceof SocketTimeoutException && StringUtils.containsIgnoreCase(error.getMessage(), "connect")
-        || error instanceof SocketException && StringUtils.containsIgnoreCase(error.getMessage(), "unreachable");
   }
 }

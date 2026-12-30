@@ -3,13 +3,16 @@ package com.epam.reportportal.extension.telegram.launch;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.epam.reportportal.extension.telegram.TestLaunches;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison.FailedTest;
 import com.epam.reportportal.extension.telegram.template.MessageStyle;
+import com.epam.reportportal.extension.telegram.template.MistakeException;
 import com.epam.ta.reportportal.entity.launch.Launch;
+import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -60,8 +63,22 @@ class ValueWriterTest {
    */
   @Test
   void writesLineOfTestOnce() {
-    FailureLines lines = new FailureLines(CHANGES.newFailed(), new ReportedLaunch("docs", launch, ""), MessageStyle.DEFAULT);
+    FailureLines lines = lines(Duration.ofMinutes(1));
     assertSame(lines.get(0), lines.get(0));
+  }
+
+  /**
+   * All the lines are written for one place of a template, so nothing else would stop them.
+   */
+  @Test
+  void stopsLinesThatTakeTooMuchTime() {
+    FailureLines lines = lines(Duration.ofNanos(-1));
+    assertThrows(MistakeException.class, () -> lines.get(0));
+  }
+
+  private FailureLines lines(Duration limit) {
+    return new FailureLines(CHANGES.newFailed(), new ReportedLaunch("docs", launch, ""), MessageStyle.DEFAULT,
+        new WorkLimit(limit));
   }
 
   @Test

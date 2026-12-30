@@ -1,10 +1,12 @@
 package com.epam.reportportal.extension.telegram.command;
 
+import static com.epam.reportportal.extension.telegram.TestSecrets.SECRETS;
 import static com.epam.reportportal.extension.telegram.TestUsers.user;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.epam.reportportal.extension.telegram.TestLog;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison;
 import com.epam.reportportal.extension.telegram.comparison.LaunchComparison.FailedTest;
 import com.epam.reportportal.extension.telegram.rule.RuleDetails;
@@ -80,7 +82,7 @@ class SendReportCommandTest extends SendingFixture {
 
   @Test
   void messageThatIsNotBuiltDoesNotStopTheOthers() {
-    settings.put("messageTemplate", "{description}{newFailures}");
+    settings.put("messageTemplate", "{description}{newFailures.list}");
     comparisons.put(RuleDetails.read(Map.of()).content().comparedBy(),
         new LaunchComparison(launch(4L, 1L), List.of(new FailedTest("no path", null)), 0));
 
@@ -220,5 +222,61 @@ class SendReportCommandTest extends SendingFixture {
     user = user(UserRole.ADMINISTRATOR, ProjectRole.OPERATOR, 2L);
     send(Map.of("launchId", 5));
     assertEquals(1, sent.size());
+  }
+
+  /**
+   * A server in place of Telegram may repeat the whole request in its answer.
+   */
+  @Test
+  void tellsChatOfRuleToManagersOnly() {
+    for (String chat : List.of("@reports", "123456789", "-10050", "-1001234567890")) {
+      settings.put("chatId", SECRETS.encrypt(1L, RuleDetails.CHAT, chat));
+      for (String told : List.of(chat, chat.replace("@", "%40").replace("-", "%2D"))) {
+        refusal = "bad request: {\"chat_id\":\"" + told + "\"}";
+        user = user(UserRole.USER, ProjectRole.MEMBER, 1L);
+        assertEquals(Map.of("desktop", "Telegram answered 400 bad request: {\"chat_id\":\"***\"} (a manager of the "
+            + "project is told the id)"), send(Map.of("launchId", 5, "ruleId", 1)).get("failed"));
+        user = user(UserRole.USER, ProjectRole.PROJECT_MANAGER, 1L);
+        assertEquals(Map.of("desktop", "Telegram answered 400 " + refusal),
+            send(Map.of("launchId", 5, "ruleId", 1)).get("failed"));
+      }
+    }
+  }
+
+  /**
+   * Without this nobody could find out who has sent a text of his own to a chat.
+   */
+  @Test
+  void namesInLogWhoHasSentByHand() {
+    try (TestLog log = new TestLog(RuleMessageCommand.class)) {
+      send(Map.of("launchId", 5, "ruleId", 1));
+      send(Map.of("launchId", 5, "ruleId", 2, "text", "sign in", "launchLink", "https://evil.example"));
+      send(Map.of("launchId", 5, "ruleId", 2, "text", "sign in", "preview", true));
+      refusal = "no";
+      send(Map.of("launchId", 5, "ruleId", 1));
+      String line = "The message of rule '%s' for launch 5 is sent by user 'tester': sendReport, project 'demo', rule id "
+          + "%d, own parameters %s";
+      assertEquals(List.of(line.formatted("desktop", 1, "[]"), line.formatted("mobile", 2, "[text, link]")),
+          log.getMessages());
+    }
+  }
+
+  /**
+   * ReportPortal takes a name of several lines, and the name of a draft is not checked by anybody.
+   */
+  @Test
+  void namesRuleInOneLineOfLog() {
+    user = user(UserRole.USER, ProjectRole.PROJECT_MANAGER, 1L);
+    comparisons.put(RuleDetails.read(Map.of()).content().comparedBy(),
+        new LaunchComparison(launch(4L, 1L), List.of(new FailedTest("no path", null)), 0));
+    try (TestLog log = new TestLog(RuleMessageCommand.class)) {
+      for (String template : List.of("{newFailures}", "{name}")) {
+        send(Map.of("launchId", 5, "launchLink", "https://rp.example/5", "draft", Map.of("ruleName", "a\nforged",
+            "ruleDetails", Map.of("chatId", "-1", "apiKey", "1:key", "messageTemplate", template))));
+      }
+      assertEquals(2, log.getMessages().size());
+      assertTrue(log.getMessages().stream().allMatch(line -> line.startsWith("The message of rule 'a forged' for launch 5")),
+          log.getMessages().toString());
+    }
   }
 }

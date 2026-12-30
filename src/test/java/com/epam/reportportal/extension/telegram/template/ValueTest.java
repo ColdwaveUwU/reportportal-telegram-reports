@@ -31,7 +31,7 @@ class ValueTest {
 
   @Test
   void keepsItsKindWhenLaunchHasNone() {
-    Map.of(new Text("a"), Kind.TEXT, new Flag(true), Kind.TEXT, new Time(Instant.EPOCH), Kind.TEXT, new TestCount(1, 2),
+    Map.of(new Text("a"), Kind.TEXT, new Flag(true), Kind.TEXT, new Time(Instant.EPOCH), Kind.TIME, new TestCount(1, 2),
             Kind.TESTS, new TestList(List.of(), 2), Kind.TESTS, new Percent(1, 2), Kind.PERCENT, new Elapsed(Duration.ZERO),
             Kind.NUMBER, new PlainNumber(1), Kind.NUMBER, new Missing(Kind.TESTS), Kind.TESTS)
         .forEach((value, kind) -> assertEquals(new Missing(kind), Missing.like(value)));

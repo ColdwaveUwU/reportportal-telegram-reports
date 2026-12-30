@@ -197,13 +197,14 @@ class TelegramLaunchFinishEventListenerTest extends ListenerFixture {
 
     assertEquals(Map.of("chat_id", "@channel", "text", "ok", "parse_mode", "HTML", "disable_notification", true,
         "message_thread_id", 12), sent.get(0));
-    assertEquals("https://proxy.example/botkey/sendMessage", address);
+    assertEquals("https://proxy.example/bot1:key/sendMessage", address);
   }
 
   @Test
   void failedRuleDoesNotStopTheOthers() {
     comparison = () -> Optional.of(new LaunchComparison(launch(), List.of(new FailedTest("no path", null)), 0));
-    finishLaunch(rule("broken markup", "1", "REJECT <b>"), rule("not built", "2", "FAIL {fixed}"), rule("good", "3", "ok"));
+    finishLaunch(rule("broken markup", "1", "REJECT <b>"), rule("not built", "2", "FAIL {newFailures.list}"),
+        rule("good", "3", "ok"));
 
     assertEquals(List.of("ok"), sent.stream().map(body -> body.get("text")).toList());
   }

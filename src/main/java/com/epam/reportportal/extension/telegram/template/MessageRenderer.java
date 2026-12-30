@@ -32,6 +32,13 @@ public final class MessageRenderer {
   private static final String CUT = "\u0002";
 
   /**
+   * Ten times more than Telegram takes, so what is left out after it could never be sent. A short template may repeat long
+   * values, and the whole text would take all the memory of the server.
+   */
+  private static final int LONGEST = 10 * TelegramHtml.SIZE_LIMIT;
+  private static final int MAX_DEPTH = 100;
+
+  /**
    * A value in a template.
    *
    * @param format empty when the template has no format
@@ -88,13 +95,27 @@ public final class MessageRenderer {
   }
 
   /**
-   * Writes the values into a resolved text.
+   * Writes the values into a resolved text. Stops when the result {@link #isOverfull is overfull}: it is only a beginning
+   * then, and it is still too long for Telegram.
    */
   public static String fill(String text, KeyWriter values) {
-    return Keys.VALUE.matcher(text).replaceAll(match -> {
-      Placeholder found = Placeholder.of(match);
-      return Matcher.quoteReplacement(values.write(found.key(), found.format()).orElse(match.group()));
-    });
+    StringBuilder result = new StringBuilder();
+    Matcher place = Keys.VALUE.matcher(text);
+    int position = 0;
+    while (!isOverfull(result) && place.find()) {
+      Placeholder found = Placeholder.of(place);
+      result.append(text, position, place.start())
+          .append(values.write(found.key(), found.format()).orElseGet(place::group));
+      position = place.end();
+    }
+    return isOverfull(result) ? result.toString() : result.append(text, position, text.length()).toString();
+  }
+
+  /**
+   * Tells whether a filled text is so long that its end is left out.
+   */
+  public static boolean isOverfull(CharSequence filled) {
+    return filled.length() > LONGEST;
   }
 
   /**
@@ -116,16 +137,25 @@ public final class MessageRenderer {
   private String resolve(String template) {
     List<String> lines = new ArrayList<>();
     boolean isGap = false;
+    /* Known only after a gap has needed it: filling the same line for every blank line after it would take minutes. */
+    Optional<Boolean> isLastBlank = Optional.empty();
     for (String line : resolveSections(template).split("\n", -1)) {
       String marked = resolveBrackets(line);
       String text = marked.replace(KEPT, "").replace(CUT, "");
       boolean isHidden = hidesItself(text);
       if (isHidden || (text.isBlank() && !text.equals(marked))) {
         isGap |= isHidden || marked.contains(CUT);
-      } else if (!isGap || !text.isBlank() || !(lines.isEmpty() || fill(lines.getLast(), values).isBlank())) {
-        lines.add(text);
-        isGap = false;
+        continue;
       }
+      if (isGap && text.isBlank()) {
+        isLastBlank = isLastBlank.or(() -> Optional.of(lines.isEmpty() || fill(lines.getLast(), values).isBlank()));
+        if (isLastBlank.get()) {
+          continue;
+        }
+      }
+      lines.add(text);
+      isGap = false;
+      isLastBlank = Optional.empty();
     }
     return String.join("\n", lines);
   }
@@ -161,7 +191,8 @@ public final class MessageRenderer {
   }
 
   /**
-   * Keeps or removes the brackets that contain a value with {@code ?}. Other brackets are ordinary text.
+   * Keeps or removes the brackets that contain a value with {@code ?}. Other brackets are ordinary text, and so are the
+   * outer ones of too many: every bracket is searched for values as a whole.
    */
   private String resolveBrackets(String line) {
     StringBuilder result = new StringBuilder();
@@ -170,6 +201,9 @@ public final class MessageRenderer {
       result.append(symbol);
       if (symbol == '[') {
         open.push(result.length() - 1);
+        if (open.size() > MAX_DEPTH) {
+          open.removeLast();
+        }
       } else if (symbol == ']' && !open.isEmpty()) {
         int start = open.pop();
         String text = result.substring(start + 1, result.length() - 1);

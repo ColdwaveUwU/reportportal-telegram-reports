@@ -183,7 +183,7 @@ class LaunchValuesTest {
     LaunchValues compared = TestLaunches.values(launch, () -> Optional.of(new LaunchComparison(previous, List.of(), 0)));
     assertEquals(Optional.of(new TestCount(0, 7)), compared.find("previous.statistics$executions$of_future"));
     Map.of("number", Kind.NUMBER, "duration", Kind.NUMBER, "approximateDuration", Kind.NUMBER, "passingRate", Kind.PERCENT,
-            "description", Kind.TEXT, "startTime", Kind.TEXT, "attributes.none", Kind.TEXT)
+            "description", Kind.TEXT, "startTime", Kind.TIME, "attributes.none", Kind.TEXT)
         .forEach((key, kind) -> assertEquals(Optional.of(new Missing(kind)), compared.find(key), key));
     Map.of("newFailures", Kind.TESTS, "newFailures.list", Kind.TESTS, "fixed", Kind.TESTS, "previous.number", Kind.NUMBER)
         .forEach((key, kind) -> assertEquals(Optional.of(new Missing(kind)), TestLaunches.values(launch).find(key), key));
@@ -232,6 +232,15 @@ class LaunchValuesTest {
           launch.setStatus(status);
           assertEquals(icon, get(values(launch, Optional::empty, MessageStyle.DEFAULT), "status.icon"));
         });
+  }
+
+  /**
+   * The address comes from the request that has finished the launch, and every failed test repeats it.
+   */
+  @Test
+  void takesNoHugeAddress() {
+    assertEquals("a".repeat(2048), new ReportedLaunch("docs", launchWithValues(), "a".repeat(2048)).link());
+    assertEquals("", new ReportedLaunch("docs", launchWithValues(), "a".repeat(2049)).link());
   }
 
   @Test

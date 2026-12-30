@@ -8,6 +8,7 @@ import com.epam.ta.reportportal.entity.ItemAttribute;
 import com.epam.ta.reportportal.entity.launch.Launch;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 class LaunchAttributesTest {
@@ -21,5 +22,7 @@ class LaunchAttributesTest {
     assertEquals(List.of("agent", "linux"), LaunchAttributes.findValues(launch, "os"));
     assertEquals(List.of(), LaunchAttributes.findValues(launch, "none"));
     assertEquals(List.of(), LaunchAttributes.findVisible(new Launch()));
+    assertEquals(List.of(true, true, false),
+        Stream.of("os", "jvm", "none").map(key -> LaunchAttributes.isHidden(launch, key)).toList());
   }
 }

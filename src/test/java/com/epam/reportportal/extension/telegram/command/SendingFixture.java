@@ -111,15 +111,16 @@ abstract class SendingFixture {
     if (!refusal.isEmpty() && (refusedChat.isEmpty() || refusedChat.equals(message.get("chat_id")))) {
       return new Answer(refusalStatus, refusal);
     }
-    sent.add(StringUtils.substringBetween(address.getPath(), "/bot", "/") + " " + message.get("chat_id") + ": "
-        + message.get("text") + (message.get("reply_parameters") instanceof Map<?, ?> reply
-        ? " - in reply to " + reply.get("message_id") : ""));
+    String token = StringUtils.substringBetween(address.getPath(), "/bot", "/");
+    String reply = message.get("reply_parameters") instanceof Map<?, ?> given
+        ? " - in reply to " + given.get("message_id") : "";
+    sent.add(StringUtils.removeStart(token, "1:") + " " + message.get("chat_id") + ": " + message.get("text") + reply);
     return new Answer(200, "{\"ok\":true,\"result\":{\"message_id\":" + (100 + sent.size()) + "}}");
   }
 
   static SenderCase rule(long id, String name, String chatId, Set<String> launchNames, boolean enabled) {
     SenderCase rule = TestRules.rule(id, name, Map.of("chatId", SECRETS.encrypt(1L, RuleDetails.CHAT, chatId), "apiKey",
-        SECRETS.encrypt(1L, RuleDetails.TOKEN, "key"), "condition", "{passingRate} < 1", "messageTemplate",
+        SECRETS.encrypt(1L, RuleDetails.TOKEN, "1:key"), "condition", "{passingRate} < 1", "messageTemplate",
         "nothing to say".equals(name) ? "{description}" : "rule of {name}"));
     rule.setEnabled(enabled);
     rule.setSendCase(SendCase.MORE_50);

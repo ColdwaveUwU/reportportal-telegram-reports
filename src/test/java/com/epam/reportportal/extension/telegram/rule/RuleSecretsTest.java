@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 class RuleSecretsTest {
 
   private static final String KEY = "123456:secret";
+  private static final String MARK_OF_CHAT = "7ec2d7cadd604a2991de6e2349878296acfb3c6ac5f0baeaa65eb62d39af32e9";
 
   @Test
   void hidesAndShowsWhatWasTyped() {
@@ -103,5 +104,17 @@ class RuleSecretsTest {
   void showsAddressToSendTo() {
     assertEquals(new Address("-100", KEY),
         SECRETS.decrypt(1L, new Address(SECRETS.encrypt(1L, CHAT, "-100"), SECRETS.encrypt(1L, TOKEN, KEY))));
+  }
+
+  /**
+   * The marks are compared by all the servers and by the next versions, so they must never change.
+   */
+  @Test
+  void marksTextByItsKey() {
+    String mark = SECRETS.createMark("1 -100");
+    assertEquals(MARK_OF_CHAT, mark);
+    assertEquals(mark, new RuleSecrets(TestSecrets.createEncryptor("the key of ReportPortal")).createMark("1 -100"));
+    assertNotEquals(mark, SECRETS.createMark("1 -101"));
+    assertNotEquals(mark, new RuleSecrets(TestSecrets.createEncryptor("another key")).createMark("1 -100"));
   }
 }

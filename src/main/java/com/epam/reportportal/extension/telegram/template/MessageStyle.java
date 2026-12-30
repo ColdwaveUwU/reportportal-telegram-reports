@@ -47,7 +47,7 @@ public record MessageStyle(ZoneId zone, Locale language, String failureLine, Lis
     try {
       return ZoneId.of(name);
     } catch (DateTimeException e) {
-      problems.add("there is no time zone \"" + name + "\"");
+      problems.add("there is no time zone " + MistakeException.quote(name));
       return ZoneId.of(TIME_ZONE);
     }
   }
@@ -57,7 +57,7 @@ public record MessageStyle(ZoneId zone, Locale language, String failureLine, Lis
     boolean isKnown = !language.getLanguage().isEmpty() && Stream.of(Locale.getAvailableLocales())
         .anyMatch(known -> known.getLanguage().equals(language.getLanguage()));
     if (!isKnown) {
-      problems.add("there is no language \"" + code + "\"");
+      problems.add("there is no language " + MistakeException.quote(code));
     }
     return isKnown ? language : Locale.forLanguageTag(LANGUAGE);
   }
@@ -71,9 +71,9 @@ public record MessageStyle(ZoneId zone, Locale language, String failureLine, Lis
       wrong.add("longer than " + LINE_LENGTH + " characters");
     } else {
       try {
-        MessageRenderer.findUnresolved(line, TestLine.SAMPLE).forEach(braces ->
+        MessageRenderer.findUnresolved(line, TestLine.createSample()).forEach(braces ->
             wrong.add("only name and link are known, not \"" + Keys.readInTemplate(braces) + "\""));
-        wrong.addAll(HtmlProblems.find(MessageRenderer.render(line, TestLine.SAMPLE)));
+        wrong.addAll(HtmlProblems.find(MessageRenderer.render(line, TestLine.createSample())));
       } catch (RuntimeException e) {
         wrong.add("a format is a number of letters or a text for a value");
       }
@@ -83,10 +83,17 @@ public record MessageStyle(ZoneId zone, Locale language, String failureLine, Lis
   }
 
   /**
+   * A line that Telegram would never take gives way to the usual one: a template of a line may repeat a long name.
+   *
    * @param link the address of the test page. When it is empty, the name of the test is written without a link
    */
   public String writeFailure(String name, String link) {
-    String line = MessageRenderer.render(failureLine, new TestLine(name, link));
+    String own = writeFailure(failureLine, name, link);
+    return own.length() > TelegramHtml.SIZE_LIMIT ? writeFailure(FAILURE_LINE, name, link) : own;
+  }
+
+  private static String writeFailure(String template, String name, String link) {
+    String line = MessageRenderer.render(template, new TestLine(name, link));
     return link.isEmpty() ? TelegramHtml.removeEmptyLinks(line) : line;
   }
 }

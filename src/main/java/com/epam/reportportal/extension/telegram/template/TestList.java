@@ -1,7 +1,6 @@
 package com.epam.reportportal.extension.telegram.template;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * The lines of several tests.
@@ -13,11 +12,20 @@ public record TestList(List<String> lines, int total) implements Value {
 
   private static final int LISTED = 10;
 
+  /**
+   * Stops when the list alone makes a message overfull: the rest of it would not be used.
+   */
   @Override
   public String write(String format, ValueFormat how) {
     int limit = Math.min(how.tests(), ValueFormat.readNumber(format, LISTED));
-    String shown = lines.stream().limit(limit).collect(Collectors.joining("\n"));
-    return lines.size() > limit ? shown + "\n… +" + (lines.size() - limit) : shown;
+    StringBuilder shown = new StringBuilder();
+    for (String line : lines.subList(0, Math.min(limit, lines.size()))) {
+      if (MessageRenderer.isOverfull(shown)) {
+        return shown.toString();
+      }
+      shown.append(shown.isEmpty() ? "" : "\n").append(line);
+    }
+    return lines.size() > limit ? shown + "\n… +" + (lines.size() - limit) : shown.toString();
   }
 
   @Override

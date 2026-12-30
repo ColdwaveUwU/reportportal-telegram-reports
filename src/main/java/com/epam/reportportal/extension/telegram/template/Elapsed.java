@@ -13,7 +13,7 @@ public record Elapsed(Duration duration) implements Value {
   /**
    * Letters outside quotes: the parts of the duration from the longest to the shortest, or a word without their letters.
    */
-  private static final Pattern PART = Pattern.compile("d*(H+h?)?m*s*|[a-zA-Z&&[^dHmsyMS]]+");
+  private static final Pattern PART = Pattern.compile("d*(H+h?)?m{0,2}s{0,2}|[a-zA-Z&&[^dHmsyMS]]+");
   private static final Pattern FRACTION = Pattern.compile("(?<=s)[.,]S+");
   private static final Pattern QUOTED = Pattern.compile("'[^']*'");
 

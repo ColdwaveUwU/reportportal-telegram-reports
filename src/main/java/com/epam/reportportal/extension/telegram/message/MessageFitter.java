@@ -57,7 +57,8 @@ final class MessageFitter {
   }
 
   /**
-   * @return the shortened message; it may still be too long when the template itself is too long
+   * @return the shortened message; it may still be too long when the template itself is too long, or even
+   *     {@link MessageRenderer#isOverfull overfull} when it repeats its values too many times
    */
   static String fill(String template, ValueWriter values, Notes notes) {
     return new MessageFitter(MessageRenderer.resolve(template, values), values, notes).fit();
@@ -113,11 +114,19 @@ final class MessageFitter {
   }
 
   /**
+   * Leaves an overfull text as it is, so that it stays too long.
+   */
+  private String fill(KeyWriter writer) {
+    String filled = MessageRenderer.fill(text, writer);
+    return MessageRenderer.isOverfull(filled) ? filled : clean(filled);
+  }
+
+  /**
    * Removes the empty addresses of links: Telegram refuses them. A link has no address when the address of ReportPortal is
    * not known.
    */
-  private String fill(KeyWriter writer) {
-    return MessageRenderer.fill(text, writer).replace(" href=\"\"", "").strip();
+  static String clean(String filled) {
+    return filled.replace(" href=\"\"", "").strip();
   }
 
   /**

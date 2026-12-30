@@ -1,7 +1,9 @@
 package com.epam.reportportal.extension.telegram.sender;
 
+import static com.epam.reportportal.extension.telegram.TestSecrets.SECRETS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
@@ -20,6 +22,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import javax.sql.DataSource;
+import org.apache.commons.codec.digest.DigestUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -67,7 +70,7 @@ class SentMessagesTest extends DatabaseFixture {
     SentMessages messages = onServer(source);
     messages.remember(Map.of(message(5, 7, KEY, CHAT), 10L));
 
-    assertEquals(Optional.of(10L), messages.find(message(5, 7, "1:the next token of the bot", CHAT)));
+    assertEquals(Optional.of(10L), messages.find(message(5, 7, "1:next", CHAT)));
     assertEquals(Optional.empty(), messages.find(message(5, 7, "2:secret", CHAT)));
     assertEquals(Optional.empty(), messages.find(message(5, 7, KEY, "-200")));
     messages.remember(Map.of(message(5, 7, KEY, "-200"), 3L));
@@ -187,10 +190,41 @@ class SentMessagesTest extends DatabaseFixture {
   }
 
   private static SentMessages onServer(DataSource source) {
-    return new SentMessages(source, new PartialTransaction(new DataSourceTransactionManager(source), source));
+    return new SentMessages(source, new PartialTransaction(new DataSourceTransactionManager(source), source),
+        SECRETS::createMark);
   }
 
   private static TelegramMessage message(long launchId, long ruleId, String key, String chat) {
     return TestMessages.message(ruleId, "nightly", launchId, Map.of("chatId", chat, "apiKey", key), "text");
+  }
+
+  /**
+   * The id of a bot is not a secret, and the numbers of chats can be tried one by one.
+   */
+  @Test
+  void savesMarkThatNeedsKey() {
+    onServer(source).remember(Map.of(message(5, 7, KEY, CHAT), 10L));
+    String saved = database.queryForObject("SELECT chat FROM telegram_message", String.class);
+    assertNotEquals(DigestUtils.sha256Hex("1 " + CHAT), saved);
+    assertEquals(SECRETS.createMark("1 " + CHAT), saved);
+  }
+
+  /**
+   * The rows of version 1.0.9: old ones, and new ones of a server that is not updated yet.
+   */
+  @Test
+  void findsMessageOfEarlierVersion() {
+    onServer(source).remember(Map.of(message(5, 7, KEY, CHAT), 10L));
+    database.update("UPDATE telegram_message SET message_id = 20, chat = ?", DigestUtils.sha256Hex("1 " + CHAT));
+    SentMessages messages = onServer(source);
+    assertEquals(Optional.of(20L), messages.find(message(5, 7, KEY, CHAT)));
+    assertEquals(Optional.empty(), messages.find(message(5, 7, KEY, "-200")));
+
+    messages.remember(Map.of(message(5, 7, KEY, CHAT), 15L));
+    assertEquals(Optional.of(20L), messages.find(message(5, 7, KEY, CHAT)), "a later message is not lost");
+    messages.remember(Map.of(message(5, 7, KEY, CHAT), 21L));
+    assertEquals(Optional.of(21L), messages.find(message(5, 7, KEY, CHAT)));
+    assertEquals(SECRETS.createMark("1 " + CHAT),
+        database.queryForObject("SELECT chat FROM telegram_message", String.class));
   }
 }

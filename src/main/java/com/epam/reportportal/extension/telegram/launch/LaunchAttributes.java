@@ -43,6 +43,15 @@ public final class LaunchAttributes {
         .toList();
   }
 
+  /**
+   * Tells whether the launch has a system attribute with this key. Users do not see such attributes, so a message must not
+   * show the values of the key.
+   */
+  public static boolean isHidden(Launch launch, String key) {
+    return read(launch).anyMatch(attribute -> Objects.equals(attribute.getKey(), key)
+        && Boolean.TRUE.equals(attribute.isSystem()));
+  }
+
   private static Stream<ItemAttribute> read(Launch launch) {
     return Stream.ofNullable(launch.getAttributes()).flatMap(Set::stream);
   }

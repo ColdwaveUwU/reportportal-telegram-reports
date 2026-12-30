@@ -72,7 +72,21 @@ class TelegramRefusalTest extends TelegramApiFixture {
       assertTrue(failure.reason().startsWith("Telegram answered " + refusal), failure.reason());
     }
     server.answer(Answer.of(400, answer));
-    assertEquals(Optional.of("Telegram answered 400 " + answer), send());
+    assertEquals(Optional.of("Telegram answered 400 Bad Request: chat not found"), send());
+  }
+
+  /**
+   * Another server than Telegram may answer in its own way, and may repeat the token.
+   */
+  @Test
+  void tellsAnswerAsItIsWhenItHasNoWords() {
+    for (String answer : List.of("{\"ok\":false}", "{\"description\":\"\"}", "{\"description\":{\"a\":1}}", "[]",
+        "{\"description\":null}", "{\"description\":5}")) {
+      server.answer(Answer.of(400, answer));
+      assertEquals(Optional.of("Telegram answered 400 " + answer), send());
+    }
+    server.answer(Answer.of(400, "{\"description\":\"no /bot" + KEY + "/\"}"));
+    assertEquals(Optional.of("Telegram answered 400 no /bot123456:***/"), send(KEY));
   }
 
   /**
@@ -84,8 +98,7 @@ class TelegramRefusalTest extends TelegramApiFixture {
     assertEquals(new Failure(Kind.FINAL, "Telegram answered 401: the bot token is wrong or revoked", Duration.ZERO),
         trySend().orElseThrow());
     client = new JdkClientHttpRequestFactory();
-    assertEquals(Optional.of("Telegram answered 401 {\"description\":\"Unauthorized\"}: the bot token is "
-        + "wrong or revoked"), send());
+    assertEquals(Optional.of("Telegram answered 401 Unauthorized: the bot token is wrong or revoked"), send());
   }
 
   @Test
@@ -94,6 +107,10 @@ class TelegramRefusalTest extends TelegramApiFixture {
     server.answer(Answer.of(429, answer));
     assertEquals(Optional.of(new Failure(Kind.TEMPORARY,
         "Telegram answered 429 " + answer + ": try again in 35 seconds", Duration.ofSeconds(35))), trySend());
+    String told = "{\"description\":\"Too Many Requests: retry after 35\",\"parameters\":{\"retry_after\":35}}";
+    server.answer(Answer.of(429, told));
+    assertEquals(Optional.of(new Failure(Kind.TEMPORARY, "Telegram answered 429 Too Many Requests: retry after 35",
+        Duration.ofSeconds(35))), trySend());
     server.answer(Answer.of(429, "Too many"));
     assertEquals(Optional.of(new Failure(Kind.TEMPORARY, "Telegram answered 429 Too many", Duration.ZERO)), trySend());
   }
@@ -129,10 +146,12 @@ class TelegramRefusalTest extends TelegramApiFixture {
 
   @Test
   void namesNewIdOfGroup() {
-    String answer = "{\"ok\":false,\"parameters\":{\"migrate_to_chat_id\":-1001234567890}}";
-    server.answer(Answer.of(400, answer));
-    assertEquals(Optional.of(new Failure(Kind.FINAL, "Telegram answered 400 " + answer
-        + ": the group has a new id, set -1001234567890 in the rule", Duration.ZERO)), trySend());
+    String words = "Bad Request: group chat was upgraded to a supergroup chat";
+    server.answer(Answer.of(400,
+        "{\"ok\":false,\"description\":\"" + words + "\",\"parameters\":{\"migrate_to_chat_id\":-1001234567890}}"));
+    assertEquals(Optional.of(new Failure(Kind.FINAL,
+        "Telegram answered 400 " + words + ": the group has a new id, set -1001234567890 in the rule", Duration.ZERO)),
+        trySend());
   }
 
   @Test
@@ -188,9 +207,30 @@ class TelegramRefusalTest extends TelegramApiFixture {
     server.answer(Answer.of(404, "{\"path\":\"/bot" + KEY + "/sendMessage\"}"));
     assertEquals(Optional.of("Telegram answered 404 {\"path\":\"/bot123456:***/sendMessage\"}"), send());
     assertEquals(Optional.of("Telegram answered 404 {\"path\":\"/bot123456:***/sendMessage\"}"), send(KEY));
-    server.answer(Answer.of(404, "/bottoken/"));
-    assertEquals(Optional.of("Telegram answered 404 /bot***/"), send("token"));
     server.close();
     assertEquals(Optional.of("Telegram is not reached: ConnectException"), send());
+  }
+
+  /**
+   * A proxy may cut the address of the request or write it with codes.
+   */
+  @Test
+  void hidesKeyOfBotThatIsCutOrEncoded() {
+    String token = "123456:AAfake-0123456789_abcdefghijklmnopq";
+    for (String told : List.of("/bot123456:AAfake-0123456789_abc...", "/bot123456:AAf...", "/bot123456%3AAAf...",
+        "...-0123456789_abcdefghijklmnopq/sendMessage", "/bot123456%3AAAfake%2D0123456789%5Fabcdefghijklmnopq/x")) {
+      for (String body : List.of(told, "{\"description\":\"" + told + "\"}")) {
+        server.answer(Answer.of(404, body));
+        String reason = send(token).orElseThrow();
+        assertTrue(reason.contains("***") && !reason.contains("AAf") && !reason.contains("0123"), reason);
+      }
+    }
+  }
+
+  @Test
+  void tellsWordsOfTelegramAsTheyAre() {
+    String words = "Bad Request: can't parse entities: Unsupported start tag \\\"x\\\" at byte offset 123456: 5";
+    server.answer(Answer.of(400, "{\"description\":\"" + words + "\"}"));
+    assertEquals(Optional.of("Telegram answered 400 " + words.replace("\\", "")), send());
   }
 }

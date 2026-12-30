@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * A text in a condition.
@@ -19,6 +20,10 @@ import java.util.regex.Pattern;
  */
 record Texts(List<String> all, Origin origin) implements Operand {
 
+  /**
+   * How many characters decide which text is greater. A version is much shorter, and a long text would take the processor.
+   */
+  private static final int COMPARED = 1000;
   private static final Pattern NUMBER = Pattern.compile("(-?\\d+)(?:[.,](\\d+))? *(%?)");
 
   /**
@@ -45,7 +50,7 @@ record Texts(List<String> all, Origin origin) implements Operand {
   }
 
   static String quote(String text) {
-    return "\"" + text + "\"";
+    return MistakeException.quote(text);
   }
 
   @Override
@@ -118,8 +123,12 @@ record Texts(List<String> all, Origin origin) implements Operand {
   }
 
   private boolean hasOneInOrder(Sign sign, Texts other) {
-    String limit = toLowerCase(other.text());
-    return !isMissingBeside(other) && hasOne(other, text -> sign.isMetBy(Versions.compare(text, limit)));
+    String limit = shorten(toLowerCase(other.text()));
+    return !isMissingBeside(other) && hasOne(other, text -> sign.isMetBy(Versions.compare(shorten(text), limit)));
+  }
+
+  private static String shorten(String text) {
+    return StringUtils.truncate(text, COMPARED);
   }
 
   private boolean hasOne(Texts other, Predicate<String> condition) {

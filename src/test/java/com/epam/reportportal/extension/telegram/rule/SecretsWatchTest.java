@@ -46,6 +46,25 @@ class SecretsWatchTest extends DatabaseFixture {
     log.close();
   }
 
+  /**
+   * The value may stay in the activity of the project, where the plugin cannot hide it.
+   */
+  @Test
+  void advisesToRevokeTokenThatWasPlain() {
+    database.update("""
+        INSERT INTO sender_case VALUES
+          (11, 4, 'telegram', '{"options": {"apiKey": "1:plain", "chatId": "-100500"}}'),
+          (12, 4, 'telegram', '{"options": {"chatId": "-100500"}}')""");
+    try (TestLog warnings = new TestLog(SavedSecrets.class)) {
+      assertEquals(3, new SavedSecrets(SECRETS, source).encrypt());
+      new SavedSecrets(SECRETS, source).encrypt();
+      assertEquals(1, warnings.getMessages().size(), warnings.getMessages().toString());
+      String warning = warnings.getMessages(Level.WARN).get(0);
+      assertTrue(warning.startsWith("The bot token of rule 11 in project 4 was saved as plain text"), warning);
+      assertTrue(warning.contains("/revoke") && !warning.contains("1:plain") && !warning.contains("100500"), warning);
+    }
+  }
+
   @Test
   void hidesTokensAndChatsOfSavedRules() {
     String foreign = SECRETS.encrypt(3L, RuleDetails.TOKEN, "3:key");

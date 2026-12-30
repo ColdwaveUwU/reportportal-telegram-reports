@@ -1,6 +1,8 @@
 package com.epam.reportportal.extension.telegram.launch;
 
+import com.epam.reportportal.extension.telegram.template.Choices;
 import com.epam.reportportal.extension.telegram.template.KeyWriter;
+import com.epam.reportportal.extension.telegram.template.MistakeException;
 import com.epam.reportportal.extension.telegram.template.TelegramHtml;
 import com.epam.reportportal.extension.telegram.template.Value;
 import com.epam.reportportal.extension.telegram.template.ValueFormat;
@@ -20,19 +22,21 @@ public final class ValueWriter implements KeyWriter {
   private final LaunchValues values;
   private final ValueFormat format;
   private final Set<String> problems;
+  private final Choices choices;
 
   /**
    * Limits a list to as many tests as a message has characters.
    */
   public ValueWriter(LaunchValues values) {
     this(values, new ValueFormat(values.getStyle().zone(), values.getStyle().language(), TelegramHtml.LENGTH_LIMIT,
-        ValueFormat.NO_LIMIT), new LinkedHashSet<>());
+        ValueFormat.NO_LIMIT), new LinkedHashSet<>(), new Choices());
   }
 
-  private ValueWriter(LaunchValues values, ValueFormat format, Set<String> problems) {
+  private ValueWriter(LaunchValues values, ValueFormat format, Set<String> problems, Choices choices) {
     this.values = values;
     this.format = format;
     this.problems = problems;
+    this.choices = choices;
   }
 
   /**
@@ -41,7 +45,7 @@ public final class ValueWriter implements KeyWriter {
    * @return a writer with other limits; both writers collect the same problems
    */
   public ValueWriter withLimits(int tests, int letters) {
-    return new ValueWriter(values, format.withLimits(tests, letters), problems);
+    return new ValueWriter(values, format.withLimits(tests, letters), problems, choices);
   }
 
   public LaunchValues getValues() {
@@ -50,15 +54,21 @@ public final class ValueWriter implements KeyWriter {
 
   @Override
   public Optional<Value> find(String key) {
-    return values.find(key);
+    return values.findInTime(key);
   }
 
   @Override
   public String write(String key, Value value, String asked) {
+    if (ValueFormat.hasChoice(asked)) {
+      return choices.choose(key, asked, value, format).orElseGet(() -> format.write(value, ""));
+    }
     try {
       return format.write(value, asked);
+    } catch (MistakeException e) {
+      /* The template takes too much time: that is no fault of the format. */
+      throw e;
     } catch (RuntimeException e) {
-      problems.add("\"" + asked + "\" is no format for \"" + key + "\"");
+      problems.add(MistakeException.quote(asked) + " is no format for " + MistakeException.quote(key));
       return format.write(value, "");
     }
   }
@@ -75,7 +85,18 @@ public final class ValueWriter implements KeyWriter {
    */
   public Map<String, String> toPlainText() {
     Map<String, String> texts = new LinkedHashMap<>();
-    values.getKeys().forEach(key -> texts.put(key, TelegramHtml.toPlainText(write(key, "").orElseThrow())));
+    values.getKeys().forEach(key -> texts.put(key, describe(key)));
     return texts;
+  }
+
+  /**
+   * @return an empty text when the template has taken too much time and the value is not ready yet
+   */
+  private String describe(String key) {
+    try {
+      return TelegramHtml.toPlainText(write(key, values.find(key).orElseThrow(), ""));
+    } catch (MistakeException e) {
+      return "";
+    }
   }
 }

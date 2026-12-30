@@ -11,11 +11,14 @@ import com.epam.reportportal.extension.telegram.sender.RuleAddresses;
 import com.epam.reportportal.extension.telegram.sender.RuleAddresses.ReadChat;
 import com.epam.reportportal.extension.telegram.sender.TelegramMessage;
 import com.epam.reportportal.extension.telegram.sender.TelegramSender;
+import com.epam.reportportal.extension.telegram.utils.LogText;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Map.Entry;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -87,7 +90,18 @@ abstract class RuleMessageCommand implements CommonPluginCommand<Map<String, Obj
     List<Draft> drafts = requests.read(params, getChoice(), request -> request.rules().stream()
         .map(rule -> draft(request, rule)).toList());
     List<Outcome> outcomes = send(drafts.stream().flatMap(draft -> draft.message().stream()).toList());
+    outcomes.stream().filter(outcome -> outcome.failure().isEmpty()).forEach(outcome -> logSent(outcome.message(), params));
     return answer(drafts, outcomes, disclosure);
+  }
+
+  /**
+   * A member can send any text by the bot of a rule, so the log must say who has done it.
+   */
+  private void logSent(TelegramMessage message, CommandParams params) {
+    List<String> own = Stream.of(Map.entry("text", params.getMessageText()), Map.entry("template", params.getTemplate()),
+        Map.entry("link", params.getLaunchLink())).filter(given -> !given.getValue().isBlank()).map(Entry::getKey).toList();
+    LOGGER.info("The message of {} is sent by user '{}': {}, project '{}', rule id {}, own parameters {}", message,
+        LogText.toLine(rights.getLogin()), getName(), LogText.toLine(params.getProjectName()), message.ruleId(), own);
   }
 
   private Map<String, Object> preview(MessageRequest request, TelegramRule rule, ChatDisclosure disclosure) {
@@ -100,7 +114,8 @@ abstract class RuleMessageCommand implements CommonPluginCommand<Map<String, Obj
   }
 
   /**
-   * An error in one rule does not stop the other rules.
+   * An error in one rule does not stop the other rules. So does a lack of memory or of stack: the settings of the rule may
+   * have caused it.
    */
   private Draft draft(MessageRequest request, TelegramRule rule) {
     try {
@@ -112,8 +127,8 @@ abstract class RuleMessageCommand implements CommonPluginCommand<Map<String, Obj
           FinishedLaunch.of(request.reported().launch()), message.text())), "");
     } catch (UnreadableException e) {
       return new Draft(rule.getName(), Optional.empty(), e.getMessage());
-    } catch (RuntimeException e) {
-      LOGGER.error("The message of rule '{}' for launch {} is not built", rule.getName(),
+    } catch (RuntimeException | OutOfMemoryError | StackOverflowError e) {
+      LOGGER.error("The message of rule '{}' for launch {} is not built", LogText.toLine(rule.getName()),
           request.reported().launch().getId(), e);
       return new Draft(rule.getName(), Optional.empty(), e.getClass().getSimpleName());
     }
@@ -124,7 +139,8 @@ abstract class RuleMessageCommand implements CommonPluginCommand<Map<String, Obj
     Map<String, String> failed = new LinkedHashMap<>();
     drafts.stream().filter(draft -> draft.message().isEmpty()).forEach(draft -> failed.put(draft.rule(), draft.problem()));
     outcomes.forEach(outcome -> outcome.failure().ifPresentOrElse(
-        reason -> failed.put(outcome.message().rule(), disclosure.hideIn(reason.reason())),
+        reason -> failed.put(outcome.message().rule(),
+            disclosure.hideIn(reason.reason(), outcome.message().settings().address().chat())),
         () -> sent.add(outcome.message().rule())));
     return Map.of("sent", sent, "failed", failed);
   }

@@ -46,6 +46,11 @@ public class MessageBuilder {
    * Several times more than a message may have. A much longer template would take minutes to parse.
    */
   private static final int TEMPLATE_LENGTH = 20_000;
+  /**
+   * So many mistakes in braces are explained. A search for a similar name takes time.
+   */
+  private static final int EXPLAINED = 10;
+  private static final String TOO_LONG = "the message is too long: the template repeats long values too many times";
 
   private final DefaultTemplates templates;
 
@@ -83,34 +88,61 @@ public class MessageBuilder {
     Content content = ofRule.chooseFor(reported.launch().getStatus());
     Notes notes = new Notes();
     LaunchValues values = new LaunchValues(reported,
-        new NotedComparison(reported.launch(), content.comparedBy(), comparator, notes), logins, content.style());
+        new NotedComparison(reported.launch(), content.chooseCompared(), comparator, notes), logins, content.style());
     ValueWriter writer = new ValueWriter(values);
     String template = StringUtils.isBlank(content.template()) ? templates.getMessage() : content.template();
-    String textToCopy = content.triage().text();
-    if (template.length() + textToCopy.length() > TEMPLATE_LENGTH) {
+    if (template.length() + content.triage().text().length() > TEMPLATE_LENGTH) {
       return new LaunchMessage("", List.of("the template is longer than " + TEMPLATE_LENGTH + " characters"), notes, writer);
     }
+    try {
+      return fill(template, content, writer, notes);
+    } catch (MistakeException e) {
+      return new LaunchMessage("", List.of(e.getMessage()), notes, writer);
+    }
+  }
+
+  /**
+   * @throws MistakeException when the template takes too much time
+   */
+  private static LaunchMessage fill(String template, Content content, ValueWriter writer, Notes notes) {
+    String textToCopy = content.triage().text();
     String code = CopiedText.write(textToCopy, writer, notes);
     /* When the template gives no text, the text for copying is not sent alone. */
-    boolean isEmpty = TelegramHtml.isEmpty(MessageRenderer.render(template, writer));
+    String alone = MessageRenderer.render(template, writer);
+    boolean isEmpty = !MessageRenderer.isOverfull(alone) && TelegramHtml.isEmpty(alone);
     String text = MessageFitter.fill(code.isEmpty() || isEmpty ? template : template.stripTrailing() + code, writer, notes);
 
-    List<String> problems = findProblems(text, template + "\n" + textToCopy, values, writer);
-    problems.addAll(content.style().problems());
+    List<String> problems = findProblems(text, template + "\n" + textToCopy, writer);
+    problems.addAll(content.findProblems());
     if (!TelegramHtml.isShortEnough(text)) {
       notes.add("The template is too long for Telegram: the end of the message is cut");
-      String after = text.endsWith(code) ? code : "";
-      text = EndCutter.cut(StringUtils.removeEnd(text, after), after);
+      text = cutEnd(text, code);
     }
     return new LaunchMessage(text, problems.stream().distinct().toList(), notes, writer);
   }
 
   /**
+   * @param code the text for copying: it stays whole at the end of the message
+   */
+  private static String cutEnd(String text, String code) {
+    if (MessageRenderer.isOverfull(text)) {
+      return EndCutter.cut(MessageFitter.clean(text), code);
+    }
+    String after = text.endsWith(code) ? code : "";
+    return EndCutter.cut(StringUtils.removeEnd(text, after), after);
+  }
+
+  /**
    * @param written the template together with the text for copying
    */
-  private static List<String> findProblems(String text, String written, LaunchValues values, ValueWriter writer) {
-    List<String> problems = new ArrayList<>(HtmlProblems.find(text));
-    MessageRenderer.findUnresolved(written, writer).forEach(braces -> problems.add(explain(braces, values)));
+  private static List<String> findProblems(String text, String written, ValueWriter writer) {
+    /* The tags of an overfull text say nothing: its end is left out. */
+    List<String> problems = new ArrayList<>(MessageRenderer.isOverfull(text) ? List.of(TOO_LONG) : HtmlProblems.find(text));
+    List<String> unresolved = List.copyOf(MessageRenderer.findUnresolved(written, writer));
+    unresolved.stream().limit(EXPLAINED).forEach(braces -> problems.add(explain(braces, writer.getValues())));
+    if (unresolved.size() > EXPLAINED) {
+      problems.add("there are " + (unresolved.size() - EXPLAINED) + " more mistakes in braces");
+    }
     problems.addAll(writer.getProblems());
     return problems;
   }

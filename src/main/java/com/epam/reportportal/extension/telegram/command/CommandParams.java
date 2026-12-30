@@ -1,8 +1,11 @@
 package com.epam.reportportal.extension.telegram.command;
 
+import com.epam.reportportal.extension.telegram.launch.ReportedLaunch;
 import com.epam.reportportal.extension.telegram.rule.RuleDetails;
 import com.epam.reportportal.extension.telegram.rule.RuleSettings;
 import com.epam.reportportal.extension.telegram.rule.TelegramRule;
+import com.epam.reportportal.rules.exception.ErrorType;
+import com.epam.reportportal.rules.exception.ReportPortalException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,8 +60,16 @@ final class CommandParams {
     return NumberUtils.toLong(read(LAUNCH_ID));
   }
 
+  /**
+   * @throws ReportPortalException when the address is too long to be one
+   */
   String getLaunchLink() {
-    return read(LAUNCH_LINK);
+    String link = read(LAUNCH_LINK);
+    if (link.length() > ReportedLaunch.LONGEST_LINK) {
+      throw new ReportPortalException(ErrorType.BAD_REQUEST_ERROR,
+          LAUNCH_LINK + " is longer than " + ReportedLaunch.LONGEST_LINK + " characters");
+    }
+    return link;
   }
 
   Optional<String> getRuleId() {

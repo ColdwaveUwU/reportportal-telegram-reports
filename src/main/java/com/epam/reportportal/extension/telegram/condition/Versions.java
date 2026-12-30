@@ -1,9 +1,9 @@
 package com.epam.reportportal.extension.telegram.condition;
 
-import java.math.BigInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.CharUtils;
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * Compares texts as versions, so 10.9 goes before 10.10. Digits are compared as numbers, all the rest as text.
@@ -34,9 +34,17 @@ final class Versions {
     return Boolean.compare(hasLeft, hasRight);
   }
 
+  /**
+   * Compares numbers by their digits: of two numbers without zeros in front the longer one is larger. To convert a number of
+   * a million digits would take many seconds.
+   */
   private static int compareParts(String first, String second) {
-    return isNumber(first) && isNumber(second) ? new BigInteger(first).compareTo(new BigInteger(second))
-        : first.compareTo(second);
+    if (!isNumber(first) || !isNumber(second)) {
+      return first.compareTo(second);
+    }
+    String left = StringUtils.stripStart(first, "0");
+    String right = StringUtils.stripStart(second, "0");
+    return left.length() == right.length() ? left.compareTo(right) : Integer.compare(left.length(), right.length());
   }
 
   /**

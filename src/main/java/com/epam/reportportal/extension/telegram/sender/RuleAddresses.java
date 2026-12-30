@@ -1,6 +1,7 @@
 package com.epam.reportportal.extension.telegram.sender;
 
 import com.epam.reportportal.extension.telegram.launch.FinishedLaunch;
+import com.epam.reportportal.extension.telegram.rule.BotToken;
 import com.epam.reportportal.extension.telegram.rule.RuleDetails;
 import com.epam.reportportal.extension.telegram.rule.RuleSecrets;
 import com.epam.reportportal.extension.telegram.rule.RuleSecrets.UnreadableException;
@@ -25,6 +26,10 @@ public class RuleAddresses {
    */
   public record ReadChat(String chat, List<String> problems) {
 
+    @Override
+    public String toString() {
+      return "ReadChat[hidden]";
+    }
   }
 
   public RuleAddresses(RuleSecrets secrets) {
@@ -45,7 +50,10 @@ public class RuleAddresses {
   public ReadChat readChat(TelegramRule rule, Long projectId) {
     Address address = rule.getSettings().address();
     List<String> problems = new ArrayList<>(address.findGaps());
-    read(projectId, RuleDetails.TOKEN, address.token(), problems);
+    String token = read(projectId, RuleDetails.TOKEN, address.token(), problems);
+    if (!token.isEmpty() && !BotToken.isRight(token)) {
+      problems.add(BotToken.MISTAKE);
+    }
     return new ReadChat(read(projectId, RuleDetails.CHAT, address.chat(), problems), problems);
   }
 

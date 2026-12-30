@@ -56,10 +56,35 @@ class RuleDetailsTest {
 
   @Test
   void readsValuesOfAnyType() {
-    assertEquals(List.of("1", "true", "null"),
+    assertEquals(List.of("1", "true"),
         RuleDetails.read(Map.of("comparedBy", Arrays.asList(1, true, null))).content().comparedBy());
     assertEquals("  {name}\n", RuleDetails.read(Map.of("failureLine", "  {name}\n")).content().style().failureLine());
     assertEquals("pt-BR", RuleDetails.describe(RuleDetails.read(Map.of("language", "pt-BR"))).get("language"));
+  }
+
+  /**
+   * The settings page shows such settings as missing too.
+   */
+  @Test
+  void leavesOutWhatIsNoText() {
+    for (Object wrong : List.of(Map.of("toString", 1), Map.of(), List.of("a"), List.of())) {
+      Map<String, Object> details = new HashMap<>();
+      for (String name : List.of("chatId", "apiKey", "messageTemplate", "passedTemplate", "automatic", "condition",
+          "timeZone", "language", "failureLine", "triageText", "triageReply")) {
+        details.put(name, wrong);
+      }
+      assertEquals(RuleDetails.read(Map.of()), RuleDetails.read(details), wrong.toString());
+      details.put("triage", true);
+      assertEquals(new Triage(true, "", ""), RuleDetails.read(details).content().triage());
+    }
+    assertEquals(List.of("suite", "5"), RuleDetails.read(Map.of("comparedBy",
+        Arrays.asList(null, "suite", Map.of("a", 1), List.of("b"), 5))).content().comparedBy());
+  }
+
+  @Test
+  void readsRepeatedAttributeOnce() {
+    assertEquals(List.of("suite", "branch?", "branch"), RuleDetails.read(Map.of("comparedBy",
+        List.of("suite", "branch?", "suite", "branch", "branch?"))).content().comparedBy());
   }
 
   @Test

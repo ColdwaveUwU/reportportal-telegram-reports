@@ -147,4 +147,13 @@ class ValueFormatTest {
       default -> new Text(value.toString());
     }, format);
   }
+
+  /**
+   * One character more than a message takes, so the message is still shortened and the note names the value.
+   */
+  @Test
+  void writesNoMoreThanMessageTakes() {
+    assertEquals("a".repeat(4096) + "…", ValueFormat.DEFAULT.write(new Text("a".repeat(100_000)), "99999999"));
+    assertEquals("a".repeat(4097), ValueFormat.DEFAULT.write(new Text("a".repeat(4097)), "99999999"));
+  }
 }

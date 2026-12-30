@@ -116,4 +116,17 @@ class PreviewOfSendingTest extends SendingFixture {
     params.put("preview", true);
     return (List<Map<String, Object>>) command.apply(params).get("messages");
   }
+
+  /**
+   * Such a rule was saved through the API by an earlier version, which did not check the token.
+   */
+  @Test
+  void saysThatTokenOfOldRuleIsWrong() {
+    settings.put("apiKey", SECRETS.encrypt(1L, RuleDetails.TOKEN, "x/../../internal"));
+    String reason = "The bot token is wrong: it has to be a number, a colon and a key of letters, digits, _ and -. "
+        + "Copy it again from BotFather";
+    assertEquals(List.of(reason), preview(Map.of("launchId", 5, "ruleId", 1)).get(0).get("problems"));
+    assertEquals(Map.of("desktop", reason), send(Map.of("launchId", 5, "ruleId", 1)).get("failed"));
+    assertEquals(0, tries);
+  }
 }

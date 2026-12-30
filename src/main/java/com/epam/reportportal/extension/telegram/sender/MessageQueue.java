@@ -1,5 +1,6 @@
 package com.epam.reportportal.extension.telegram.sender;
 
+import com.epam.reportportal.extension.telegram.utils.LogText;
 import com.epam.reportportal.extension.telegram.utils.Repeats;
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -15,8 +16,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Sends automatic messages one after another and retries the failed ones. Messages of one chat keep their order, so a retry
- * holds back the later messages of the chat. Different chats do not wait for each other.
+ * Sends automatic messages one after another and retries the failed ones. Messages of one project in one chat keep their
+ * order, so a retry holds back the later ones. Different chats do not wait for each other. Different projects do not wait
+ * either, even in the same chat: anybody can name a chat in a rule, and that must not hold up the reports of others.
  */
 public class MessageQueue {
 
@@ -27,7 +29,7 @@ public class MessageQueue {
   private final ScheduledExecutorService executor;
   private final LongSupplier time;
   /**
-   * The first message of every chat is being sent or waits for a retry.
+   * The messages by their projects and chats. The first one of each is being sent or waits for a retry.
    */
   private final Map<String, Queue<Entry>> chats = new HashMap<>();
   private boolean closed;
@@ -68,7 +70,7 @@ public class MessageQueue {
       logStopped(message);
       return;
     }
-    String chat = message.settings().address().chat();
+    String chat = message.launch().projectId() + " " + message.settings().address().chat();
     Queue<Entry> messages = chats.computeIfAbsent(chat, key -> new ArrayDeque<>());
     messages.add(new Entry(message, report, time.getAsLong()));
     if (messages.size() == 1) {
@@ -111,17 +113,19 @@ public class MessageQueue {
     entry.isOnItsWay = false;
     entry.attempts++;
     if (closed) {
-      failure.ifPresent(reason -> LOGGER.error("The message of {} is not sent: {}", entry.message, reason.reason()));
+      failure.ifPresent(reason -> LOGGER.error("The message of {} is not sent: {}", entry.message,
+          LogText.toLine(reason.reason())));
       return !entry.isLeft && failure.filter(Failure::isWorthRepeating).isEmpty();
     }
     Optional<Duration> pause = failure.flatMap(reason -> getPause(entry, reason));
     if (pause.isPresent()) {
       LOGGER.warn("The message of {} is not sent yet, the next try is in {} s: {}", entry.message,
-          pause.get().toSeconds(), failure.get().reason());
+          pause.get().toSeconds(), LogText.toLine(failure.get().reason()));
       sendFirst(chat, pause.get());
       return false;
     }
-    failure.ifPresent(reason -> LOGGER.error("The message of {} is not sent: {}", entry.message, reason.reason()));
+    failure.ifPresent(reason -> LOGGER.error("The message of {} is not sent: {}", entry.message,
+        LogText.toLine(reason.reason())));
     sendNext(chat);
     return !entry.isLeft;
   }

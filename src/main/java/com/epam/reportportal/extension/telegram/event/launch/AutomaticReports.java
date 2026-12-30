@@ -32,7 +32,9 @@ import com.epam.reportportal.extension.telegram.rule.SendCases;
 import com.epam.reportportal.extension.telegram.rule.TelegramRule;
 import com.epam.reportportal.extension.telegram.sender.RuleAddresses;
 import com.epam.reportportal.extension.telegram.sender.TelegramMessage;
+import com.epam.reportportal.extension.telegram.template.HtmlProblems;
 import com.epam.reportportal.extension.telegram.utils.DatabaseErrors;
+import com.epam.reportportal.extension.telegram.utils.LogText;
 import com.epam.ta.reportportal.entity.launch.Launch;
 import com.epam.ta.reportportal.entity.project.Project;
 import java.util.List;
@@ -119,30 +121,58 @@ public class AutomaticReports {
       }
       ReportedLaunch reported = new ReportedLaunch(project.getName(), launch, event.getLaunchLink());
       return new ProjectRules(project).getAutomatic().stream()
-          .filter(rule -> !plan.reported().contains(rule.getId()) && rule.fits(launch) && sendCases.isMet(rule, launch))
+          .filter(rule -> !plan.reported().contains(rule.getId()) && rule.fits(launch))
           .flatMap(rule -> build(rule, reported).stream()).toList();
     });
   }
 
   /**
-   * An error in one rule is written to the log and does not stop the other rules. An error of the database is thrown: while
-   * the database is down, no rule can have its message.
+   * An error in one rule is written to the log and does not stop the other rules. So does a lack of memory or of stack: the
+   * settings of the rule may have caused it.
    *
    * @return empty when the launch does not meet the condition of the rule or the message has no text
    * @throws RuntimeException when the database is down for a moment, see {@link DatabaseErrors}
+   * @throws Error when no rule can have its message, see {@link #concernsEveryRule}
    */
   Optional<TelegramMessage> build(TelegramRule rule, ReportedLaunch reported) {
     Long launchId = reported.launch().getId();
     try {
+      if (!sendCases.isMet(rule, reported.launch())) {
+        return Optional.empty();
+      }
       LaunchMessage message = messageBuilder.build(reported, rule.getSettings().content());
-      return message.isEmpty() || !isDue(rule, launchId, message) ? Optional.empty()
-          : Optional.of(addresses.address(rule, FinishedLaunch.of(reported.launch()), message.text()));
-    } catch (RuntimeException e) {
-      if (DatabaseErrors.mayPass(e)) {
+      if (message.isEmpty()) {
+        warnAboutMistakes(rule, launchId, message);
+        return Optional.empty();
+      }
+      return isDue(rule, launchId, message)
+          ? Optional.of(addresses.address(rule, FinishedLaunch.of(reported.launch()), message.text())) : Optional.empty();
+    } catch (RuntimeException | Error e) {
+      if (concernsEveryRule(e)) {
         throw e;
       }
-      LOGGER.error("The message of rule '{}' for launch {} is not built", rule.getName(), launchId, e);
+      LOGGER.error("The message of rule '{}' for launch {} is not built", LogText.toLine(rule.getName()), launchId, e);
       return Optional.empty();
+    }
+  }
+
+  /**
+   * The database is down for a moment, or the plugin itself is broken: a class cannot be loaded, usually because the file of
+   * the plugin has been replaced, or Java has failed inside. Then the launch stays unreported in the table, and the next
+   * start of the plugin takes it.
+   */
+  private static boolean concernsEveryRule(Throwable error) {
+    return DatabaseErrors.mayPass(error) || error instanceof LinkageError || error instanceof InternalError;
+  }
+
+  /**
+   * A message without a text is no mistake: a rule may have nothing to say about a launch.
+   */
+  private static void warnAboutMistakes(TelegramRule rule, Long launchId, LaunchMessage message) {
+    List<String> mistakes = message.problems().stream().filter(problem -> !problem.equals(HtmlProblems.EMPTY)).toList();
+    if (!mistakes.isEmpty()) {
+      LOGGER.warn("The message of rule '{}' for launch {} is not sent, it is empty: {}", LogText.toLine(rule.getName()),
+          launchId, LogText.toLine(String.join("; ", mistakes)));
     }
   }
 
@@ -152,7 +182,7 @@ public class AutomaticReports {
   private static boolean isDue(TelegramRule rule, Long launchId, LaunchMessage message) {
     Verdict verdict = message.check(rule.getSettings().autoReport().condition());
     verdict.mistake().ifPresent(mistake -> LOGGER.warn("The condition of rule '{}' is left out for launch {}: {}",
-        rule.getName(), launchId, mistake));
+        LogText.toLine(rule.getName()), launchId, LogText.toLine(mistake)));
     return verdict.isMet() || verdict.mistake().isPresent();
   }
 }

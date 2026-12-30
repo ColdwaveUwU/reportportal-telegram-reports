@@ -1,13 +1,13 @@
 package com.epam.reportportal.extension.telegram.sender;
 
-import com.epam.reportportal.extension.telegram.rule.RuleSettings.Address;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 import javax.sql.DataSource;
 import org.apache.commons.codec.digest.DigestUtils;
-import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.support.TransactionOperations;
 
@@ -51,7 +51,7 @@ public class SentMessages {
   private static final String REMEMBER = "INSERT INTO telegram_message (launch_id, rule_id, chat, message_id) "
       + "VALUES (:launch, :rule, :chat, :message) ON CONFLICT (launch_id, rule_id) DO UPDATE "
       + "SET chat = EXCLUDED.chat, message_id = EXCLUDED.message_id, sent_at = now() "
-      + "WHERE telegram_message.chat <> EXCLUDED.chat OR telegram_message.message_id < EXCLUDED.message_id";
+      + "WHERE telegram_message.chat NOT IN (EXCLUDED.chat, :old) OR telegram_message.message_id < EXCLUDED.message_id";
   /**
    * Messages of deleted launches are not removed at once. They are removed when they are 90 days old.
    */
@@ -63,16 +63,19 @@ public class SentMessages {
       + "rule_id FROM telegram_message WHERE " + IS_OLD + " FOR UPDATE SKIP LOCKED)";
   private static final String IS_READY = "SELECT to_regclass('telegram_message') IS NOT NULL";
   private static final String FIND = "SELECT message_id FROM telegram_message "
-      + "WHERE launch_id = :launch AND rule_id = :rule AND chat = :chat AND NOT " + IS_OLD;
+      + "WHERE launch_id = :launch AND rule_id = :rule AND chat IN (:chat, :old) AND NOT " + IS_OLD;
 
   private final NamedParameterJdbcTemplate database;
   private final TransactionOperations transaction;
+  private final UnaryOperator<String> marks;
 
   /**
    * @param transaction runs a part of the current transaction. An error must not spoil the transaction of ReportPortal, and
    *                    a separate transaction would need a second connection
+   * @param marks       makes a mark of a text: the same for the same text, and nobody can get the text from it
    */
-  public SentMessages(DataSource dataSource, TransactionOperations transaction) {
+  public SentMessages(DataSource dataSource, TransactionOperations transaction, UnaryOperator<String> marks) {
+    this.marks = marks;
     this.transaction = transaction;
     this.database = new NamedParameterJdbcTemplate(dataSource);
   }
@@ -90,8 +93,7 @@ public class SentMessages {
       transaction.executeWithoutResult(status -> {
         /* Run this every time: a rollback of an earlier transaction may have removed the table. */
         database.getJdbcOperations().execute(PREPARE);
-        sent.forEach((message, id) -> database.update(REMEMBER, Map.of("launch", message.launch().id(), "rule",
-            message.ruleId(), "chat", getChat(message), "message", id)));
+        sent.forEach((message, id) -> database.update(REMEMBER, describe(message).addValue("message", id)));
         database.getJdbcOperations().update(FORGET);
       });
     } catch (RuntimeException e) {
@@ -110,8 +112,7 @@ public class SentMessages {
         if (!Boolean.TRUE.equals(database.getJdbcOperations().queryForObject(IS_READY, Boolean.class))) {
           return Optional.empty();
         }
-        return database.queryForList(FIND, Map.of("launch", message.launch().id(), "rule", message.ruleId(), "chat",
-            getChat(message)), Long.class).stream().findFirst();
+        return database.queryForList(FIND, describe(message), Long.class).stream().findFirst();
       });
     } catch (RuntimeException e) {
       LOGGER.warn("The message of {} to reply to is not found", message, e);
@@ -120,11 +121,15 @@ public class SentMessages {
   }
 
   /**
-   * The id of a message is valid for one chat and one bot. The first part of a token is the id of the bot, and it stays the
-   * same in a new token. The table stores only a hash of both.
+   * The id of a message is valid for one chat and one bot, so the table has a mark of both.
+   *
+   * <p>Version 1.0.9 and the earlier ones saved a hash without a key, and the chat could be found by trying all the numbers.
+   * Such rows are still read: they are up to 90 days old, or come from a server that has not been updated yet. New rows
+   * never have this hash.
    */
-  private static String getChat(TelegramMessage message) {
-    Address address = message.settings().address();
-    return DigestUtils.sha256Hex(StringUtils.substringBefore(address.token(), ":") + " " + address.chat());
+  private MapSqlParameterSource describe(TelegramMessage message) {
+    String place = message.settings().address().getPlace();
+    return new MapSqlParameterSource(Map.of("launch", message.launch().id(), "rule", message.ruleId(), "chat",
+        marks.apply(place), "old", DigestUtils.sha256Hex(place)));
   }
 }

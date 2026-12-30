@@ -106,9 +106,12 @@ class MessageDeliveryTest {
   }
 
   private MessageQueue queue(ScheduledExecutorService threads) {
-    TelegramSender sender = new TelegramSender(new TelegramApi(new SimpleClientHttpRequestFactory(), server.getUrl()),
+    return new MessageQueue(Optional::of, createSender()::send, threads, executor::getTime);
+  }
+
+  private TelegramSender createSender() {
+    return new TelegramSender(new TelegramApi(new SimpleClientHttpRequestFactory(), server.getUrl()),
         TestMessages.nothingToRemember());
-    return new MessageQueue(Optional::of, sender::send, threads, executor::getTime);
   }
 
   private long countSame(Request request) {
@@ -130,5 +133,25 @@ class MessageDeliveryTest {
 
   private static TelegramMessage message(String chat, String text) {
     return TestMessages.message("nightly", Map.of("chatId", chat, "apiKey", KEY), text);
+  }
+
+  /**
+   * The name of a rule comes from a user, and the answer from a server that may be not Telegram.
+   */
+  @Test
+  void addsNoLinesToLog() {
+    TelegramMessage message = TestMessages.message("a\nforged", Map.of("chatId", "-1", "apiKey", KEY), "text");
+    try (TestLog log = new TestLog(MessageQueue.class, TelegramSender.class)) {
+      for (int status : new int[]{400, 500}) {
+        server.answer(Answer.of(status, "x\r\n2026-12-30 10:00:00.000 ERROR forged"));
+        queue(executor).add(message, TestMessages.ALWAYS);
+        executor.run();
+        createSender().sendAll(List.of(message));
+      }
+      assertEquals(4, log.getMessages().size());
+      assertTrue(log.getMessages().stream().noneMatch(line -> line.contains("\n") || line.contains("\r")),
+          log.getMessages().toString());
+      assertTrue(log.getMessages().get(0).startsWith("The message of rule 'a forged' for launch 5"));
+    }
   }
 }

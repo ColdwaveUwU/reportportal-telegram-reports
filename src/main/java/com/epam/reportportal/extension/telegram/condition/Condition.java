@@ -25,6 +25,10 @@ import java.util.Set;
  */
 public final class Condition {
 
+  /**
+   * Many times more than a condition needs, as much as a template may have. The time to check it grows with its length.
+   */
+  private static final int LONGEST = 20_000;
   private static final Condition NONE = new Condition(new Expression.All(List.of()), Set.of());
 
   private final Expression expression;
@@ -40,9 +44,12 @@ public final class Condition {
 
   /**
    * @param text a blank text is a condition that every launch meets
-   * @throws MistakeException when the condition cannot be parsed; the message explains why
+   * @throws MistakeException when the condition cannot be parsed or is too long; the message explains why
    */
   public static Condition parse(String text) {
+    if (text.length() > LONGEST) {
+      throw new MistakeException("the condition is longer than " + LONGEST + " characters");
+    }
     return text.isBlank() ? NONE : ConditionParser.parse(text);
   }
 

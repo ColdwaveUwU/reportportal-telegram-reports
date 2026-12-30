@@ -91,7 +91,7 @@ class MissedLaunchesTest extends PluginFixture {
   }
 
   private static boolean waitUntilDone(int launches) throws InterruptedException {
-    return waitForRows("SELECT count(*) = " + launches + " FROM telegram_report WHERE launch_id <> 0 AND is_done");
+    return waitForRows("SELECT count(*) = " + launches + " FROM telegram_report WHERE launch_id > 0 AND is_done");
   }
 
   private List<String> getTexts() {
@@ -114,13 +114,15 @@ class MissedLaunchesTest extends PluginFixture {
       finish(6);
       tell(plugin, 6);
       assertTrue(waitUntilDone(2));
+      plugin.context().publishEvent(new LaunchFinishedPluginEvent(9L, 2L, "https://evil.example/#other/launches/all/9"));
+      assertTrue(waitForRows("SELECT count(*) = 1 FROM telegram_report WHERE owner = 'https://evil.example/'"));
     }
     finish(7);
     try (Plugin next = start()) {
       assertTrue(waitUntilDone(3));
     }
     assertEquals(List.of("a 5", "a 6 " + link(6), "a 7 " + link(7)), getTexts(),
-        "the first one has no link: no event has told the address yet");
+        "the first one has no link: no event has told the address yet; an address of another project is not used");
   }
 
   /**

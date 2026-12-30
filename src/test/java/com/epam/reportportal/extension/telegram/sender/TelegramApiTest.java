@@ -62,15 +62,17 @@ class TelegramApiTest extends TelegramApiFixture {
   }
 
   /**
-   * Telegram must refuse a mistyped token, not the HTTP client.
+   * A token is a part of the address, so another character could lead to another place of the server.
    */
   @Test
-  void writesAddressByItsRules() {
-    server.answer(Answer.of(404, ""));
-    assertEquals(Optional.of("Telegram answered 404 "), send("1:a b/Я"));
-    assertEquals("/bot1:a%20b/%D0%AF/sendMessage", server.getRequests().get(0).path());
-    send("1:{a}/%Я?b#c");
-    assertEquals("/bot1:%7Ba%7D/%25%D0%AF%3Fb%23c/sendMessage", server.getRequests().get(1).path());
+  void sendsNothingWithTokenOfAnotherForm() {
+    for (String token : List.of("token", "1:", ":a", "a:b", "x/../../internal/admin", "1:a/../b", "1:a\\b", "1:a%2fb",
+        "1:a b", "1:a\n", "1:a?b", "1:a#b", "1:a:b", "1:\u044F", "\u0661:a", "enc:abc")) {
+      assertEquals(Optional.of(Failure.ofFinal("The bot token is wrong: it has to be a number, a colon and a key of "
+          + "letters, digits, _ and -. Copy it again from BotFather")), trySend(token), token);
+    }
+    assertEquals(List.of(), server.getRequests());
+    assertEquals(Optional.empty(), send("1234567890:AAE-x_1"));
   }
 
   /**

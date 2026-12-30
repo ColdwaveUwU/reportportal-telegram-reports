@@ -5,6 +5,7 @@ import com.epam.ta.reportportal.entity.enums.StatusEnum;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.apache.commons.lang3.StringUtils;
 
 /**
@@ -32,6 +33,15 @@ public record RuleSettings(Address address, AutoReport autoReport, Content conte
     private static final String GAP = "The rule has no %s: set it in Project Settings - Telegram";
 
     /**
+     * Call it for a decrypted address.
+     *
+     * @return the bot and the chat: they stay the same when the bot gets a new token
+     */
+    public String getPlace() {
+      return BotToken.getId(token) + " " + chat;
+    }
+
+    /**
      * @return what is missing to send a message; empty when nothing is missing
      */
     public List<String> findGaps() {
@@ -43,6 +53,14 @@ public record RuleSettings(Address address, AutoReport autoReport, Content conte
         gaps.add(GAP.formatted("chat"));
       }
       return gaps;
+    }
+
+    /**
+     * An address may be decrypted, so its text must not get into a log or an error.
+     */
+    @Override
+    public String toString() {
+      return "Address[hidden]";
     }
   }
 
@@ -69,6 +87,26 @@ public record RuleSettings(Address address, AutoReport autoReport, Content conte
    */
   public record Content(String template, String passedTemplate, List<String> comparedBy, MessageStyle style,
       Triage triage) {
+
+    /**
+     * Much more than a rule needs. The database looks at every earlier launch for each of the attributes.
+     */
+    private static final int MOST_COMPARED = 20;
+
+    /**
+     * @return the attributes that are used: the first ones when there are too many
+     */
+    public List<String> chooseCompared() {
+      return comparedBy.stream().limit(MOST_COMPARED).toList();
+    }
+
+    /**
+     * @return explanations of the wrong settings
+     */
+    public List<String> findProblems() {
+      return comparedBy.size() <= MOST_COMPARED ? style.problems() : Stream.concat(style.problems().stream(), Stream.of(
+          "the launches are compared by at most " + MOST_COMPARED + " attributes, not " + comparedBy.size())).toList();
+    }
 
     /**
      * Chooses the template by the result of a launch. A message of its own about a passed launch has no text for copying:

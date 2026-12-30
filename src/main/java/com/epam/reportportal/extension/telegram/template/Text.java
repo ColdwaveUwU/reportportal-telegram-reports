@@ -16,6 +16,12 @@ public record Text(List<String> parts) implements Value {
   private static final int LENGTH = 1970;
 
   /**
+   * The largest limit, whatever the format says: one character more than a message has, so that such a text is still too
+   * long and is shortened with a note.
+   */
+  private static final int LONGEST = TelegramHtml.LENGTH_LIMIT + 1;
+
+  /**
    * The texts that count as nothing. All the attributes are texts, so zero and {@code false} are here too.
    */
   private static final Pattern NOTHING = Pattern.compile("0([.,]0+)?%?|0s|false", Pattern.CASE_INSENSITIVE);
@@ -34,7 +40,8 @@ public record Text(List<String> parts) implements Value {
     if (text.isEmpty() || (format.isEmpty() && text.length() <= Math.min(how.letters(), LENGTH))) {
       return TelegramHtml.escape(text);
     }
-    return TelegramHtml.escape(cut(text, Math.min(how.letters(), ValueFormat.readNumber(format, LENGTH))));
+    int asked = Math.min(LONGEST, ValueFormat.readNumber(format, LENGTH));
+    return TelegramHtml.escape(cut(text, Math.min(how.letters(), asked)));
   }
 
   /**

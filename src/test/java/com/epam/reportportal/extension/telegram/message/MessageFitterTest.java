@@ -153,6 +153,19 @@ class MessageFitterTest {
         () -> fill("{newFailures}\n{newFailures.list|50000}", 50_000, 700, LINK)));
   }
 
+  /**
+   * The whole list is not even written, but it is shortened as any other.
+   */
+  @Test
+  void shortensListThatIsLongerThanServerWrites() {
+    LaunchMessage message = fill("<b>{name}</b>\n{newFailures.list|5000}\nend", 4000, 200, LINK);
+    assertFits(message);
+    assertTrue(message.text().startsWith("<b>Desktop</b>\n• <a href") && message.text().endsWith("\n… +3980\nend"),
+        message.text());
+    assertEquals(List.of("The message is too long for Telegram: newFailures.list is cut to 20 tests"),
+        message.notes().getAll());
+  }
+
   @Test
   void doesNotCompareForMessageWithoutList() {
     description = "d".repeat(5000);

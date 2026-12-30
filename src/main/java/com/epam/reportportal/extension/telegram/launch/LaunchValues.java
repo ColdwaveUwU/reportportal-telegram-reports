@@ -37,6 +37,7 @@ public final class LaunchValues {
   private final MessageStyle style;
   private final LaunchFields launch;
   private final Supplier<LaunchChanges> changes;
+  private final WorkLimit work = new WorkLimit();
 
   /**
    * @param comparison compares the launch with the previous one. It is called once, and only when a value of the comparison
@@ -61,12 +62,22 @@ public final class LaunchValues {
       return LaunchChanges.ofNothing(true);
     }
     return found.map(compared -> LaunchChanges.of(compared, launch.getTotal(),
-        new FailureLines(compared.newFailed(), reported, style),
+        new FailureLines(compared.newFailed(), reported, style, work),
         new LaunchFields(reported.replace(compared.previous()), logins))).orElseGet(() -> LaunchChanges.ofNothing(false));
   }
 
   public MessageStyle getStyle() {
     return style;
+  }
+
+  /**
+   * Finds a value for a place of a template.
+   *
+   * @throws MistakeException when the template takes too much time
+   */
+  Optional<Value> findInTime(String key) {
+    work.check();
+    return find(key);
   }
 
   /**
@@ -96,7 +107,8 @@ public final class LaunchValues {
    * @throws MistakeException when there is no such key; the message suggests a similar one
    */
   public Value getKnown(String key) {
-    return find(key).orElseThrow(() -> new MistakeException("there is no value \"" + key + "\""
+    work.check();
+    return find(key).orElseThrow(() -> new MistakeException("there is no value " + MistakeException.quote(key)
         + SimilarKeys.find(key, getOwnKeys().toList()).map(similar -> ", did you mean \"" + similar + "\"?").orElse("")));
   }
 
