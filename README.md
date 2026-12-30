@@ -87,7 +87,8 @@ make a table.
 
 ## Conditions
 
-"When to send" of a rule has the choices of ReportPortal and "By a condition of my own". A condition has the same values:
+"When to send" of a rule has the choices of ReportPortal, "There are failed tests" and "By a condition of my own". A
+condition has the same values:
 
 | Written | Met when |
 | --- | --- |
