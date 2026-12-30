@@ -89,8 +89,8 @@ To find its message again, the plugin keeps the number of it in a table of its o
 `telegram_message`. The table is made when a rule with "Triage" sends something for the first time. It has neither chats nor
 tokens, and a message is forgotten after 90 days. A reply comes as an ordinary message when there is nothing to reply to: the
 rule has sent no message about the launch, or sent it before "Triage" was on, to another chat or by another bot, or the
-message has been deleted from the chat, or the command that sends it is not over yet, or the user of the database may not
-make a table.
+message has been deleted from the chat, or it was a test by a rule that is not saved, or the command that sends it is not
+over yet, or the user of the database may not make a table.
 
 ## Conditions
 
@@ -114,7 +114,7 @@ than a lost one. A duration is counted in minutes. A message left with no text i
 
 ## Settings
 
-"More settings" of a rule:
+The tab "More" of a rule:
 
 - the attributes the previous launch has the same values of, such as `platform`. One with `?` is preferred, not required,
   and the first of several is preferred most. A new rule has none: the launches have only the name in common. A rule without
@@ -157,11 +157,29 @@ bot token and options, and nowhere when the rule or its "Auto-report" is switche
 
 When a launch is run again before its message is sent, one message comes after its new end. No message comes about a launch
 that is moved to the debug mode meanwhile. While the database of ReportPortal fails, the messages of a finished launch are
-built later, for up to 30 minutes too, and a message that waits for Telegram goes as it was built. A launch that is run again
-just then may be told of twice; with several servers that may happen while the database is slow, too.
+built later, for up to 30 minutes too, and a message that waits for Telegram goes as it was built.
 
-What still waits is lost when service-api or the plugin is stopped. The log of service-api names every message that is not
-sent, or the launch when its messages are not built yet, and why.
+ReportPortal tells plugins about a finished launch, but it drops this news when many launches finish together. So the
+plugin looks for finished launches itself, every 30 seconds: one that ReportPortal has not told about in 2 minutes is
+reported too, if it has ended less than 30 minutes ago by the clock of the client that reports it. When the news comes
+later after all, to the same server, the wait for the auto-analysis begins again. What has been sent or left out by then
+stays so: the numbers of defects, and a condition about them, may be of the time before the analysis.
+
+ReportPortal tells nothing about merged launches and about launches of the debug mode, and the plugin leaves them out
+too. It knows a merged launch by its start: such a launch appears finished though it began more than a minute earlier.
+So a launch that a client uploads as a whole after the run is reported only when ReportPortal tells about it, while one
+merged from very short parts, or while the plugin was stopped, may be reported once more. Launches that are merged
+before their messages are sent are not reported at all.
+
+What is not sent when service-api or the plugin is stopped is taken up by the next start, if the launch has ended less
+than 30 minutes ago: the wait begins again, and the message is built anew. When the plugin is stopped just before
+Telegram answers, that message may come twice. The same goes for a server that cannot reach the database for more than 3
+minutes while another one can: the other one takes its launches over.
+
+To know what is reported, the plugin keeps a table of its own in the database of ReportPortal, `telegram_report`, for a
+day or two. Without the right to make a table it reports only what ReportPortal tells about. Version 1.0.6 and the ones
+before do not know the table: what they have reported is reported again when the newer one is back within 5 minutes. The
+log of service-api names every message that is not sent, or the launch when its messages are not built yet, and why.
 
 ### The Notifications page
 

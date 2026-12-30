@@ -43,7 +43,7 @@
     <ul>
       <li><a href="#fields">Fill in the fields</a></li>
       <li><a href="#preview">Check the preview and save</a></li>
-      <li><a href="#more">More settings</a></li>
+      <li><a href="#more">The tab More</a></li>
       <li><a href="#secrets">Who can see the token and the chat</a></li>
     </ul>
   </li>
@@ -106,7 +106,7 @@
     <ul>
       <li><a href="#fields">Fill in the fields</a></li>
       <li><a href="#preview">Check the preview and save</a></li>
-      <li><a href="#more">More settings</a></li>
+      <li><a href="#more">The tab More</a></li>
       <li><a href="#secrets">Who can see the token and the chat</a></li>
     </ul>
   </li>
@@ -226,6 +226,7 @@ cd reportportal-telegram-reports
 </figure>
 
 <h3 id="fields"><a href="#fields">Fill in the fields</a></h3>
+<p>The settings are on tabs. <b>Bot and chat</b> is open first: the name, the chat and the bot token are enough for a rule that you send by hand. <b>Sending</b> says when and about which launches the rule reports by itself. The next three tabs have the texts, and <b>More</b> has what rarely changes. The preview shows the message that you are editing. In a wide window it stands beside the fields, and the buttons are always in sight. A short word after a title tells what is set there.</p>
 <table class="fields">
 <thead><tr><th scope="col">Field</th><th scope="col">What to enter</th></tr></thead>
 <tbody>
@@ -239,12 +240,12 @@ cd reportportal-telegram-reports
   <tr><td><b>Message</b></td><td>One of <a href="#ready">the ready messages</a>. To write <a href="#templates">your own</a>, open <b>Edit the text</b>. An empty text means <a href="#default">the default message</a>.</td></tr>
   <tr><td><b>Passed launch</b></td><td>A message of its own for a launch with the status <code>PASSED</code>. At first it is the same as <b>Message</b>. See <a href="#passed">the passed launches</a>.</td></tr>
   <tr><td><b>Triage and reply</b></td><td>For teams where a person or a bot reviews the failures. With <b>Triage</b> on, the message ends with a text to copy and gets a reply when the review is done. At first it is off. See <a href="#triage">how to connect the triage</a>.</td></tr>
-  <tr><td><b>More settings</b></td><td>The comparison, the wait for auto-analysis, the dates and the options of Telegram. <a href="#more">They can stay as they are.</a> A new rule takes the waiting times from the same rule as the token.</td></tr>
+  <tr><td><b>More</b></td><td>The comparison, the wait for auto-analysis, the dates and the options of Telegram. <a href="#more">They can stay as they are.</a> A new rule takes the waiting times from the same rule as the token.</td></tr>
 </tbody>
 </table>
 <figure>
-  <img src="images/rule.en.png" width="544" height="797" loading="lazy" alt="The upper half of the rule form, from the name to the launch attributes">
-  <figcaption>The upper half of a rule. The line under the condition says whether the launch of the preview meets it.</figcaption>
+  <img src="images/rule.en.png" width="544" height="720" loading="lazy" alt="The tab Sending of a rule: Auto-report, the condition, the launches and their attributes">
+  <figcaption>The tab <b>Sending</b>. The line under the condition says whether the launch of the preview meets it.</figcaption>
 </figure>
 
 <h3 id="preview"><a href="#preview">Check the preview and save</a></h3>
@@ -259,9 +260,9 @@ cd reportportal-telegram-reports
   <figcaption>The preview beside the form.</figcaption>
 </figure>
 
-<h3 id="more"><a href="#more">More settings</a></h3>
+<h3 id="more"><a href="#more">The tab More</a></h3>
 <figure>
-  <img src="images/more.png" width="544" height="530" loading="lazy" alt="More settings: the attributes to compare by, two waiting times, the zone and the language of dates, a line of the list and the options of Telegram">
+  <img src="images/more.png" width="544" height="565" loading="lazy" alt="The tab More: the attributes to compare by, two waiting times, the zone and the language of dates, a line of the list and the options of Telegram">
   <figcaption>The grey text in an empty field is the default, and it suits most projects. Here the launches are also compared by two attributes.</figcaption>
 </figure>
 <ul>
@@ -532,19 +533,19 @@ Nightly run on the release branch
   <li>Open the rule, then its tab <b>Triage and reply</b>, and tick <b>Triage</b>. Only the rules where you have ticked it work this way.</li>
   <li>In <b>Text to copy</b> enter what the triage begins with: a command for a script or an assistant, such as <code>/analyze-launch {link}</code>, or a request to a colleague. Values of the launch work as <a href="#templates">in the message</a>, HTML does not. In Telegram a tap copies this text. If the field is empty, nothing is added.</li>
   <li>Under <b>Reply when the triage is done</b> choose a ready reply, <b>English</b> or <b>Русский</b>: a link to the launch and the number of its defects by their groups. To change it, open <b>Edit the reply</b>. The preview of this tab shows the reply and the message before it.</li>
-  <li>Choose a launch and try both messages: <b>Send to the chat of the rule</b>, then <b>Send the reply</b> above the preview of the reply. Before the rule is saved, the reply comes as an ordinary message. After that it replies to the message. Click <b>Save</b>.</li>
+  <li>Choose a launch and try both messages: <b>Send to the chat of the rule</b>, then <b>Send the reply</b> above the preview of the reply. While the form has unsaved changes, these are tests, and the reply comes as an ordinary message. Click <b>Save</b>. To see a real reply, open the rule again and send both messages once more.</li>
   <li>Have the tool that does the triage run the command <code>sendReply</code> at the end:</li>
 </ol>
 <pre><code>curl -X PUT https://rp.example/api/v1/plugin/PROJECT/telegram/common/sendReply \
   -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \
   -d '{"launchId": 128, "launchLink": "https://rp.example/ui/#PROJECT/launches/all/128"}'</code></pre>
 <figure>
-  <img src="images/triage.en.png" width="544" height="414" loading="lazy" alt="The tab Triage and reply: the Triage checkbox, the text to copy with a command and the link of the launch, and the ready replies">
+  <img src="images/triage.en.png" width="544" height="449" loading="lazy" alt="The tab Triage and reply: the Triage checkbox, the text to copy with a command and the link of the launch, and the ready replies">
   <figcaption>The part of a rule about the triage.</figcaption>
 </figure>
 <p>After a triage by hand, send the reply from the list of launches: click <b>Send to Telegram</b> at the launch, then <b>Send the reply</b>.</p>
 <p>The command takes the API key of a user with the role of Member or above. Every enabled rule with <b>Triage</b> that fits the launch replies in its chat, with the results the launch has at that moment. If there is no such rule, nothing is sent, and the answer is <code>No enabled Telegram rule of the project with Triage on fits the launch</code>.</p>
-<p>The reply comes as an ordinary message if there is nothing to reply to: the rule has sent no message about this launch, or did it before <b>Triage</b> was on or more than 90 days ago, the message has been deleted, or the rule has another chat or bot now. To find its messages, the plugin makes a small table in the database of ReportPortal, <code>telegram_message</code>, when the first of them is sent. It has neither chats nor tokens.</p>
+<p>The reply comes as an ordinary message if there is nothing to reply to: the rule has sent no message about this launch, or did it before <b>Triage</b> was on or more than 90 days ago, the message has been deleted, the message was a test from a form with unsaved changes, or the rule has another chat or bot now. To find its messages, the plugin makes a small table in the database of ReportPortal, <code>telegram_message</code>, when the first of them is sent. It has neither chats nor tokens.</p>
 
 <h2 id="problems"><a href="#problems">If a message has not come</a></h2>
 <p>Begin with <a href="#by-hand">sending by hand</a>: it answers at once and names the reason.</p>
@@ -559,7 +560,8 @@ Nightly run on the release branch
   <li><b>The launch.</b> Its name and attributes have to match the rule exactly, letter case included. <code>*</code> does not work in these fields, only in conditions. Launches in Debug mode are not reported.</li>
   <li><b>The condition.</b> Choose this launch in the preview of the rule; an older one is behind <b>Show older launches</b>. The line under <b>When to send</b>, or under a condition of your own, says whether the launch meets it now. <b>Always</b> has no such line.</li>
   <li><b>The message.</b> If everything in it is hidden, there is nothing to send.</li>
-  <li><b>The wait for auto-analysis.</b> If auto-analysis is on in the project, the message comes when it is quiet: after about 3 minutes and at most 30 by default. The times are in <a href="#more">More settings</a>. If the launch is run again meanwhile, one message comes after its new end, and if it is moved to Debug mode, none does. If service-api was restarted or the plugin was replaced during the wait, the message is lost, so send it by hand.</li>
+  <li><b>Many launches at once.</b> When many launches finish together, ReportPortal may not tell the plugin about some of them. The plugin finds them itself, but their messages come a few minutes later than the others.</li>
+  <li><b>The wait for auto-analysis.</b> If auto-analysis is on in the project, the message comes when it is quiet: after about 3 minutes and at most 30 by default. The times are on <a href="#more">the tab More</a>. If the launch is run again meanwhile, one message comes after its new end, and if it is moved to Debug mode, none does. If service-api was restarted or the plugin was replaced during the wait, the wait begins again. When the launch ended more than 30 minutes ago by then, nothing is sent, so send it by hand.</li>
 </ol>
 
 <h3 id="answers"><a href="#answers">What the answer means</a></h3>
@@ -580,7 +582,7 @@ Nightly run on the release branch
   <tr><td><b>Cannot be sent: …</b> in the preview</td><td>The plugin names what is wrong: an unknown value, a tag that is not closed, a time zone that does not exist. The button does not work until you correct it. The automatic message is not held back: an unknown value comes to the chat as written, in braces, a wrong setting gives way to its default, and a broken tag is refused by Telegram.<br><code>the message is empty</code> is no mistake if the template has nothing to say about this launch.</td></tr>
 </tbody>
 </table>
-<p>If the plugin tried to send a message by itself and failed, the reason is in the log of service-api, in a line <code>The message of rule … is not sent</code> or <code>… is not built</code>. A line with <code>is not sent yet</code> is no failure so far: while Telegram is busy, broken or not reached, the plugin tries again for up to 30 minutes. To stop it, switch off the rule or its <b>Auto-report</b>. A line <code>The messages of launch … are not sent</code> is about all the rules at once: the launch was moved to Debug mode, the database of ReportPortal failed for too long, or the plugin was stopped. If the log says nothing about the launch, the plugin did not try: go through <a href="#not-sent">the list above</a>.</p>
+<p>If the plugin tried to send a message by itself and failed, the reason is in the log of service-api, in a line <code>The message of rule … is not sent</code> or <code>… is not built</code>. A line with <code>is not sent yet</code> is no failure so far: while Telegram is busy, broken or not reached, the plugin tries again for up to 30 minutes. To stop it, switch off the rule or its <b>Auto-report</b>. A line <code>The messages of launch … are not sent</code> is about all the rules at once: the launch was moved to Debug mode, the database of ReportPortal failed for too long, or the plugin was stopped. With <code>the plugin is stopped</code> at its end, the line is about what the next start sends, if the launch ended less than 30 minutes ago. If the log says nothing about the launch, the plugin did not try: go through <a href="#not-sent">the list above</a>.</p>
 
 <h3 id="proxy"><a href="#proxy">If the server cannot reach Telegram</a></h3>
 <p>Set the environment variable <code>TELEGRAM_API_URL</code> of service-api to the address of a server that passes requests on to <code>https://api.telegram.org</code>, or of your own <a href="https://github.com/tdlib/telegram-bot-api">Bot API server</a>. In Docker Compose:</p>
